@@ -1,0 +1,55 @@
+{
+  "projectId": "10929737241343977808",
+  "title": "Rally Draw",
+  "syncedAt": "2026-12-11T00:04:41.285Z",
+  "screens": [
+    {
+      "id": "setup",
+      "route": "/settings",
+      "title": "Setup",
+      "canvasNode": "projects/10929737241343977808/canvasNodes/node_13074758058994122711",
+      "sourceUri": "screens/setup/Setup.html",
+      "htmlFile": "designs/setup.html",
+      "bytes": 36955,
+      "deviceType": "MOBILE",
+      "width": 390,
+      "height": 884
+    },
+    {
+      "id": "match",
+      "route": "/match",
+      "title": "Match",
+      "canvasNode": "projects/10929737241343977808/canvasNodes/node_7567029418878160424",
+      "sourceUri": "screens/match/Match.html",
+      "htmlFile": "designs/match.html",
+      "bytes": 31806,
+      "deviceType": "MOBILE",
+      "width": 390,
+      "height": 884
+    },
+    {
+      "id": "players",
+      "route": "/players",
+      "title": "Players",
+      "canvasNode": "projects/10929737241343977808/canvasNodes/node_7126722441795225300",
+      "sourceUri": "screens/players/Players.html",
+      "htmlFile": "designs/players.html",
+      "bytes": 20235,
+      "deviceType": "MOBILE",
+      "width": 390,
+      "height": 884
+    },
+    {
+      "id": "history",
+      "route": "/history",
+      "title": "History",
+      "canvasNode": "projects/10929737241343977808/canvasNodes/node_7257189881315133347",
+      "sourceUri": "screens/history/History.html",
+      "htmlFile": "designs/history.html",
+      "bytes": 23649,
+      "deviceType": "MOBILE",
+      "width": 390,
+      "height": 884
+    }
+  ]
+}

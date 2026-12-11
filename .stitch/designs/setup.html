@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Rally Draw — 試合設定 (Setup)</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config" src="../../tailwind.config.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Noto+Sans+JP:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined,
+      .material-symbols-rounded,
+      .material-symbols-sharp,
+      .material-icons {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      .safe-top {
+        padding-top: max(12px, env(safe-area-inset-top));
+      }
+      .safe-bottom {
+        padding-bottom: max(8px, env(safe-area-inset-bottom));
+      }
+    </style>
+  </head>
+  <body
+    class="bg-surface dark:bg-dark-bg text-ink-primary dark:text-dark-ink font-body selection:bg-primary selection:text-surface-card antialiased"
+  >
+    <div
+      class="bg-surface dark:bg-dark-bg relative mx-auto flex min-h-screen w-full max-w-[480px] flex-col"
+    >
+      <!-- Safe-area Top Header -->
+      <header
+        class="safe-top px-md pb-sm bg-surface dark:bg-dark-bg border-border-subtle dark:border-dark-surface-elevated sticky top-0 z-30 border-b"
+      >
+        <div class="gap-sm flex min-h-[48px] items-center justify-between">
+          <div class="gap-sm flex items-center">
+            <span
+              class="bg-primary text-secondary inline-flex h-8 w-8 items-center justify-center rounded-sm"
+              aria-hidden="true"
+            >
+              <span class="material-symbols-outlined text-[18px]"
+                >sports_tennis</span
+              >
+            </span>
+            <h1
+              data-design-text-token="headline-lg"
+              class="font-headline text-headline-lg text-ink-primary dark:text-dark-ink tracking-tight"
+            >
+              Rally Draw
+            </h1>
+          </div>
+
+          <div class="gap-sm flex items-center">
+            <!-- JP/EN Language Toggle Pill -->
+            <button
+              id="lang-toggle"
+              type="button"
+              aria-label="言語切替 (JP / EN)"
+              class="gap-xs px-md bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink text-mono-badge inline-flex min-h-[44px] items-center rounded-full border font-mono tabular-nums transition-colors duration-150"
+            >
+              <span
+                id="lang-jp"
+                class="text-ink-primary dark:text-secondary font-bold"
+                >JP</span
+              >
+              <span class="text-ink-secondary dark:text-dark-ink-muted">/</span>
+              <span
+                id="lang-en"
+                class="text-ink-secondary dark:text-dark-ink-muted"
+                >EN</span
+              >
+            </button>
+
+            <!-- Gymnasium Dark Mode Toggle Button -->
+            <!-- COMPONENT: button-icon -->
+            <button
+              id="theme-toggle"
+              data-component-id="button-icon"
+              data-component-type="button"
+              data-component-variant="icon"
+              type="button"
+              aria-label="体育館ダークモード切替"
+              aria-pressed="false"
+              class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-secondary inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border transition-colors duration-150"
+            >
+              <span
+                id="theme-icon"
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >dark_mode</span
+              >
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Scrollable Main Content -->
+      <main class="px-md pt-md gap-md flex flex-1 flex-col pb-[168px]">
+        <!-- Match Format Segmented Switch -->
+        <section aria-labelledby="format-label" class="gap-sm flex flex-col">
+          <div class="flex items-center justify-between">
+            <h2
+              id="format-label"
+              data-i18n="formatTitle"
+              data-design-text-token="label-md"
+              class="font-label text-label-md text-ink-secondary dark:text-dark-ink-muted"
+            >
+              試合形式
+            </h2>
+            <span
+              id="format-hint"
+              data-i18n="formatHintDoubles"
+              data-design-text-token="body-sm"
+              class="font-body text-body-sm text-ink-secondary dark:text-dark-ink-muted"
+            >
+              4名 / 1コート
+            </span>
+          </div>
+
+          <!-- COMPONENT: tabs-horizontal -->
+          <div
+            data-component-id="tabs-horizontal"
+            data-component-type="tabs"
+            data-component-variant="horizontal"
+            class="w-full"
+          >
+            <div
+              role="tablist"
+              aria-label="試合形式"
+              class="p-xs bg-surface-subtle dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated gap-xs grid grid-cols-2 rounded-md border"
+            >
+              <button
+                role="tab"
+                id="tab-singles"
+                type="button"
+                aria-selected="false"
+                tabindex="-1"
+                class="px-md py-sm text-ink-secondary dark:text-dark-ink-muted font-label text-label-md min-h-[44px] rounded-sm transition-colors duration-150"
+              >
+                <span data-i18n="singles" data-design-text-token="label-md"
+                  >シングルス</span
+                >
+              </button>
+              <button
+                role="tab"
+                id="tab-doubles"
+                type="button"
+                aria-selected="true"
+                tabindex="0"
+                class="px-md py-sm bg-primary dark:bg-secondary text-surface-card dark:text-dark-bg font-label text-label-md min-h-[44px] rounded-sm transition-colors duration-150"
+              >
+                <span data-i18n="doubles" data-design-text-token="label-md"
+                  >ダブルス</span
+                >
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Player Count Card -->
+        <!-- COMPONENT: card-outlined -->
+        <article
+          data-component-id="card-outlined"
+          data-component-type="card"
+          data-component-variant="outlined"
+          aria-labelledby="players-heading"
+          class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated p-md gap-md flex flex-col rounded-lg border"
+        >
+          <header class="gap-sm flex items-center justify-between">
+            <div class="gap-xs flex flex-col">
+              <h2
+                id="players-heading"
+                data-i18n="playersTitle"
+                data-design-text-token="headline-md"
+                class="font-headline text-headline-md text-ink-primary dark:text-dark-ink"
+              >
+                参加人数
+              </h2>
+              <p
+                data-i18n="playersRange"
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-ink-secondary dark:text-dark-ink-muted"
+              >
+                2〜24名まで設定可能
+              </p>
+            </div>
+
+            <div class="gap-sm flex items-center">
+              <button
+                id="player-dec"
+                type="button"
+                aria-label="参加人数を減らす"
+                class="bg-surface-subtle dark:bg-dark-surface-elevated border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink inline-flex h-[44px] w-[44px] items-center justify-center rounded-md border transition-transform duration-150 active:scale-[0.96]"
+              >
+                <span
+                  class="material-symbols-outlined text-[20px]"
+                  aria-hidden="true"
+                  >remove</span
+                >
+              </button>
+
+              <span
+                id="player-count-display"
+                data-design-text-token="display"
+                class="text-display text-ink-primary dark:text-dark-ink min-w-[72px] text-center font-mono tabular-nums"
+              >
+                8名
+              </span>
+
+              <button
+                id="player-inc"
+                type="button"
+                aria-label="参加人数を増やす"
+                class="bg-surface-subtle dark:bg-dark-surface-elevated border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink inline-flex h-[44px] w-[44px] items-center justify-center rounded-md border transition-transform duration-150 active:scale-[0.96]"
+              >
+                <span
+                  class="material-symbols-outlined text-[20px]"
+                  aria-hidden="true"
+                  >add</span
+                >
+              </button>
+            </div>
+          </header>
+
+          <!-- COMPONENT: slider-continuous -->
+          <label
+            data-component-id="slider-continuous"
+            data-component-type="slider"
+            data-component-variant="continuous"
+            class="gap-xs flex flex-col"
+          >
+            <input
+              id="player-slider"
+              type="range"
+              min="2"
+              max="24"
+              value="8"
+              step="1"
+              aria-label="参加人数スライダー"
+              class="bg-surface-subtle dark:bg-dark-surface-elevated accent-primary dark:accent-secondary h-2 w-full cursor-pointer rounded-full"
+            />
+            <div
+              class="text-mono-badge text-ink-secondary dark:text-dark-ink-muted flex items-center justify-between font-mono tabular-nums"
+            >
+              <span data-design-text-token="mono-badge">2</span>
+              <span data-design-text-token="mono-badge">8</span>
+              <span data-design-text-token="mono-badge">16</span>
+              <span data-design-text-token="mono-badge">24</span>
+            </div>
+          </label>
+        </article>
+
+        <!-- C1-C6 Court Selection Grid (3x2) -->
+        <section
+          aria-labelledby="courts-heading"
+          class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated p-md gap-md flex flex-col rounded-lg border"
+        >
+          <header class="gap-sm flex items-center justify-between">
+            <div class="gap-xs flex flex-col">
+              <h2
+                id="courts-heading"
+                data-i18n="courtsTitle"
+                data-design-text-token="headline-md"
+                class="font-headline text-headline-md text-ink-primary dark:text-dark-ink"
+              >
+                使用コート
+              </h2>
+              <p
+                data-i18n="courtsHint"
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-ink-secondary dark:text-dark-ink-muted"
+              >
+                タップして状態を切替（使用中 / 待機 / 空き）
+              </p>
+            </div>
+            <span
+              id="active-court-summary"
+              data-design-text-token="mono-badge"
+              class="text-mono-badge px-sm py-xs bg-surface-subtle dark:bg-dark-surface-elevated text-ink-primary dark:text-secondary border-border-subtle dark:border-dark-surface-elevated rounded-full border font-mono tabular-nums"
+            >
+              2面使用
+            </span>
+          </header>
+
+          <div id="court-grid" class="gap-sm grid grid-cols-3 items-stretch">
+            <!-- C1: 使用中 -->
+            <button
+              type="button"
+              data-court-id="C1"
+              data-status="active"
+              data-component-id="card-interactive-2"
+              data-component-type="card"
+              data-component-variant="interactive"
+              class="court-tile p-sm bg-court-surface text-court-line border-court-surface flex min-h-[76px] flex-col items-start justify-between rounded-md border text-left transition-transform duration-150 active:scale-[0.97]"
+            >
+              <div class="flex w-full items-center justify-between">
+                <span
+                  data-design-text-token="mono-badge"
+                  class="court-code text-mono-badge px-sm py-xs bg-primary text-secondary rounded-sm font-mono tabular-nums"
+                  >C1</span
+                >
+              </div>
+              <span
+                data-design-text-token="label-sm"
+                class="court-status font-label text-label-sm px-sm py-xs bg-primary text-secondary rounded-full"
+                >使用中</span
+              >
+            </button>
+
+            <!-- C2: 使用中 -->
+            <button
+              type="button"
+              data-court-id="C2"
+              data-status="active"
+              data-component-id="card-interactive-2"
+              data-component-type="card"
+              data-component-variant="interactive"
+              class="court-tile p-sm bg-court-surface text-court-line border-court-surface flex min-h-[76px] flex-col items-start justify-between rounded-md border text-left transition-transform duration-150 active:scale-[0.97]"
+            >
+              <div class="flex w-full items-center justify-between">
+                <span
+                  data-design-text-token="mono-badge"
+                  class="court-code text-mono-badge px-sm py-xs bg-primary text-secondary rounded-sm font-mono tabular-nums"
+                  >C2</span
+                >
+              </div>
+              <span
+                data-design-text-token="label-sm"
+                class="court-status font-label text-label-sm px-sm py-xs bg-primary text-secondary rounded-full"
+                >使用中</span
+              >
+            </button>
+
+            <!-- C3: 待機 -->
+            <button
+              type="button"
+              data-court-id="C3"
+              data-status="standby"
+              data-component-id="card-interactive-2"
+              data-component-type="card"
+              data-component-variant="interactive"
+              class="court-tile p-sm bg-resting-bg dark:bg-dark-surface-elevated text-resting-ink dark:text-dark-ink border-border-subtle dark:border-dark-surface-elevated flex min-h-[76px] flex-col items-start justify-between rounded-md border text-left transition-transform duration-150 active:scale-[0.97]"
+            >
+              <div class="flex w-full items-center justify-between">
+                <span
+                  data-design-text-token="mono-badge"
+                  class="court-code text-mono-badge px-sm py-xs bg-resting-ink text-resting-bg rounded-sm font-mono tabular-nums"
+                  >C3</span
+                >
+              </div>
+              <span
+                data-design-text-token="label-sm"
+                class="court-status font-label text-label-sm px-sm py-xs bg-surface-card dark:bg-dark-card text-resting-ink dark:text-dark-ink rounded-full"
+                >待機</span
+              >
+            </button>
+
+            <!-- C4: 空き -->
+            <button
+              type="button"
+              data-court-id="C4"
+              data-status="idle"
+              data-component-id="card-interactive-2"
+              data-component-type="card"
+              data-component-variant="interactive"
+              class="court-tile p-sm bg-surface-subtle dark:bg-dark-bg text-ink-primary dark:text-dark-ink-muted border-border-subtle dark:border-dark-surface-elevated flex min-h-[76px] flex-col items-start justify-between rounded-md border text-left transition-transform duration-150 active:scale-[0.97]"
+            >
+              <div class="flex w-full items-center justify-between">
+                <span
+                  data-design-text-token="mono-badge"
+                  class="court-code text-mono-badge px-sm py-xs bg-surface-card dark:bg-dark-card text-ink-secondary dark:text-dark-ink-muted border-border-subtle dark:border-dark-surface-elevated rounded-sm border font-mono tabular-nums"
+                  >C4</span
+                >
+              </div>
+              <span
+                data-design-text-token="label-sm"
+                class="court-status font-label text-label-sm px-sm py-xs bg-surface-card dark:bg-dark-card text-ink-secondary dark:text-dark-ink-muted rounded-full"
+                >空き</span
+              >
+            </button>
+
+            <!-- C5: 空き -->
+            <button
+              type="button"
+              data-court-id="C5"
+              data-status="idle"
+              data-component-id="card-interactive-2"
+              data-component-type="card"
+              data-component-variant="interactive"
+              class="court-tile p-sm bg-surface-subtle dark:bg-dark-bg text-ink-primary dark:text-dark-ink-muted border-border-subtle dark:border-dark-surface-elevated flex min-h-[76px] flex-col items-start justify-between rounded-md border text-left transition-transform duration-150 active:scale-[0.97]"
+            >
+              <div class="flex w-full items-center justify-between">
+                <span
+                  data-design-text-token="mono-badge"
+                  class="court-code text-mono-badge px-sm py-xs bg-surface-card dark:bg-dark-card text-ink-secondary dark:text-dark-ink-muted border-border-subtle dark:border-dark-surface-elevated rounded-sm border font-mono tabular-nums"
+                  >C5</span
+                >
+              </div>
+              <span
+                data-design-text-token="label-sm"
+                class="court-status font-label text-label-sm px-sm py-xs bg-surface-card dark:bg-dark-card text-ink-secondary dark:text-dark-ink-muted rounded-full"
+                >空き</span
+              >
+            </button>
+
+            <!-- C6: 空き -->
+            <button
+              type="button"
+              data-court-id="C6"
+              data-status="idle"
+              data-component-id="card-interactive-2"
+              data-component-type="card"
+              data-component-variant="interactive"
+              class="court-tile p-sm bg-surface-subtle dark:bg-dark-bg text-ink-primary dark:text-dark-ink-muted border-border-subtle dark:border-dark-surface-elevated flex min-h-[76px] flex-col items-start justify-between rounded-md border text-left transition-transform duration-150 active:scale-[0.97]"
+            >
+              <div class="flex w-full items-center justify-between">
+                <span
+                  data-design-text-token="mono-badge"
+                  class="court-code text-mono-badge px-sm py-xs bg-surface-card dark:bg-dark-card text-ink-secondary dark:text-dark-ink-muted border-border-subtle dark:border-dark-surface-elevated rounded-sm border font-mono tabular-nums"
+                  >C6</span
+                >
+              </div>
+              <span
+                data-design-text-token="label-sm"
+                class="court-status font-label text-label-sm px-sm py-xs bg-surface-card dark:bg-dark-card text-ink-secondary dark:text-dark-ink-muted rounded-full"
+                >空き</span
+              >
+            </button>
+          </div>
+        </section>
+
+        <!-- Match Timer & Target Rounds Card -->
+        <section
+          aria-labelledby="timer-rounds-heading"
+          class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated p-md gap-md flex flex-col rounded-lg border"
+        >
+          <h2
+            id="timer-rounds-heading"
+            data-i18n="sessionSettingsTitle"
+            data-design-text-token="headline-md"
+            class="font-headline text-headline-md text-ink-primary dark:text-dark-ink"
+          >
+            タイマー・目標試合数
+          </h2>
+
+          <!-- Match Timer Preset -->
+          <div class="gap-sm flex flex-col">
+            <div class="flex items-center justify-between">
+              <span
+                data-i18n="timerLabel"
+                data-design-text-token="label-md"
+                class="font-label text-label-md text-ink-secondary dark:text-dark-ink-muted"
+              >
+                試合タイマー
+              </span>
+              <span
+                id="timer-display"
+                data-design-text-token="mono-timer"
+                class="text-mono-timer text-ink-primary dark:text-dark-ink font-mono tabular-nums"
+              >
+                10:00
+              </span>
+            </div>
+
+            <div class="gap-sm grid grid-cols-4">
+              <button
+                type="button"
+                data-timer="07:00"
+                class="timer-preset bg-surface-subtle dark:bg-dark-surface-elevated border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink text-mono-badge min-h-[44px] rounded-md border font-mono tabular-nums transition-colors duration-150"
+              >
+                07:00
+              </button>
+              <button
+                type="button"
+                data-timer="10:00"
+                class="timer-preset bg-primary dark:bg-secondary border-primary dark:border-secondary text-surface-card dark:text-dark-bg text-mono-badge min-h-[44px] rounded-md border font-mono tabular-nums transition-colors duration-150"
+              >
+                10:00
+              </button>
+              <button
+                type="button"
+                data-timer="12:00"
+                class="timer-preset bg-surface-subtle dark:bg-dark-surface-elevated border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink text-mono-badge min-h-[44px] rounded-md border font-mono tabular-nums transition-colors duration-150"
+              >
+                12:00
+              </button>
+              <button
+                type="button"
+                data-timer="15:00"
+                class="timer-preset bg-surface-subtle dark:bg-dark-surface-elevated border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink text-mono-badge min-h-[44px] rounded-md border font-mono tabular-nums transition-colors duration-150"
+              >
+                15:00
+              </button>
+            </div>
+          </div>
+
+          <hr class="border-border-subtle dark:border-dark-surface-elevated" />
+
+          <!-- Target Rounds Stepper -->
+          <div
+            role="group"
+            aria-labelledby="rounds-label"
+            data-component-id="stepper-standard"
+            data-component-type="stepper"
+            data-component-variant="standard"
+            class="gap-md flex items-center justify-between"
+          >
+            <div class="gap-xs flex flex-col">
+              <span
+                id="rounds-label"
+                data-i18n="roundsLabel"
+                data-design-text-token="label-md"
+                class="font-label text-label-md text-ink-primary dark:text-dark-ink"
+              >
+                目標ラウンド数
+              </span>
+              <span
+                data-i18n="roundsHint"
+                data-design-text-token="body-sm"
+                class="font-body text-body-sm text-ink-secondary dark:text-dark-ink-muted"
+              >
+                全員が均等に出場
+              </span>
+            </div>
+
+            <div class="gap-sm flex items-center">
+              <button
+                id="rounds-dec"
+                type="button"
+                aria-label="目標ラウンド数を減らす"
+                class="bg-surface-subtle dark:bg-dark-surface-elevated border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink inline-flex h-[44px] w-[44px] items-center justify-center rounded-md border transition-transform duration-150 active:scale-[0.96]"
+              >
+                <span
+                  class="material-symbols-outlined text-[20px]"
+                  aria-hidden="true"
+                  >remove</span
+                >
+              </button>
+
+              <span
+                id="rounds-display"
+                data-design-text-token="mono-timer"
+                class="text-mono-timer text-ink-primary dark:text-dark-ink min-w-[64px] text-center font-mono tabular-nums"
+              >
+                6試合
+              </span>
+
+              <button
+                id="rounds-inc"
+                type="button"
+                aria-label="目標ラウンド数を増やす"
+                class="bg-surface-subtle dark:bg-dark-surface-elevated border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink inline-flex h-[44px] w-[44px] items-center justify-center rounded-md border transition-transform duration-150 active:scale-[0.96]"
+              >
+                <span
+                  class="material-symbols-outlined text-[20px]"
+                  aria-hidden="true"
+                  >add</span
+                >
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Fixed Bottom Dock: Primary CTA + 4-Tab Navigation Bar -->
+      <div
+        class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated fixed bottom-0 left-1/2 z-30 flex w-full max-w-[480px] -translate-x-1/2 flex-col border-t"
+      >
+        <!-- Full-width Docked Primary CTA -->
+        <div
+          class="px-md pt-sm pb-sm bg-surface dark:bg-dark-bg border-border-subtle dark:border-dark-surface-elevated border-b"
+        >
+          <!-- COMPONENT: button-with-icon -->
+          <button
+            id="start-match-cta"
+            data-component-id="button-with-icon"
+            data-component-type="button"
+            data-component-variant="with-icon"
+            type="button"
+            class="gap-sm px-lg py-sm bg-primary dark:bg-secondary text-surface-card dark:text-dark-bg font-label text-label-lg inline-flex min-h-[48px] w-full items-center justify-center rounded-md transition-transform duration-150 active:scale-[0.98]"
+          >
+            <span
+              class="material-symbols-outlined text-[20px]"
+              aria-hidden="true"
+              >play_arrow</span
+            >
+            <span data-i18n="startMatch" data-design-text-token="label-lg"
+              >試合開始</span
+            >
+          </button>
+        </div>
+
+        <!-- 4-Tab Bottom Navigation Bar -->
+        <!-- COMPONENT: tabs-with-icon -->
+        <nav
+          aria-label="メインナビゲーション"
+          data-component-id="tabs-with-icon"
+          data-component-type="tabs"
+          data-component-variant="with-icon"
+          class="safe-bottom bg-surface-card dark:bg-dark-card"
+        >
+          <div role="tablist" class="px-sm grid h-[64px] grid-cols-4">
+            <a
+              href="#matches"
+              role="tab"
+              aria-selected="false"
+              class="gap-xs text-ink-secondary dark:text-dark-ink-muted flex min-h-[44px] flex-col items-center justify-center transition-colors duration-150"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >sports_tennis</span
+              >
+              <span
+                data-i18n="navMatches"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm"
+                >対戦表</span
+              >
+            </a>
+
+            <a
+              href="#players"
+              role="tab"
+              aria-selected="false"
+              class="gap-xs text-ink-secondary dark:text-dark-ink-muted flex min-h-[44px] flex-col items-center justify-center transition-colors duration-150"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >group</span
+              >
+              <span
+                data-i18n="navPlayers"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm"
+                >名簿</span
+              >
+            </a>
+
+            <a
+              href="#history"
+              role="tab"
+              aria-selected="false"
+              class="gap-xs text-ink-secondary dark:text-dark-ink-muted flex min-h-[44px] flex-col items-center justify-center transition-colors duration-150"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >leaderboard</span
+              >
+              <span
+                data-i18n="navHistory"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm"
+                >成績・履歴</span
+              >
+            </a>
+
+            <a
+              href="#setup"
+              role="tab"
+              aria-selected="true"
+              class="gap-xs text-ink-primary dark:text-secondary flex min-h-[44px] flex-col items-center justify-center font-bold transition-colors duration-150"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                style="font-variation-settings: 'FILL' 1"
+                aria-hidden="true"
+                >tune</span
+              >
+              <span
+                data-i18n="navSetup"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm"
+                >設定</span
+              >
+            </a>
+          </div>
+        </nav>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const state = {
+          lang: 'ja',
+          dark: false,
+          format: 'doubles',
+          players: 8,
+          timer: '10:00',
+          rounds: 6,
+        };
+
+        const copy = {
+          ja: {
+            formatTitle: '試合形式',
+            formatHintSingles: '2名 / 1コート',
+            formatHintDoubles: '4名 / 1コート',
+            singles: 'シングルス',
+            doubles: 'ダブルス',
+            playersTitle: '参加人数',
+            playersRange: '2〜24名まで設定可能',
+            courtsTitle: '使用コート',
+            courtsHint: 'タップして状態を切替（使用中 / 待機 / 空き）',
+            sessionSettingsTitle: 'タイマー・目標試合数',
+            timerLabel: '試合タイマー',
+            roundsLabel: '目標ラウンド数',
+            roundsHint: '全員が均等に出場',
+            startMatch: '試合開始',
+            navMatches: '対戦表',
+            navPlayers: '名簿',
+            navHistory: '成績・履歴',
+            navSetup: '設定',
+            statusActive: '使用中',
+            statusStandby: '待機',
+            statusIdle: '空き',
+          },
+          en: {
+            formatTitle: 'Match Format',
+            formatHintSingles: '2 players / court',
+            formatHintDoubles: '4 players / court',
+            singles: 'Singles',
+            doubles: 'Doubles',
+            playersTitle: 'Players',
+            playersRange: 'Adjustable from 2 to 24',
+            courtsTitle: 'Courts',
+            courtsHint: 'Tap to cycle (Active / Standby / Open)',
+            sessionSettingsTitle: 'Timer & Target Rounds',
+            timerLabel: 'Match Timer',
+            roundsLabel: 'Target Rounds',
+            roundsHint: 'Balanced court rotation',
+            startMatch: 'Start Matches',
+            navMatches: 'Matches',
+            navPlayers: 'Players',
+            navHistory: 'History',
+            navSetup: 'Setup',
+            statusActive: 'Active',
+            statusStandby: 'Standby',
+            statusIdle: 'Open',
+          },
+        };
+
+        const htmlEl = document.documentElement;
+        const themeBtn = document.getElementById('theme-toggle');
+        const themeIcon = document.getElementById('theme-icon');
+        const langBtn = document.getElementById('lang-toggle');
+        const langJp = document.getElementById('lang-jp');
+        const langEn = document.getElementById('lang-en');
+
+        const tabSingles = document.getElementById('tab-singles');
+        const tabDoubles = document.getElementById('tab-doubles');
+        const formatHint = document.getElementById('format-hint');
+
+        const playerDec = document.getElementById('player-dec');
+        const playerInc = document.getElementById('player-inc');
+        const playerDisplay = document.getElementById('player-count-display');
+        const playerSlider = document.getElementById('player-slider');
+
+        const courtTiles = document.querySelectorAll('.court-tile');
+        const courtSummary = document.getElementById('active-court-summary');
+
+        const timerDisplay = document.getElementById('timer-display');
+        const timerButtons = document.querySelectorAll('.timer-preset');
+
+        const roundsDec = document.getElementById('rounds-dec');
+        const roundsInc = document.getElementById('rounds-inc');
+        const roundsDisplay = document.getElementById('rounds-display');
+
+        function updateTexts() {
+          const t = copy[state.lang];
+          document.querySelectorAll('[data-i18n]').forEach((el) => {
+            const key = el.getAttribute('data-i18n');
+            if (t[key]) el.textContent = t[key];
+          });
+          formatHint.textContent =
+            state.format === 'singles'
+              ? t.formatHintSingles
+              : t.formatHintDoubles;
+          playerDisplay.textContent =
+            state.lang === 'ja' ? `${state.players}名` : `${state.players}`;
+          roundsDisplay.textContent =
+            state.lang === 'ja'
+              ? `${state.rounds}試合`
+              : state.rounds === 1
+                ? '1 match'
+                : `${state.rounds} matches`;
+
+          if (state.lang === 'ja') {
+            langJp.className = 'text-ink-primary dark:text-secondary font-bold';
+            langEn.className = 'text-ink-secondary dark:text-dark-ink-muted';
+          } else {
+            langEn.className = 'text-ink-primary dark:text-secondary font-bold';
+            langJp.className = 'text-ink-secondary dark:text-dark-ink-muted';
+          }
+
+          updateCourtSummary();
+        }
+
+        function updateCourtTile(tile, status) {
+          const t = copy[state.lang];
+          const codeEl = tile.querySelector('.court-code');
+          const statusEl = tile.querySelector('.court-status');
+          tile.setAttribute('data-status', status);
+
+          if (status === 'active') {
+            tile.className =
+              'court-tile min-h-[76px] rounded-md p-sm bg-court-surface text-court-line border border-court-surface flex flex-col justify-between items-start text-left transition-transform duration-150 active:scale-[0.97]';
+            codeEl.className =
+              'court-code font-mono text-mono-badge tabular-nums px-sm py-xs rounded-sm bg-primary text-secondary';
+            statusEl.className =
+              'court-status font-label text-label-sm px-sm py-xs rounded-full bg-primary text-secondary';
+            statusEl.textContent = t.statusActive;
+          } else if (status === 'standby') {
+            tile.className =
+              'court-tile min-h-[76px] rounded-md p-sm bg-resting-bg dark:bg-dark-surface-elevated text-resting-ink dark:text-dark-ink border border-border-subtle dark:border-dark-surface-elevated flex flex-col justify-between items-start text-left transition-transform duration-150 active:scale-[0.97]';
+            codeEl.className =
+              'court-code font-mono text-mono-badge tabular-nums px-sm py-xs rounded-sm bg-resting-ink text-resting-bg';
+            statusEl.className =
+              'court-status font-label text-label-sm px-sm py-xs rounded-full bg-surface-card dark:bg-dark-card text-resting-ink dark:text-dark-ink';
+            statusEl.textContent = t.statusStandby;
+          } else {
+            tile.className =
+              'court-tile min-h-[76px] rounded-md p-sm bg-surface-subtle dark:bg-dark-bg text-ink-primary dark:text-dark-ink-muted border border-border-subtle dark:border-dark-surface-elevated flex flex-col justify-between items-start text-left transition-transform duration-150 active:scale-[0.97]';
+            codeEl.className =
+              'court-code font-mono text-mono-badge tabular-nums px-sm py-xs rounded-sm bg-surface-card dark:bg-dark-card text-ink-secondary dark:text-dark-ink-muted border border-border-subtle dark:border-dark-surface-elevated';
+            statusEl.className =
+              'court-status font-label text-label-sm px-sm py-xs rounded-full bg-surface-card dark:bg-dark-card text-ink-secondary dark:text-dark-ink-muted';
+            statusEl.textContent = t.statusIdle;
+          }
+        }
+
+        function updateCourtSummary() {
+          let activeCount = 0;
+          courtTiles.forEach((tile) => {
+            const st = tile.getAttribute('data-status');
+            if (st === 'active') activeCount++;
+            updateCourtTile(tile, st);
+          });
+          courtSummary.textContent =
+            state.lang === 'ja'
+              ? `${activeCount}面使用`
+              : `${activeCount} active`;
+        }
+
+        themeBtn.addEventListener('click', () => {
+          state.dark = !state.dark;
+          htmlEl.classList.toggle('dark', state.dark);
+          themeBtn.setAttribute('aria-pressed', String(state.dark));
+          themeIcon.textContent = state.dark ? 'light_mode' : 'dark_mode';
+        });
+
+        langBtn.addEventListener('click', () => {
+          state.lang = state.lang === 'ja' ? 'en' : 'ja';
+          htmlEl.setAttribute('lang', state.lang);
+          updateTexts();
+        });
+
+        function setFormat(fmt) {
+          state.format = fmt;
+          const isSingles = fmt === 'singles';
+          tabSingles.setAttribute('aria-selected', String(isSingles));
+          tabDoubles.setAttribute('aria-selected', String(!isSingles));
+          tabSingles.className = isSingles
+            ? 'min-h-[44px] rounded-sm px-md py-sm bg-primary dark:bg-secondary text-surface-card dark:text-dark-bg font-label text-label-md transition-colors duration-150'
+            : 'min-h-[44px] rounded-sm px-md py-sm text-ink-secondary dark:text-dark-ink-muted font-label text-label-md transition-colors duration-150';
+          tabDoubles.className = !isSingles
+            ? 'min-h-[44px] rounded-sm px-md py-sm bg-primary dark:bg-secondary text-surface-card dark:text-dark-bg font-label text-label-md transition-colors duration-150'
+            : 'min-h-[44px] rounded-sm px-md py-sm text-ink-secondary dark:text-dark-ink-muted font-label text-label-md transition-colors duration-150';
+          updateTexts();
+        }
+
+        tabSingles.addEventListener('click', () => setFormat('singles'));
+        tabDoubles.addEventListener('click', () => setFormat('doubles'));
+
+        function setPlayers(val) {
+          state.players = Math.max(2, Math.min(24, Number(val)));
+          playerSlider.value = String(state.players);
+          playerDec.disabled = state.players <= 2;
+          playerInc.disabled = state.players >= 24;
+          updateTexts();
+        }
+
+        playerDec.addEventListener('click', () =>
+          setPlayers(state.players - 1),
+        );
+        playerInc.addEventListener('click', () =>
+          setPlayers(state.players + 1),
+        );
+        playerSlider.addEventListener('input', (e) =>
+          setPlayers(e.target.value),
+        );
+
+        courtTiles.forEach((tile) => {
+          tile.addEventListener('click', () => {
+            const order = ['active', 'standby', 'idle'];
+            const current = tile.getAttribute('data-status') || 'idle';
+            const next = order[(order.indexOf(current) + 1) % order.length];
+            tile.setAttribute('data-status', next);
+            updateCourtSummary();
+          });
+        });
+
+        timerButtons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.timer = btn.getAttribute('data-timer');
+            timerDisplay.textContent = state.timer;
+            timerButtons.forEach((b) => {
+              const active = b === btn;
+              b.className = active
+                ? 'timer-preset min-h-[44px] rounded-md bg-primary dark:bg-secondary border border-primary dark:border-secondary text-surface-card dark:text-dark-bg font-mono text-mono-badge tabular-nums transition-colors duration-150'
+                : 'timer-preset min-h-[44px] rounded-md bg-surface-subtle dark:bg-dark-surface-elevated border border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink font-mono text-mono-badge tabular-nums transition-colors duration-150';
+            });
+          });
+        });
+
+        function setRounds(val) {
+          state.rounds = Math.max(1, Math.min(20, Number(val)));
+          roundsDec.disabled = state.rounds <= 1;
+          roundsInc.disabled = state.rounds >= 20;
+          updateTexts();
+        }
+
+        roundsDec.addEventListener('click', () => setRounds(state.rounds - 1));
+        roundsInc.addEventListener('click', () => setRounds(state.rounds + 1));
+
+        updateTexts();
+      })();
+    </script>
+  </body>
+</html>

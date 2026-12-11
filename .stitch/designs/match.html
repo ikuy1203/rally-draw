@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Rally Draw — 対戦表 (Matches)</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config" src="../../tailwind.config.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Noto+Sans+JP:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined,
+      .material-symbols-rounded,
+      .material-symbols-sharp,
+      .material-icons {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      .safe-top {
+        padding-top: max(12px, env(safe-area-inset-top));
+      }
+      .safe-bottom {
+        padding-bottom: max(8px, env(safe-area-inset-bottom));
+      }
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-surface dark:bg-dark-bg text-ink-primary dark:text-dark-ink font-body selection:bg-primary selection:text-surface-card antialiased"
+  >
+    <div
+      class="bg-surface dark:bg-dark-bg relative mx-auto flex min-h-screen w-full max-w-[480px] flex-col"
+    >
+      <!-- Safe-area Top Header (Shell Parity with Setup) -->
+      <header
+        class="safe-top px-md pb-sm bg-surface dark:bg-dark-bg border-border-subtle dark:border-dark-surface-elevated sticky top-0 z-30 border-b"
+      >
+        <div class="gap-sm flex min-h-[48px] items-center justify-between">
+          <div class="gap-sm flex items-center">
+            <span
+              class="bg-primary text-secondary inline-flex h-8 w-8 items-center justify-center rounded-sm"
+              aria-hidden="true"
+            >
+              <span class="material-symbols-outlined text-[18px]"
+                >sports_tennis</span
+              >
+            </span>
+            <h1
+              data-design-text-token="headline-lg"
+              class="font-headline text-headline-lg text-ink-primary dark:text-dark-ink tracking-tight"
+            >
+              Rally Draw
+            </h1>
+          </div>
+
+          <div class="gap-sm flex items-center">
+            <!-- JP/EN Language Toggle Pill -->
+            <button
+              id="lang-toggle"
+              type="button"
+              aria-label="言語切替 (JP / EN)"
+              class="gap-xs px-md bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink text-mono-badge inline-flex min-h-[44px] items-center rounded-full border font-mono tabular-nums transition-colors duration-150"
+            >
+              <span
+                id="lang-jp"
+                class="text-ink-primary dark:text-secondary font-bold"
+                >JP</span
+              >
+              <span class="text-ink-secondary dark:text-dark-ink-muted">/</span>
+              <span
+                id="lang-en"
+                class="text-ink-secondary dark:text-dark-ink-muted"
+                >EN</span
+              >
+            </button>
+
+            <!-- Gymnasium Dark Mode Toggle Button -->
+            <!-- COMPONENT: button-icon -->
+            <button
+              id="theme-toggle"
+              data-component-id="button-icon"
+              data-component-type="button"
+              data-component-variant="icon"
+              type="button"
+              aria-label="体育館ダークモード切替"
+              aria-pressed="false"
+              class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-secondary inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border transition-colors duration-150"
+            >
+              <span
+                id="theme-icon"
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >dark_mode</span
+              >
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Scrollable Main Content -->
+      <main class="px-md pt-md gap-md flex flex-1 flex-col pb-[96px]">
+        <!-- Scrollable Round Selector Tabs -->
+        <nav
+          aria-label="ラウンド選択"
+          class="gap-sm no-scrollbar pb-xs flex items-center overflow-x-auto"
+        >
+          <button
+            type="button"
+            data-round="1"
+            aria-pressed="true"
+            class="round-tab px-md py-sm bg-primary dark:bg-secondary text-surface-card dark:text-dark-bg font-label text-label-md min-h-[44px] shrink-0 rounded-full transition-colors duration-150"
+          >
+            <span data-i18n="round1" data-design-text-token="label-md"
+              >第1ラウンド</span
+            >
+          </button>
+          <button
+            type="button"
+            data-round="2"
+            aria-pressed="false"
+            class="round-tab px-md py-sm bg-surface-subtle dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated text-ink-secondary dark:text-dark-ink-muted font-label text-label-md min-h-[44px] shrink-0 rounded-full border transition-colors duration-150"
+          >
+            <span data-i18n="round2" data-design-text-token="label-md"
+              >第2ラウンド</span
+            >
+          </button>
+          <button
+            type="button"
+            data-round="3"
+            aria-pressed="false"
+            class="round-tab px-md py-sm bg-surface-subtle dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated text-ink-secondary dark:text-dark-ink-muted font-label text-label-md min-h-[44px] shrink-0 rounded-full border transition-colors duration-150"
+          >
+            <span data-i18n="round3" data-design-text-token="label-md"
+              >第3ラウンド</span
+            >
+          </button>
+        </nav>
+
+        <!-- Compact Countdown Timer Bar -->
+        <section
+          aria-label="試合タイマー"
+          class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated px-md py-sm gap-md flex items-center justify-between rounded-lg border"
+        >
+          <div class="gap-sm flex items-center">
+            <span
+              class="material-symbols-outlined text-ink-secondary dark:text-dark-ink-muted text-[20px]"
+              aria-hidden="true"
+              >timer</span
+            >
+            <div class="flex flex-col">
+              <span
+                data-i18n="timerLabel"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm text-ink-secondary dark:text-dark-ink-muted"
+              >
+                残り時間
+              </span>
+              <span
+                id="countdown-display"
+                data-design-text-token="mono-timer"
+                class="text-mono-timer text-ink-primary dark:text-dark-ink font-mono tabular-nums"
+              >
+                10:00
+              </span>
+            </div>
+          </div>
+
+          <div class="gap-sm flex items-center">
+            <button
+              id="timer-play-btn"
+              type="button"
+              aria-label="タイマー開始・一時停止"
+              class="bg-primary dark:bg-secondary text-surface-card dark:text-dark-bg inline-flex h-[44px] w-[44px] items-center justify-center rounded-md transition-transform duration-150 active:scale-[0.96]"
+            >
+              <span
+                id="timer-play-icon"
+                class="material-symbols-outlined text-[22px]"
+                aria-hidden="true"
+                >play_arrow</span
+              >
+            </button>
+            <button
+              id="timer-reset-btn"
+              type="button"
+              aria-label="タイマーリセット"
+              class="bg-surface-subtle dark:bg-dark-surface-elevated border-border-subtle dark:border-dark-surface-elevated text-ink-primary dark:text-dark-ink inline-flex h-[44px] w-[44px] items-center justify-center rounded-md border transition-transform duration-150 active:scale-[0.96]"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >replay</span
+              >
+            </button>
+          </div>
+        </section>
+
+        <!-- Live BWF Emerald Court Diagrams (C1 & C2) -->
+        <section
+          aria-label="試合コート一覧"
+          id="courts-container"
+          class="gap-md flex flex-col"
+        >
+          <!-- Court C1 -->
+          <article
+            data-court="C1"
+            data-component-id="court-card-c1"
+            data-component-type="card"
+            data-component-variant="court"
+            class="bg-court-surface text-court-line p-md gap-sm border-court-surface flex flex-col rounded-md border"
+          >
+            <!-- Court Header -->
+            <header class="gap-sm flex items-center justify-between">
+              <div class="gap-sm flex items-center">
+                <span
+                  data-design-text-token="mono-badge"
+                  class="text-mono-badge px-sm py-xs bg-primary text-secondary rounded-sm font-mono tabular-nums"
+                >
+                  C1
+                </span>
+                <span
+                  data-i18n="doublesBadge"
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-court-line"
+                >
+                  ダブルス・進行中
+                </span>
+              </div>
+
+              <button
+                type="button"
+                data-score-court="C1"
+                class="score-btn gap-xs px-md bg-primary text-secondary font-label text-label-md inline-flex min-h-[44px] items-center rounded-md transition-transform duration-150 active:scale-[0.97]"
+              >
+                <span
+                  class="material-symbols-outlined text-[18px]"
+                  aria-hidden="true"
+                  >edit_note</span
+                >
+                <span data-i18n="recordScore" data-design-text-token="label-md"
+                  >スコア記録</span
+                >
+              </button>
+            </header>
+
+            <!-- BWF Badminton Court Boundary Lines & Players -->
+            <div
+              class="border-court-line p-sm gap-sm relative flex flex-col rounded-sm border-2"
+            >
+              <!-- Outer Doubles Sidelines & Service Box Visual -->
+              <div class="gap-xs flex flex-col">
+                <div class="flex items-center justify-between">
+                  <span
+                    data-i18n="teamA"
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-court-line"
+                    >TEAM A</span
+                  >
+                  <span
+                    id="c1-score-a"
+                    data-design-text-token="mono-badge"
+                    class="text-mono-badge text-court-line hidden font-mono tabular-nums"
+                    >0</span
+                  >
+                </div>
+                <div class="gap-sm grid grid-cols-2" id="c1-team-a">
+                  <div
+                    class="bg-surface-card text-ink-primary px-sm py-sm gap-xs flex min-h-[44px] items-center justify-between rounded-sm"
+                  >
+                    <span
+                      data-design-text-token="body-md"
+                      class="font-body text-body-md truncate font-medium"
+                      >佐藤 健太</span
+                    >
+                    <span
+                      data-design-text-token="mono-badge"
+                      class="text-mono-badge px-xs py-xs bg-surface-subtle text-ink-secondary shrink-0 rounded-sm font-mono tabular-nums"
+                      >1試合</span
+                    >
+                  </div>
+                  <div
+                    class="bg-surface-card text-ink-primary px-sm py-sm gap-xs flex min-h-[44px] items-center justify-between rounded-sm"
+                  >
+                    <span
+                      data-design-text-token="body-md"
+                      class="font-body text-body-md truncate font-medium"
+                      >鈴木 蓮</span
+                    >
+                    <span
+                      data-design-text-token="mono-badge"
+                      class="text-mono-badge px-xs py-xs bg-surface-subtle text-ink-secondary shrink-0 rounded-sm font-mono tabular-nums"
+                      >1試合</span
+                    >
+                  </div>
+                </div>
+              </div>
+
+              <!-- Center Net Line -->
+              <div class="gap-sm py-xs flex items-center" aria-hidden="true">
+                <div
+                  class="border-court-line flex-1 border-t-2 border-dashed"
+                ></div>
+                <span
+                  data-design-text-token="mono-badge"
+                  class="text-mono-badge text-court-line px-xs font-mono"
+                  >NET</span
+                >
+                <div
+                  class="border-court-line flex-1 border-t-2 border-dashed"
+                ></div>
+              </div>
+
+              <!-- Team B Side -->
+              <div class="gap-xs flex flex-col">
+                <div class="flex items-center justify-between">
+                  <span
+                    data-i18n="teamB"
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-court-line"
+                    >TEAM B</span
+                  >
+                  <span
+                    id="c1-score-b"
+                    data-design-text-token="mono-badge"
+                    class="text-mono-badge text-court-line hidden font-mono tabular-nums"
+                    >0</span
+                  >
+                </div>
+                <div class="gap-sm grid grid-cols-2" id="c1-team-b">
+                  <div
+                    class="bg-surface-card text-ink-primary px-sm py-sm gap-xs flex min-h-[44px] items-center justify-between rounded-sm"
+                  >
+                    <span
+                      data-design-text-token="body-md"
+                      class="font-body text-body-md truncate font-medium"
+                      >高橋 美咲</span
+                    >
+                    <span
+                      data-design-text-token="mono-badge"
+                      class="text-mono-badge px-xs py-xs bg-surface-subtle text-ink-secondary shrink-0 rounded-sm font-mono tabular-nums"
+                      >1試合</span
+                    >
+                  </div>
+                  <div
+                    class="bg-surface-card text-ink-primary px-sm py-sm gap-xs flex min-h-[44px] items-center justify-between rounded-sm"
+                  >
+                    <span
+                      data-design-text-token="body-md"
+                      class="font-body text-body-md truncate font-medium"
+                      >田中 陽翔</span
+                    >
+                    <span
+                      data-design-text-token="mono-badge"
+                      class="text-mono-badge px-xs py-xs bg-surface-subtle text-ink-secondary shrink-0 rounded-sm font-mono tabular-nums"
+                      >1試合</span
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Court C2 -->
+          <article
+            data-court="C2"
+            data-component-id="court-card-c2"
+            data-component-type="card"
+            data-component-variant="court"
+            class="bg-court-surface text-court-line p-md gap-sm border-court-surface flex flex-col rounded-md border"
+          >
+            <!-- Court Header -->
+            <header class="gap-sm flex items-center justify-between">
+              <div class="gap-sm flex items-center">
+                <span
+                  data-design-text-token="mono-badge"
+                  class="text-mono-badge px-sm py-xs bg-primary text-secondary rounded-sm font-mono tabular-nums"
+                >
+                  C2
+                </span>
+                <span
+                  data-i18n="doublesBadge"
+                  data-design-text-token="label-sm"
+                  class="font-label text-label-sm text-court-line"
+                >
+                  ダブルス・進行中
+                </span>
+              </div>
+
+              <button
+                type="button"
+                data-score-court="C2"
+                class="score-btn gap-xs px-md bg-primary text-secondary font-label text-label-md inline-flex min-h-[44px] items-center rounded-md transition-transform duration-150 active:scale-[0.97]"
+              >
+                <span
+                  class="material-symbols-outlined text-[18px]"
+                  aria-hidden="true"
+                  >edit_note</span
+                >
+                <span data-i18n="recordScore" data-design-text-token="label-md"
+                  >スコア記録</span
+                >
+              </button>
+            </header>
+
+            <!-- BWF Badminton Court Boundary Lines & Players -->
+            <div
+              class="border-court-line p-sm gap-sm relative flex flex-col rounded-sm border-2"
+            >
+              <!-- Team A Side -->
+              <div class="gap-xs flex flex-col">
+                <div class="flex items-center justify-between">
+                  <span
+                    data-i18n="teamA"
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-court-line"
+                    >TEAM A</span
+                  >
+                  <span
+                    id="c2-score-a"
+                    data-design-text-token="mono-badge"
+                    class="text-mono-badge text-court-line hidden font-mono tabular-nums"
+                    >0</span
+                  >
+                </div>
+                <div class="gap-sm grid grid-cols-2" id="c2-team-a">
+                  <div
+                    class="bg-surface-card text-ink-primary px-sm py-sm gap-xs flex min-h-[44px] items-center justify-between rounded-sm"
+                  >
+                    <span
+                      data-design-text-token="body-md"
+                      class="font-body text-body-md truncate font-medium"
+                      >伊藤 凛</span
+                    >
+                    <span
+                      data-design-text-token="mono-badge"
+                      class="text-mono-badge px-xs py-xs bg-surface-subtle text-ink-secondary shrink-0 rounded-sm font-mono tabular-nums"
+                      >1試合</span
+                    >
+                  </div>
+                  <div
+                    class="bg-surface-card text-ink-primary px-sm py-sm gap-xs flex min-h-[44px] items-center justify-between rounded-sm"
+                  >
+                    <span
+                      data-design-text-token="body-md"
+                      class="font-body text-body-md truncate font-medium"
+                      >渡辺 大輝</span
+                    >
+                    <span
+                      data-design-text-token="mono-badge"
+                      class="text-mono-badge px-xs py-xs bg-surface-subtle text-ink-secondary shrink-0 rounded-sm font-mono tabular-nums"
+                      >1試合</span
+                    >
+                  </div>
+                </div>
+              </div>
+
+              <!-- Center Net Line -->
+              <div class="gap-sm py-xs flex items-center" aria-hidden="true">
+                <div
+                  class="border-court-line flex-1 border-t-2 border-dashed"
+                ></div>
+                <span
+                  data-design-text-token="mono-badge"
+                  class="text-mono-badge text-court-line px-xs font-mono"
+                  >NET</span
+                >
+                <div
+                  class="border-court-line flex-1 border-t-2 border-dashed"
+                ></div>
+              </div>
+
+              <!-- Team B Side -->
+              <div class="gap-xs flex flex-col">
+                <div class="flex items-center justify-between">
+                  <span
+                    data-i18n="teamB"
+                    data-design-text-token="label-sm"
+                    class="font-label text-label-sm text-court-line"
+                    >TEAM B</span
+                  >
+                  <span
+                    id="c2-score-b"
+                    data-design-text-token="mono-badge"
+                    class="text-mono-badge text-court-line hidden font-mono tabular-nums"
+                    >0</span
+                  >
+                </div>
+                <div class="gap-sm grid grid-cols-2" id="c2-team-b">
+                  <div
+                    class="bg-surface-card text-ink-primary px-sm py-sm gap-xs flex min-h-[44px] items-center justify-between rounded-sm"
+                  >
+                    <span
+                      data-design-text-token="body-md"
+                      class="font-body text-body-md truncate font-medium"
+                      >山本 結衣</span
+                    >
+                    <span
+                      data-design-text-token="mono-badge"
+                      class="text-mono-badge px-xs py-xs bg-surface-subtle text-ink-secondary shrink-0 rounded-sm font-mono tabular-nums"
+                      >1試合</span
+                    >
+                  </div>
+                  <div
+                    class="bg-surface-card text-ink-primary px-sm py-sm gap-xs flex min-h-[44px] items-center justify-between rounded-sm"
+                  >
+                    <span
+                      data-design-text-token="body-md"
+                      class="font-body text-body-md truncate font-medium"
+                      >中村 悠真</span
+                    >
+                    <span
+                      data-design-text-token="mono-badge"
+                      class="text-mono-badge px-xs py-xs bg-surface-subtle text-ink-secondary shrink-0 rounded-sm font-mono tabular-nums"
+                      >1試合</span
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Warm Amber Waiting / Resting Player Queue Section -->
+        <section
+          aria-labelledby="resting-heading"
+          class="bg-resting-bg text-resting-ink p-md gap-sm border-border-subtle dark:border-dark-surface-elevated flex flex-col rounded-lg border"
+        >
+          <header class="gap-sm flex items-center justify-between">
+            <div class="gap-xs flex items-center">
+              <span
+                class="material-symbols-outlined text-[18px]"
+                aria-hidden="true"
+                >airline_seat_recline_normal</span
+              >
+              <h2
+                id="resting-heading"
+                data-i18n="restingTitle"
+                data-design-text-token="label-lg"
+                class="font-label text-label-lg text-resting-ink"
+              >
+                待機・休憩中
+              </h2>
+            </div>
+            <span
+              id="resting-count"
+              data-design-text-token="mono-badge"
+              class="text-mono-badge px-sm py-xs bg-surface-card text-resting-ink rounded-full font-mono tabular-nums"
+            >
+              2名
+            </span>
+          </header>
+
+          <div id="resting-list" class="gap-sm flex flex-wrap items-center">
+            <div
+              class="gap-xs px-md py-sm bg-surface-card text-resting-ink inline-flex items-center rounded-full"
+            >
+              <span
+                data-design-text-token="label-md"
+                class="font-label text-label-md"
+                >小林 蒼</span
+              >
+              <span
+                data-design-text-token="mono-badge"
+                class="text-mono-badge text-ink-secondary font-mono tabular-nums"
+                >0試合</span
+              >
+            </div>
+            <div
+              class="gap-xs px-md py-sm bg-surface-card text-resting-ink inline-flex items-center rounded-full"
+            >
+              <span
+                data-design-text-token="label-md"
+                class="font-label text-label-md"
+                >加藤 彩花</span
+              >
+              <span
+                data-design-text-token="mono-badge"
+                class="text-mono-badge text-ink-secondary font-mono tabular-nums"
+                >0試合</span
+              >
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- 4-Tab Bottom Navigation Bar (Shell Parity with Setup, Active on 対戦表) -->
+      <div
+        class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated fixed bottom-0 left-1/2 z-30 w-full max-w-[480px] -translate-x-1/2 border-t"
+      >
+        <!-- COMPONENT: tabs-with-icon -->
+        <nav
+          aria-label="メインナビゲーション"
+          data-component-id="tabs-with-icon"
+          data-component-type="tabs"
+          data-component-variant="with-icon"
+          class="safe-bottom bg-surface-card dark:bg-dark-card"
+        >
+          <div role="tablist" class="px-sm grid h-[64px] grid-cols-4">
+            <a
+              href="#matches"
+              role="tab"
+              aria-selected="true"
+              class="gap-xs text-ink-primary dark:text-secondary flex min-h-[44px] flex-col items-center justify-center font-bold transition-colors duration-150"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                style="font-variation-settings: 'FILL' 1"
+                aria-hidden="true"
+                >sports_tennis</span
+              >
+              <span
+                data-i18n="navMatches"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm"
+                >対戦表</span
+              >
+            </a>
+
+            <a
+              href="#players"
+              role="tab"
+              aria-selected="false"
+              class="gap-xs text-ink-secondary dark:text-dark-ink-muted flex min-h-[44px] flex-col items-center justify-center transition-colors duration-150"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >group</span
+              >
+              <span
+                data-i18n="navPlayers"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm"
+                >名簿</span
+              >
+            </a>
+
+            <a
+              href="#history"
+              role="tab"
+              aria-selected="false"
+              class="gap-xs text-ink-secondary dark:text-dark-ink-muted flex min-h-[44px] flex-col items-center justify-center transition-colors duration-150"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >leaderboard</span
+              >
+              <span
+                data-i18n="navHistory"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm"
+                >成績・履歴</span
+              >
+            </a>
+
+            <a
+              href="#setup"
+              role="tab"
+              aria-selected="false"
+              class="gap-xs text-ink-secondary dark:text-dark-ink-muted flex min-h-[44px] flex-col items-center justify-center transition-colors duration-150"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >tune</span
+              >
+              <span
+                data-i18n="navSetup"
+                data-design-text-token="label-sm"
+                class="font-label text-label-sm"
+                >設定</span
+              >
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Lightweight Score Entry Modal -->
+      <div
+        id="score-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="score-modal-title"
+        class="bg-dark-bg/70 p-md fixed inset-0 z-50 flex hidden items-end justify-center sm:items-center"
+      >
+        <div
+          class="bg-surface-card dark:bg-dark-card border-border-subtle dark:border-dark-surface-elevated p-md gap-md flex w-full max-w-[440px] flex-col rounded-lg border"
+        >
+          <header class="flex items-center justify-between">
+            <h3
+              id="score-modal-title"
+              data-design-text-token="headline-md"
+              class="font-headline text-headline-md text-ink-primary dark:text-dark-ink"
+            >
+              C1 スコア記録
+            </h3>
+            <button
+              id="score-close"
+              type="button"
+              aria-label="閉じる"
+              class="bg-surface-subtle dark:bg-dark-surface-elevated text-ink-primary dark:text-dark-ink inline-flex h-[44px] w-[44px] items-center justify-center rounded-full"
+            >
+              <span
+                class="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                >close</span
+              >
+            </button>
+          </header>
+
+          <div class="gap-md grid grid-cols-2">
+            <div
+              class="gap-sm p-sm bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center rounded-md"
+            >
+              <span
+                data-i18n="teamA"
+                data-design-text-token="label-md"
+                class="font-label text-label-md text-ink-secondary dark:text-dark-ink-muted"
+                >TEAM A</span
+              >
+              <input
+                id="input-score-a"
+                type="number"
+                min="0"
+                max="30"
+                value="21"
+                class="text-mono-score border-border-subtle dark:border-dark-surface-elevated bg-surface-card dark:bg-dark-card text-ink-primary dark:text-dark-ink py-sm w-20 rounded-md border text-center font-mono tabular-nums"
+              />
+            </div>
+            <div
+              class="gap-sm p-sm bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center rounded-md"
+            >
+              <span
+                data-i18n="teamB"
+                data-design-text-token="label-md"
+                class="font-label text-label-md text-ink-secondary dark:text-dark-ink-muted"
+                >TEAM B</span
+              >
+              <input
+                id="input-score-b"
+                type="number"
+                min="0"
+                max="30"
+                value="18"
+                class="text-mono-score border-border-subtle dark:border-dark-surface-elevated bg-surface-card dark:bg-dark-card text-ink-primary dark:text-dark-ink py-sm w-20 rounded-md border text-center font-mono tabular-nums"
+              />
+            </div>
+          </div>
+
+          <button
+            id="score-save"
+            type="button"
+            class="bg-primary dark:bg-secondary text-surface-card dark:text-dark-bg font-label text-label-lg min-h-[48px] w-full rounded-md"
+          >
+            <span data-i18n="saveScore" data-design-text-token="label-lg"
+              >確定する</span
+            >
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const state = {
+          lang: 'ja',
+          dark: false,
+          round: 1,
+          secondsLeft: 600,
+          running: false,
+          intervalId: null,
+          activeCourtModal: 'C1',
+        };
+
+        const copy = {
+          ja: {
+            round1: '第1ラウンド',
+            round2: '第2ラウンド',
+            round3: '第3ラウンド',
+            timerLabel: '残り時間',
+            doublesBadge: 'ダブルス・進行中',
+            recordScore: 'スコア記録',
+            teamA: 'TEAM A',
+            teamB: 'TEAM B',
+            restingTitle: '待機・休憩中',
+            saveScore: '確定する',
+            navMatches: '対戦表',
+            navPlayers: '名簿',
+            navHistory: '成績・履歴',
+            navSetup: '設定',
+          },
+          en: {
+            round1: 'Round 1',
+            round2: 'Round 2',
+            round3: 'Round 3',
+            timerLabel: 'Time Left',
+            doublesBadge: 'Doubles · Live',
+            recordScore: 'Score',
+            teamA: 'TEAM A',
+            teamB: 'TEAM B',
+            restingTitle: 'Waiting / On Break',
+            saveScore: 'Save Score',
+            navMatches: 'Matches',
+            navPlayers: 'Players',
+            navHistory: 'History',
+            navSetup: 'Setup',
+          },
+        };
+
+        const htmlEl = document.documentElement;
+        const themeBtn = document.getElementById('theme-toggle');
+        const themeIcon = document.getElementById('theme-icon');
+        const langBtn = document.getElementById('lang-toggle');
+        const langJp = document.getElementById('lang-jp');
+        const langEn = document.getElementById('lang-en');
+
+        const roundTabs = document.querySelectorAll('.round-tab');
+        const countdownDisplay = document.getElementById('countdown-display');
+        const playBtn = document.getElementById('timer-play-btn');
+        const playIcon = document.getElementById('timer-play-icon');
+        const resetBtn = document.getElementById('timer-reset-btn');
+
+        const scoreModal = document.getElementById('score-modal');
+        const scoreModalTitle = document.getElementById('score-modal-title');
+        const scoreClose = document.getElementById('score-close');
+        const scoreSave = document.getElementById('score-save');
+        const inputScoreA = document.getElementById('input-score-a');
+        const inputScoreB = document.getElementById('input-score-b');
+
+        function updateTexts() {
+          const t = copy[state.lang];
+          document.querySelectorAll('[data-i18n]').forEach((el) => {
+            const key = el.getAttribute('data-i18n');
+            if (t[key]) el.textContent = t[key];
+          });
+          if (state.lang === 'ja') {
+            langJp.className = 'text-ink-primary dark:text-secondary font-bold';
+            langEn.className = 'text-ink-secondary dark:text-dark-ink-muted';
+          } else {
+            langEn.className = 'text-ink-primary dark:text-secondary font-bold';
+            langJp.className = 'text-ink-secondary dark:text-dark-ink-muted';
+          }
+        }
+
+        themeBtn.addEventListener('click', () => {
+          state.dark = !state.dark;
+          htmlEl.classList.toggle('dark', state.dark);
+          themeBtn.setAttribute('aria-pressed', String(state.dark));
+          themeIcon.textContent = state.dark ? 'light_mode' : 'dark_mode';
+        });
+
+        langBtn.addEventListener('click', () => {
+          state.lang = state.lang === 'ja' ? 'en' : 'ja';
+          htmlEl.setAttribute('lang', state.lang);
+          updateTexts();
+        });
+
+        roundTabs.forEach((tab) => {
+          tab.addEventListener('click', () => {
+            state.round = Number(tab.getAttribute('data-round'));
+            roundTabs.forEach((t) => {
+              const active = t === tab;
+              t.setAttribute('aria-pressed', String(active));
+              t.className = active
+                ? 'round-tab shrink-0 min-h-[44px] px-md py-sm rounded-full bg-primary dark:bg-secondary text-surface-card dark:text-dark-bg font-label text-label-md transition-colors duration-150'
+                : 'round-tab shrink-0 min-h-[44px] px-md py-sm rounded-full bg-surface-subtle dark:bg-dark-card border border-border-subtle dark:border-dark-surface-elevated text-ink-secondary dark:text-dark-ink-muted font-label text-label-md transition-colors duration-150';
+            });
+          });
+        });
+
+        function renderTimer() {
+          const mins = String(Math.floor(state.secondsLeft / 60)).padStart(
+            2,
+            '0',
+          );
+          const secs = String(state.secondsLeft % 60).padStart(2, '0');
+          countdownDisplay.textContent = `${mins}:${secs}`;
+        }
+
+        playBtn.addEventListener('click', () => {
+          state.running = !state.running;
+          playIcon.textContent = state.running ? 'pause' : 'play_arrow';
+          if (state.running) {
+            state.intervalId = setInterval(() => {
+              if (state.secondsLeft > 0) {
+                state.secondsLeft--;
+                renderTimer();
+              } else {
+                clearInterval(state.intervalId);
+                state.running = false;
+                playIcon.textContent = 'play_arrow';
+              }
+            }, 1000);
+          } else {
+            clearInterval(state.intervalId);
+          }
+        });
+
+        resetBtn.addEventListener('click', () => {
+          clearInterval(state.intervalId);
+          state.running = false;
+          state.secondsLeft = 600;
+          playIcon.textContent = 'play_arrow';
+          renderTimer();
+        });
+
+        document.querySelectorAll('.score-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.activeCourtModal = btn.getAttribute('data-score-court');
+            scoreModalTitle.textContent = `${state.activeCourtModal} ${copy[state.lang].recordScore}`;
+            scoreModal.classList.remove('hidden');
+          });
+        });
+
+        scoreClose.addEventListener('click', () => {
+          scoreModal.classList.add('hidden');
+        });
+
+        scoreSave.addEventListener('click', () => {
+          const courtKey = state.activeCourtModal.toLowerCase();
+          const elA = document.getElementById(`${courtKey}-score-a`);
+          const elB = document.getElementById(`${courtKey}-score-b`);
+          if (elA && elB) {
+            elA.textContent = inputScoreA.value;
+            elB.textContent = inputScoreB.value;
+            elA.classList.remove('hidden');
+            elB.classList.remove('hidden');
+          }
+          scoreModal.classList.add('hidden');
+        });
+
+        updateTexts();
+        renderTimer();
+      })();
+    </script>
+  </body>
+</html>
