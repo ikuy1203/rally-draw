@@ -595,4 +595,154 @@ describe('HistoryPage', () => {
     expect(updated?.teamAScore).toBe(21);
     expect(updated?.teamBScore).toBe(17);
   });
+
+  it('displays Balanced health pill and opponent variety metrics for 8-player 1-court doubles rotation', () => {
+    useSessionStore.getState().updateSetup({
+      playerCount: 8,
+      courtIds: ['C1'],
+      targetRounds: 10,
+    });
+    useSessionStore.getState().setLocale('en');
+
+    render(<HistoryPage />);
+
+    const fairnessSection = screen
+      .getByRole('heading', { name: 'Fairness Audit' })
+      .closest('section');
+
+    expect(fairnessSection).not.toBeNull();
+
+    if (!fairnessSection) {
+      return;
+    }
+
+    expect(
+      within(fairnessSection).getByTestId('fairness-health-pill'),
+    ).toHaveTextContent('Balanced');
+    expect(within(fairnessSection).getByText('limit 2')).toBeInTheDocument();
+
+    const opponentCard = within(fairnessSection).getByTestId(
+      'fairness-opponent-variety',
+    );
+
+    expect(
+      within(opponentCard).getByText('Opponent Variety'),
+    ).toBeInTheDocument();
+    expect(within(opponentCard).getByText('28 / 28')).toBeInTheDocument();
+    expect(
+      within(opponentCard).getByText(/100% cov · max \d+x/),
+    ).toBeInTheDocument();
+  });
+
+  it('renders muted placeholders in singles and 0-round states and highlights excessive sit-outs', () => {
+    useSessionStore.getState().updateSetup({
+      mode: 'singles',
+      playerCount: 4,
+      courtIds: ['C1'],
+      targetRounds: 6,
+    });
+    useSessionStore.getState().setLocale('en');
+
+    const singlesView = render(<HistoryPage />);
+
+    const singlesFairness = screen
+      .getByRole('heading', { name: 'Fairness Audit' })
+      .closest('section');
+
+    expect(singlesFairness).not.toBeNull();
+
+    if (!singlesFairness) {
+      return;
+    }
+
+    expect(within(singlesFairness).getAllByText('—')).toHaveLength(2);
+    expect(within(singlesFairness).getByText('6 / 6')).toBeInTheDocument();
+
+    singlesView.unmount();
+
+    useSessionStore.getState().updateSetup({
+      mode: 'doubles',
+      playerCount: 8,
+      courtIds: [],
+    });
+
+    const emptyView = render(<HistoryPage />);
+
+    const emptyFairness = screen
+      .getByRole('heading', { name: 'Fairness Audit' })
+      .closest('section');
+
+    expect(emptyFairness).not.toBeNull();
+
+    if (!emptyFairness) {
+      return;
+    }
+
+    expect(within(emptyFairness).getAllByText('—')).toHaveLength(3);
+
+    emptyView.unmount();
+
+    const players5: Player[] = [
+      { id: 'p1', number: 1, name: 'P1', tier: 'B', active: true },
+      { id: 'p2', number: 2, name: 'P2', tier: 'B', active: true },
+      { id: 'p3', number: 3, name: 'P3', tier: 'B', active: true },
+      { id: 'p4', number: 4, name: 'P4', tier: 'B', active: true },
+      { id: 'p5', number: 5, name: 'P5', tier: 'B', active: true },
+    ];
+
+    useSessionStore.setState({
+      locale: 'en',
+      players: players5,
+      config: {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 2,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p2'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'r1-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p3'] },
+              teamB: { playerIds: ['p2', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+      ],
+    });
+
+    render(<HistoryPage />);
+
+    expect(screen.getByTestId('fairness-health-pill')).toHaveTextContent(
+      'Needs Attention',
+    );
+    const maxRestCard = screen.getByText('Max Consec. Rest').parentElement;
+
+    expect(maxRestCard).not.toBeNull();
+
+    if (!maxRestCard) {
+      return;
+    }
+
+    expect(within(maxRestCard).getByText('2')).toHaveClass('text-danger');
+    expect(within(maxRestCard).getByText('limit 1')).toBeInTheDocument();
+  });
 });

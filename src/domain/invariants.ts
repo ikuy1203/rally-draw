@@ -102,3 +102,27 @@ export function getDefaultTargetRounds(
 
   return Math.max(6, Math.min(20, estimated));
 }
+
+export function getExpectedMaxConsecutiveSitOuts(
+  activeCount: number,
+  playableCourts: number,
+  mode: MatchMode,
+): number {
+  const safeActive = Number.isFinite(activeCount)
+    ? Math.max(0, Math.floor(activeCount))
+    : 0;
+  const safeCourts = Number.isFinite(playableCourts)
+    ? Math.max(0, Math.min(ALL_COURT_IDS.length, Math.floor(playableCourts)))
+    : 0;
+  const effectivePlayable = Math.min(
+    safeCourts,
+    getMaxPlayableCourts(safeActive, mode),
+  );
+  const slots = effectivePlayable * playersPerCourt(mode);
+
+  if (slots <= 0 || safeActive <= slots) {
+    return 0;
+  }
+
+  return Math.floor(safeActive / slots);
+}

@@ -5,6 +5,7 @@ import {
   calculatePlayerStats,
   clampRound,
   type CourtMatch,
+  getExpectedMaxConsecutiveSitOuts,
   type Player,
   type Round,
 } from '@/domain';
@@ -101,6 +102,25 @@ export function MatchPage() {
     () => computeConsecutiveRestMap(rounds, safeRoundIndex),
     [rounds, safeRoundIndex],
   );
+
+  const allowedConsecutiveRests = useMemo(() => {
+    if (currentRound === undefined) {
+      return 0;
+    }
+
+    let playingCount = 0;
+
+    for (const match of currentRound.matches) {
+      playingCount +=
+        match.teamA.playerIds.length + match.teamB.playerIds.length;
+    }
+
+    return getExpectedMaxConsecutiveSitOuts(
+      playingCount + currentRound.restingPlayerIds.length,
+      currentRound.matches.length,
+      config.mode,
+    );
+  }, [currentRound, config.mode]);
 
   const highlightedPlayer =
     highlightedPlayerId !== null
@@ -244,6 +264,7 @@ export function MatchPage() {
               playerById={playerById}
               consecutiveRestByPlayerId={consecutiveRestByPlayerId}
               gamesCountByPlayerId={gamesCountByPlayerId}
+              allowedConsecutiveRests={allowedConsecutiveRests}
               highlightedPlayerId={highlightedPlayerId}
               onToggleHighlight={handleToggleHighlight}
               t={t.match}

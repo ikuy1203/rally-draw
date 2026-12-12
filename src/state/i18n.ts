@@ -147,12 +147,18 @@ export interface Translations {
     readonly metricGamesSpread: string;
     readonly metricMaxConsecutiveRest: string;
     readonly metricPairCoverage: string;
+    readonly metricOpponentSpread: string;
     readonly metricBackToBackPartner: string;
     readonly metricDuplicateCheck: string;
     readonly none: string;
     readonly detected: string;
     readonly formatGamesSpreadDiff: (spread: number) => string;
     readonly formatGamesSpreadAdjusted: (spread: number) => string;
+    readonly formatAllowedConsecutiveRest: (limit: number) => string;
+    readonly formatOpponentSubMetric: (
+      coveragePct: number,
+      maxRepeat: number,
+    ) => string;
     readonly formatFairnessScope: (rounds: number) => string;
     readonly playerGamesRestsTitle: string;
     readonly legendGames: string;
@@ -335,12 +341,16 @@ const ja: Translations = {
     metricGamesSpread: '試合数差',
     metricMaxConsecutiveRest: '最大連続休憩',
     metricPairCoverage: 'ペア網羅率',
+    metricOpponentSpread: '対戦相手の分散',
     metricBackToBackPartner: '連続同一ペア',
     metricDuplicateCheck: '同試合内重複',
     none: 'なし',
     detected: 'あり',
     formatGamesSpreadDiff: (spread) => `差 ${spread}`,
     formatGamesSpreadAdjusted: (spread) => `補正差 ${spread}`,
+    formatAllowedConsecutiveRest: (limit) => `上限 ${limit}回`,
+    formatOpponentSubMetric: (coveragePct, maxRepeat) =>
+      `網羅 ${coveragePct}% · 最大${maxRepeat}回`,
     formatFairnessScope: (rounds) =>
       `対象: 全${rounds}ラウンド（途中参加・復帰補正含む）`,
     playerGamesRestsTitle: 'プレイヤー別 試合数 / 休憩数',
@@ -535,12 +545,16 @@ const en: Translations = {
     metricGamesSpread: 'Match Spread',
     metricMaxConsecutiveRest: 'Max Consec. Rest',
     metricPairCoverage: 'Pair Coverage',
+    metricOpponentSpread: 'Opponent Variety',
     metricBackToBackPartner: 'Back-to-Back Pairs',
     metricDuplicateCheck: 'Intra-Round Duplicates',
     none: 'None',
     detected: 'Detected',
     formatGamesSpreadDiff: (spread) => `diff ${spread}`,
     formatGamesSpreadAdjusted: (spread) => `adj. diff ${spread}`,
+    formatAllowedConsecutiveRest: (limit) => `limit ${limit}`,
+    formatOpponentSubMetric: (coveragePct, maxRepeat) =>
+      `${coveragePct}% cov · max ${maxRepeat}x`,
     formatFairnessScope: (rounds) =>
       `Scope: ${rounds} ${rounds === 1 ? 'round' : 'rounds'} (incl. join/break offsets)`,
     playerGamesRestsTitle: 'Games & Rests by Player',
