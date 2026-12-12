@@ -25,7 +25,7 @@ export function FairnessSummaryCard({
     !fairness.hasIntraRoundDuplicate &&
     fairness.gamesSpread <= 1 &&
     fairness.backToBackPartnerRepeats === 0 &&
-    fairness.maxConsecutiveSitOuts <= 1;
+    fairness.maxConsecutiveSitOuts <= fairness.allowedConsecutiveSitOuts;
 
   const coveredPairs = Math.max(
     0,
@@ -33,7 +33,18 @@ export function FairnessSummaryCard({
   );
   const coveragePct = Math.round(fairness.partnerCoverageRate * 100);
   const hasPartnerPairs =
-    mode === 'doubles' && fairness.totalPossiblePartnerPairs > 0;
+    roundsCount > 0 &&
+    mode === 'doubles' &&
+    fairness.totalPossiblePartnerPairs > 0;
+  const hasBackToBackMetric = roundsCount > 0 && mode === 'doubles';
+
+  const coveredOpponentPairs = Math.max(
+    0,
+    fairness.totalPossibleOpponentPairs - fairness.uncoveredOpponentPairs,
+  );
+  const opponentCoveragePct = Math.round(fairness.opponentCoverageRate * 100);
+  const hasOpponentPairs =
+    roundsCount > 0 && fairness.totalPossibleOpponentPairs > 0;
 
   const hasGamesOffset = players.some(
     (player) => player.active && (player.gamesOffset ?? 0) > 0,
@@ -114,7 +125,14 @@ export function FairnessSummaryCard({
           <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
             {t.history.metricGamesSpread}
           </span>
-          <span className="text-mono-timer text-ink-primary dark:text-dark-ink font-mono font-bold tabular-nums">
+          <span
+            className={cn(
+              'text-mono-timer font-mono font-bold tabular-nums',
+              fairness.gamesSpread > 1
+                ? 'text-danger dark:text-rose-400'
+                : 'text-ink-primary dark:text-dark-ink',
+            )}
+          >
             {fairness.minGames}–{fairness.maxGames}
           </span>
           <span className="text-mono-badge text-ink-secondary dark:text-dark-ink-muted font-mono font-semibold tabular-nums">
@@ -126,9 +144,24 @@ export function FairnessSummaryCard({
           <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
             {t.history.metricMaxConsecutiveRest}
           </span>
-          <span className="text-mono-timer text-ink-primary dark:text-dark-ink font-mono font-bold tabular-nums">
+          <span
+            className={cn(
+              'text-mono-timer font-mono font-bold tabular-nums',
+              fairness.maxConsecutiveSitOuts >
+                fairness.allowedConsecutiveSitOuts
+                ? 'text-danger dark:text-rose-400'
+                : 'text-ink-primary dark:text-dark-ink',
+            )}
+          >
             {fairness.maxConsecutiveSitOuts}
           </span>
+          {roundsCount > 0 && (
+            <span className="text-mono-badge text-ink-secondary dark:text-dark-ink-muted font-mono font-semibold tabular-nums">
+              {t.history.formatAllowedConsecutiveRest(
+                fairness.allowedConsecutiveSitOuts,
+              )}
+            </span>
+          )}
         </div>
 
         <div className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center">
@@ -152,6 +185,35 @@ export function FairnessSummaryCard({
           )}
         </div>
 
+        <div
+          data-testid="fairness-opponent-variety"
+          className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center"
+        >
+          <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
+            {t.history.metricOpponentSpread}
+          </span>
+          <span
+            className={cn(
+              'text-mono-timer font-mono font-bold tabular-nums',
+              hasOpponentPairs
+                ? 'text-emerald-800 dark:text-emerald-400'
+                : 'text-ink-secondary dark:text-dark-ink-muted',
+            )}
+          >
+            {hasOpponentPairs
+              ? `${coveredOpponentPairs} / ${fairness.totalPossibleOpponentPairs}`
+              : '—'}
+          </span>
+          {hasOpponentPairs && (
+            <span className="text-mono-badge text-ink-secondary dark:text-dark-ink-muted font-mono font-semibold tabular-nums">
+              {t.history.formatOpponentSubMetric(
+                opponentCoveragePct,
+                coveredOpponentPairs > 0 ? fairness.maxOpponentPairCount : 0,
+              )}
+            </span>
+          )}
+        </div>
+
         <div className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center">
           <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
             {t.history.metricBackToBackPartner}
@@ -159,16 +221,18 @@ export function FairnessSummaryCard({
           <span
             className={cn(
               'text-mono-timer font-mono font-bold tabular-nums',
-              fairness.backToBackPartnerRepeats === 0
-                ? 'text-ink-primary dark:text-dark-ink'
-                : 'text-danger dark:text-rose-400',
+              !hasBackToBackMetric
+                ? 'text-ink-secondary dark:text-dark-ink-muted'
+                : fairness.backToBackPartnerRepeats === 0
+                  ? 'text-ink-primary dark:text-dark-ink'
+                  : 'text-danger dark:text-rose-400',
             )}
           >
-            {fairness.backToBackPartnerRepeats}
+            {hasBackToBackMetric ? fairness.backToBackPartnerRepeats : '—'}
           </span>
         </div>
 
-        <div className="bg-surface-subtle dark:bg-dark-surface-elevated col-span-2 flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center sm:col-span-2">
+        <div className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center">
           <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
             {t.history.metricDuplicateCheck}
           </span>

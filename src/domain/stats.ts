@@ -1,3 +1,4 @@
+import { getExpectedMaxConsecutiveSitOuts } from './invariants';
 import type {
   FairnessMetrics,
   MatchMode,
@@ -160,15 +161,16 @@ export function calculatePlayerStats(
  *
  * Active-player metrics (`minGames`, `maxGames`, `gamesSpread`,
  * `maxConsecutiveSitOuts`, `totalPossiblePartnerPairs`,
- * `uncoveredPartnerPairs`, and `partnerCoverageRate`) are scoped to currently
+ * `uncoveredPartnerPairs`, `partnerCoverageRate`, `totalPossibleOpponentPairs`,
+ * `uncoveredOpponentPairs`, and `opponentCoverageRate`) are scoped to currently
  * active players. `minGames` and `maxGames` report raw scheduled appearances,
  * whereas `gamesSpread` uses `gamesOffset`-adjusted effective counts so late
  * joiners and returning break players do not inflate spread health.
  *
- * Whole-schedule match audits (`backToBackPartnerRepeats`,
- * `maxPartnerPairCount`, `maxOpponentPairCount`, and `hasIntraRoundDuplicate`)
- * inspect every round as scheduled, including matches with inactive or removed
- * players.
+ * Whole-schedule match audits (`allowedConsecutiveSitOuts`,
+ * `backToBackPartnerRepeats`, `maxPartnerPairCount`, `maxOpponentPairCount`,
+ * and `hasIntraRoundDuplicate`) inspect every round as scheduled, including
+ * matches with inactive or removed players.
  */
 export function evaluateFairness(
   players: readonly Player[],
@@ -182,18 +184,22 @@ export function evaluateFairness(
   const partnerCounts = new Map<string, number>();
   const opponentCounts = new Map<string, number>();
   const coveredActivePartnerPairs = new Set<string>();
+  const coveredActiveOpponentPairs = new Set<string>();
 
   let prevRoundPartners = new Set<string>();
   let backToBackPartnerRepeats = 0;
   let hasIntraRoundDuplicate = false;
+  let allowedConsecutiveSitOuts = 0;
 
   for (const round of rounds) {
     const seenInRound = new Set<string>();
     const currentRoundPartners = new Set<string>();
+    let playingCount = 0;
 
     for (const match of round.matches) {
       const teamAIds = match.teamA.playerIds;
       const teamBIds = match.teamB.playerIds;
+      playingCount += teamAIds.length + teamBIds.length;
 
       for (const playerId of [...teamAIds, ...teamBIds]) {
         if (seenInRound.has(playerId)) {
@@ -203,7 +209,7 @@ export function evaluateFairness(
         seenInRound.add(playerId);
       }
 
-      if (teamAIds.length === 2) {
+      if (teamAIds.length === 2 && teamAIds[0] !== teamAIds[1]) {
         const keyA = makePairKey(teamAIds[0], teamAIds[1]);
         currentRoundPartners.add(keyA);
         partnerCounts.set(keyA, (partnerCounts.get(keyA) ?? 0) + 1);
@@ -213,7 +219,7 @@ export function evaluateFairness(
         }
       }
 
-      if (teamBIds.length === 2) {
+      if (teamBIds.length === 2 && teamBIds[0] !== teamBIds[1]) {
         const keyB = makePairKey(teamBIds[0], teamBIds[1]);
         currentRoundPartners.add(keyB);
         partnerCounts.set(keyB, (partnerCounts.get(keyB) ?? 0) + 1);
@@ -225,8 +231,16 @@ export function evaluateFairness(
 
       for (const aId of teamAIds) {
         for (const bId of teamBIds) {
+          if (aId === bId) {
+            continue;
+          }
+
           const oppKey = makePairKey(aId, bId);
           opponentCounts.set(oppKey, (opponentCounts.get(oppKey) ?? 0) + 1);
+
+          if (activeIds.has(aId) && activeIds.has(bId)) {
+            coveredActiveOpponentPairs.add(oppKey);
+          }
         }
       }
     }
@@ -238,6 +252,17 @@ export function evaluateFairness(
 
       seenInRound.add(restId);
     }
+
+    const roundActiveCount = playingCount + round.restingPlayerIds.length;
+    const roundAllowed = getExpectedMaxConsecutiveSitOuts(
+      roundActiveCount,
+      round.matches.length,
+      mode,
+    );
+    allowedConsecutiveSitOuts = Math.max(
+      allowedConsecutiveSitOuts,
+      roundAllowed,
+    );
 
     for (const pairKey of currentRoundPartners) {
       if (prevRoundPartners.has(pairKey)) {
@@ -315,6 +340,16 @@ export function evaluateFairness(
       ? coveredActivePartnerPairs.size / totalPossiblePartnerPairs
       : 0;
 
+  const totalPossibleOpponentPairs = n >= 2 ? (n * (n - 1)) / 2 : 0;
+  const uncoveredOpponentPairs = Math.max(
+    0,
+    totalPossibleOpponentPairs - coveredActiveOpponentPairs.size,
+  );
+  const opponentCoverageRate =
+    totalPossibleOpponentPairs > 0
+      ? coveredActiveOpponentPairs.size / totalPossibleOpponentPairs
+      : 0;
+
   return {
     minGames,
     maxGames,
@@ -323,10 +358,14 @@ export function evaluateFairness(
         ? maxEffectiveGames - minEffectiveGames
         : 0,
     maxConsecutiveSitOuts,
+    allowedConsecutiveSitOuts,
     backToBackPartnerRepeats,
     uncoveredPartnerPairs,
     totalPossiblePartnerPairs,
     partnerCoverageRate,
+    uncoveredOpponentPairs,
+    totalPossibleOpponentPairs,
+    opponentCoverageRate,
     maxPartnerPairCount,
     maxOpponentPairCount,
     hasIntraRoundDuplicate,

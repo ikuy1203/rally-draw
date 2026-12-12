@@ -3,6 +3,7 @@ export {
   clampRound,
   getDefaultTargetRounds,
   getEffectiveCourts,
+  getExpectedMaxConsecutiveSitOuts,
   getMaxPlayableCourts,
   MAX_PLAYERS,
   MAX_SCORE_VALUE,

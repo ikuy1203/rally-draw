@@ -9,6 +9,7 @@ interface WaitingQueueCardProps {
   readonly playerById: ReadonlyMap<string, Player>;
   readonly consecutiveRestByPlayerId: ReadonlyMap<string, number>;
   readonly gamesCountByPlayerId: ReadonlyMap<string, number>;
+  readonly allowedConsecutiveRests?: number;
   readonly highlightedPlayerId: string | null;
   readonly onToggleHighlight: (playerId: string) => void;
   readonly t: Translations['match'];
@@ -20,6 +21,7 @@ export function WaitingQueueCard({
   playerById,
   consecutiveRestByPlayerId,
   gamesCountByPlayerId,
+  allowedConsecutiveRests,
   highlightedPlayerId,
   onToggleHighlight,
   t,
@@ -110,7 +112,7 @@ export function WaitingQueueCard({
                 <span
                   className={cn(
                     'rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
-                    streak >= 2
+                    streak > Math.max(1, allowedConsecutiveRests ?? 1)
                       ? 'bg-danger text-white'
                       : isHighlighted
                         ? 'bg-dark-surface-elevated text-amber-200'

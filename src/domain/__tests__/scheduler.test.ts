@@ -68,6 +68,9 @@ describe('scheduler', () => {
         expect(metrics.hasIntraRoundDuplicate).toBe(false);
         expect(metrics.gamesSpread).toBeLessThanOrEqual(1);
         expect(metrics.backToBackPartnerRepeats).toBe(0);
+        expect(metrics.maxConsecutiveSitOuts).toBeLessThanOrEqual(
+          metrics.allowedConsecutiveSitOuts,
+        );
 
         for (const round of rounds) {
           expect(round.matches).toHaveLength(expectedCourts.length);
@@ -103,6 +106,9 @@ describe('scheduler', () => {
         expect(rounds).toHaveLength(targetRounds);
         expect(metrics.hasIntraRoundDuplicate).toBe(false);
         expect(metrics.gamesSpread).toBeLessThanOrEqual(1);
+        expect(metrics.maxConsecutiveSitOuts).toBeLessThanOrEqual(
+          metrics.allowedConsecutiveSitOuts,
+        );
 
         for (const round of rounds) {
           expect(round.matches).toHaveLength(expectedCourts.length);
@@ -257,6 +263,59 @@ describe('scheduler', () => {
       );
 
       expect(Math.abs(sumA - sumB)).toBe(0);
+    }
+  });
+
+  it('balances skill tiers across multi-round sessions without A+A vs C+C blowouts', () => {
+    const players = makePlayers(8, {
+      tierFn: (idx) => (idx < 4 ? 'A' : 'C'),
+    });
+    const tierScore = new Map(
+      players.map((p) => [p.id, p.tier === 'A' ? 3 : 1]),
+    );
+
+    for (let seed = 1; seed <= 10; seed += 1) {
+      const rounds = generateSchedule(
+        players,
+        makeConfig({
+          courtIds: ['C1', 'C2'],
+          targetRounds: 10,
+          balanceTiers: true,
+          seed,
+        }),
+      );
+      const metrics = evaluateFairness(players, rounds, 'doubles');
+
+      expect(metrics.gamesSpread).toBeLessThanOrEqual(1);
+      expect(metrics.backToBackPartnerRepeats).toBe(0);
+
+      for (const match of rounds[0]?.matches ?? []) {
+        const sumA = match.teamA.playerIds.reduce(
+          (acc, id) => acc + (tierScore.get(id) ?? 2),
+          0,
+        );
+        const sumB = match.teamB.playerIds.reduce(
+          (acc, id) => acc + (tierScore.get(id) ?? 2),
+          0,
+        );
+
+        expect(Math.abs(sumA - sumB)).toBe(0);
+      }
+
+      for (const round of rounds) {
+        for (const match of round.matches) {
+          const sumA = match.teamA.playerIds.reduce(
+            (acc, id) => acc + (tierScore.get(id) ?? 2),
+            0,
+          );
+          const sumB = match.teamB.playerIds.reduce(
+            (acc, id) => acc + (tierScore.get(id) ?? 2),
+            0,
+          );
+
+          expect(Math.abs(sumA - sumB)).toBeLessThanOrEqual(2);
+        }
+      }
     }
   });
 
@@ -467,5 +526,168 @@ describe('scheduler', () => {
         makeConfig({ courtIds: ['C1'], targetRounds: 1 }),
       ),
     ).toEqual(locked);
+  });
+
+  it('breaks up 4-player cohort lock-in in 8-player 1-court doubles while balancing rests and coverage', () => {
+    const players = makePlayers(8);
+    const rounds10 = generateSchedule(
+      players,
+      makeConfig({ courtIds: ['C1'], targetRounds: 10, seed: 1 }),
+    );
+    const metrics10 = evaluateFairness(players, rounds10, 'doubles');
+
+    expect(rounds10).toHaveLength(10);
+    expect(metrics10.hasIntraRoundDuplicate).toBe(false);
+    expect(metrics10.backToBackPartnerRepeats).toBe(0);
+    expect(metrics10.maxConsecutiveSitOuts).toBeLessThanOrEqual(2);
+    expect(metrics10.maxConsecutiveSitOuts).toBeLessThanOrEqual(
+      metrics10.allowedConsecutiveSitOuts,
+    );
+    expect(
+      metrics10.totalPossiblePartnerPairs - metrics10.uncoveredPartnerPairs,
+    ).toBeGreaterThanOrEqual(18);
+    expect(
+      metrics10.totalPossibleOpponentPairs - metrics10.uncoveredOpponentPairs,
+    ).toBeGreaterThanOrEqual(24);
+
+    for (let len = 1; len <= 10; len += 1) {
+      const prefixMetrics = evaluateFairness(
+        players,
+        rounds10.slice(0, len),
+        'doubles',
+      );
+
+      expect(prefixMetrics.gamesSpread).toBeLessThanOrEqual(1);
+    }
+
+    const round0Players = new Set([
+      ...(rounds10[0]?.matches[0]?.teamA.playerIds ?? []),
+      ...(rounds10[0]?.matches[0]?.teamB.playerIds ?? []),
+    ]);
+    const round2Players = new Set([
+      ...(rounds10[2]?.matches[0]?.teamA.playerIds ?? []),
+      ...(rounds10[2]?.matches[0]?.teamB.playerIds ?? []),
+    ]);
+
+    expect(round2Players).not.toEqual(round0Players);
+
+    const multiSitCounts = new Map<string, number>(
+      players.map((p) => [p.id, 0]),
+    );
+    const streak = new Map<string, number>(players.map((p) => [p.id, 0]));
+
+    for (const round of rounds10) {
+      const restingSet = new Set(round.restingPlayerIds);
+
+      for (const p of players) {
+        if (restingSet.has(p.id)) {
+          const nextStreak = (streak.get(p.id) ?? 0) + 1;
+          streak.set(p.id, nextStreak);
+
+          if (nextStreak === 2) {
+            multiSitCounts.set(p.id, (multiSitCounts.get(p.id) ?? 0) + 1);
+          }
+        } else {
+          streak.set(p.id, 0);
+        }
+      }
+    }
+
+    const multiValues = [...multiSitCounts.values()];
+
+    expect(
+      Math.max(...multiValues) - Math.min(...multiValues),
+    ).toBeLessThanOrEqual(2);
+
+    const rounds14 = generateSchedule(
+      players,
+      makeConfig({ courtIds: ['C1'], targetRounds: 14, seed: 1 }),
+    );
+    const metrics14 = evaluateFairness(players, rounds14, 'doubles');
+
+    expect(metrics14.gamesSpread).toBe(0);
+    expect(metrics14.maxConsecutiveSitOuts).toBeLessThanOrEqual(2);
+    expect(metrics14.partnerCoverageRate).toBe(1);
+    expect(metrics14.opponentCoverageRate).toBe(1);
+  });
+
+  it('mixes cohorts cleanly across 16-player 2-court doubles, 12-player 1-court doubles, and 4-player 1-court singles', () => {
+    const players16 = makePlayers(16);
+    const rounds16 = generateSchedule(
+      players16,
+      makeConfig({ courtIds: ['C1', 'C2'], targetRounds: 10, seed: 2 }),
+    );
+    const metrics16 = evaluateFairness(players16, rounds16, 'doubles');
+
+    expect(metrics16.gamesSpread).toBe(0);
+    expect(metrics16.maxConsecutiveSitOuts).toBeLessThanOrEqual(2);
+    expect(metrics16.backToBackPartnerRepeats).toBe(0);
+    expect(
+      metrics16.totalPossiblePartnerPairs - metrics16.uncoveredPartnerPairs,
+    ).toBeGreaterThanOrEqual(36);
+    expect(
+      metrics16.totalPossibleOpponentPairs - metrics16.uncoveredOpponentPairs,
+    ).toBeGreaterThanOrEqual(64);
+
+    const players12 = makePlayers(12);
+    const rounds12 = generateSchedule(
+      players12,
+      makeConfig({ courtIds: ['C1'], targetRounds: 12, seed: 3 }),
+    );
+    const metrics12 = evaluateFairness(players12, rounds12, 'doubles');
+
+    expect(metrics12.gamesSpread).toBe(0);
+    expect(metrics12.maxConsecutiveSitOuts).toBeLessThanOrEqual(3);
+    expect(metrics12.backToBackPartnerRepeats).toBe(0);
+    expect(
+      metrics12.totalPossiblePartnerPairs - metrics12.uncoveredPartnerPairs,
+    ).toBeGreaterThanOrEqual(22);
+    expect(
+      metrics12.totalPossibleOpponentPairs - metrics12.uncoveredOpponentPairs,
+    ).toBeGreaterThanOrEqual(36);
+
+    const players4 = makePlayers(4);
+    const rounds4Singles = generateSchedule(
+      players4,
+      makeConfig({
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 6,
+        seed: 1,
+      }),
+    );
+    const metrics4Singles = evaluateFairness(
+      players4,
+      rounds4Singles,
+      'singles',
+    );
+
+    expect(metrics4Singles.gamesSpread).toBe(0);
+    expect(metrics4Singles.maxConsecutiveSitOuts).toBeLessThanOrEqual(2);
+    expect(metrics4Singles.opponentCoverageRate).toBe(1);
+  });
+
+  it('varies Round 2 C1 pairings across seeds when Round 1 is locked', () => {
+    const players = makePlayers(8);
+    const initial = generateSchedule(
+      players,
+      makeConfig({ courtIds: ['C1', 'C2'], targetRounds: 10, seed: 1 }),
+    );
+    const locked = initial.slice(0, 1);
+    const signatures = new Set<string>();
+
+    for (let seed = 1; seed <= 5; seed += 1) {
+      const updated = regenerateRemainingRounds(
+        locked,
+        players,
+        makeConfig({ courtIds: ['C1', 'C2'], targetRounds: 10, seed }),
+      );
+      const match = updated[1]?.matches[0];
+      const teamA = [...(match?.teamA.playerIds ?? [])].sort().join(',');
+      const teamB = [...(match?.teamB.playerIds ?? [])].sort().join(',');
+      signatures.add([teamA, teamB].sort().join('|'));
+    }
+
+    expect(signatures.size).toBeGreaterThan(1);
   });
 });

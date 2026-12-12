@@ -6,6 +6,7 @@ import {
   evaluateFairness,
   getDefaultTargetRounds,
   getEffectiveCourts,
+  getExpectedMaxConsecutiveSitOuts,
   getMaxPlayableCourts,
   MAX_PLAYERS,
   MAX_SCORE_VALUE,
@@ -63,6 +64,15 @@ describe('domain invariants & prng', () => {
     expect(getDefaultTargetRounds(8, 0, 'doubles')).toBe(0);
     expect(getDefaultTargetRounds(8, 2, 'doubles')).toBeGreaterThanOrEqual(6);
     expect(getDefaultTargetRounds(24, 6, 'doubles')).toBeLessThanOrEqual(24);
+
+    expect(getExpectedMaxConsecutiveSitOuts(4, 1, 'doubles')).toBe(0);
+    expect(getExpectedMaxConsecutiveSitOuts(5, 1, 'doubles')).toBe(1);
+    expect(getExpectedMaxConsecutiveSitOuts(7, 1, 'doubles')).toBe(1);
+    expect(getExpectedMaxConsecutiveSitOuts(8, 1, 'doubles')).toBe(2);
+    expect(getExpectedMaxConsecutiveSitOuts(11, 1, 'doubles')).toBe(2);
+    expect(getExpectedMaxConsecutiveSitOuts(12, 1, 'doubles')).toBe(3);
+    expect(getExpectedMaxConsecutiveSitOuts(4, 1, 'singles')).toBe(2);
+    expect(getExpectedMaxConsecutiveSitOuts(8, 0, 'doubles')).toBe(0);
   });
 
   it('produces deterministic PRNG sequences and non-mutating shuffles', () => {
@@ -237,10 +247,14 @@ describe('stats & fairness evaluation', () => {
     expect(metrics.minGames).toBe(2);
     expect(metrics.maxGames).toBe(2);
     expect(metrics.gamesSpread).toBe(0);
+    expect(metrics.allowedConsecutiveSitOuts).toBe(1);
     expect(metrics.backToBackPartnerRepeats).toBe(2);
     expect(metrics.totalPossiblePartnerPairs).toBe(6);
     expect(metrics.uncoveredPartnerPairs).toBe(4);
     expect(metrics.partnerCoverageRate).toBeCloseTo(2 / 6);
+    expect(metrics.totalPossibleOpponentPairs).toBe(6);
+    expect(metrics.uncoveredOpponentPairs).toBe(2);
+    expect(metrics.opponentCoverageRate).toBeCloseTo(4 / 6);
     expect(metrics.maxPartnerPairCount).toBe(2);
     expect(metrics.maxOpponentPairCount).toBe(2);
     expect(metrics.hasIntraRoundDuplicate).toBe(true);
@@ -252,10 +266,14 @@ describe('stats & fairness evaluation', () => {
       maxGames: 0,
       gamesSpread: 0,
       maxConsecutiveSitOuts: 0,
+      allowedConsecutiveSitOuts: 0,
       backToBackPartnerRepeats: 0,
       uncoveredPartnerPairs: 6,
       totalPossiblePartnerPairs: 6,
       partnerCoverageRate: 0,
+      uncoveredOpponentPairs: 6,
+      totalPossibleOpponentPairs: 6,
+      opponentCoverageRate: 0,
       maxPartnerPairCount: 0,
       maxOpponentPairCount: 0,
       hasIntraRoundDuplicate: false,
@@ -277,9 +295,13 @@ describe('stats & fairness evaluation', () => {
     ];
     const singlesMetrics = evaluateFairness(players, singlesRounds, 'singles');
 
+    expect(singlesMetrics.allowedConsecutiveSitOuts).toBe(2);
     expect(singlesMetrics.totalPossiblePartnerPairs).toBe(0);
     expect(singlesMetrics.uncoveredPartnerPairs).toBe(0);
     expect(singlesMetrics.partnerCoverageRate).toBe(0);
+    expect(singlesMetrics.totalPossibleOpponentPairs).toBe(6);
+    expect(singlesMetrics.uncoveredOpponentPairs).toBe(5);
+    expect(singlesMetrics.opponentCoverageRate).toBeCloseTo(1 / 6);
     expect(singlesMetrics.maxOpponentPairCount).toBe(1);
     expect(singlesMetrics.hasIntraRoundDuplicate).toBe(false);
   });

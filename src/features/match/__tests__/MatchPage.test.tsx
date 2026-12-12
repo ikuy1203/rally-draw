@@ -486,4 +486,97 @@ describe('MatchPage', () => {
       screen.getByTestId(`court-score-${firstMatch.courtId}`),
     ).toHaveTextContent('21 - 14');
   });
+
+  it('evaluates WaitingQueueCard consecutive-rest danger threshold per round and flags excess streaks', () => {
+    useSessionStore.getState().updateSetup({
+      playerCount: 8,
+      courtIds: ['C1'],
+      targetRounds: 4,
+    });
+
+    // Advance to Round 3 (index 2), then lock it by advancing to Round 4 (index 3)
+    useSessionStore.getState().nextRound();
+    useSessionStore.getState().nextRound();
+    useSessionStore.getState().nextRound();
+
+    // Pause 2 players so current active count drops to 6 (limit 1), then inspect locked Round 3 (8 players, limit 2)
+    useSessionStore.getState().togglePlayerActive('p1');
+    useSessionStore.getState().togglePlayerActive('p2');
+    useSessionStore.getState().setRound(2);
+
+    const view = renderMatchPage();
+
+    const queueSection = screen
+      .getByRole('heading', { name: t.match.waitingQueueTitle })
+      .closest('section');
+
+    expect(queueSection).not.toBeNull();
+
+    if (!queueSection) {
+      return;
+    }
+
+    const twoRestBadges = within(queueSection).getAllByText(
+      t.match.formatConsecutiveRests(2),
+    );
+
+    expect(twoRestBadges.length).toBeGreaterThanOrEqual(1);
+
+    for (const badge of twoRestBadges) {
+      expect(badge).not.toHaveClass('bg-danger');
+    }
+
+    view.unmount();
+
+    // Verify 2 consecutive rests ARE flagged as danger when the round's limit is 1 (e.g., 5 players on 1 court)
+    const players5 = useSessionStore.getState().players.slice(0, 5);
+    useSessionStore.setState({
+      players: players5.map((p) => ({ ...p, active: true })),
+      currentRoundIndex: 1,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p2'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'r1-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p3'] },
+              teamB: { playerIds: ['p2', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+      ],
+    });
+
+    renderMatchPage();
+
+    const excessQueue = screen
+      .getByRole('heading', { name: t.match.waitingQueueTitle })
+      .closest('section');
+
+    expect(excessQueue).not.toBeNull();
+
+    if (!excessQueue) {
+      return;
+    }
+
+    const excessBadge = within(excessQueue).getByText(
+      t.match.formatConsecutiveRests(2),
+    );
+
+    expect(excessBadge).toHaveClass('bg-danger');
+  });
 });

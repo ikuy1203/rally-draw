@@ -67,10 +67,14 @@ export interface FairnessMetrics {
   readonly maxGames: number;
   readonly gamesSpread: number;
   readonly maxConsecutiveSitOuts: number;
+  readonly allowedConsecutiveSitOuts: number;
   readonly backToBackPartnerRepeats: number;
   readonly uncoveredPartnerPairs: number;
   readonly totalPossiblePartnerPairs: number;
   readonly partnerCoverageRate: number;
+  readonly uncoveredOpponentPairs: number;
+  readonly totalPossibleOpponentPairs: number;
+  readonly opponentCoverageRate: number;
   readonly maxPartnerPairCount: number;
   readonly maxOpponentPairCount: number;
   readonly hasIntraRoundDuplicate: boolean;
