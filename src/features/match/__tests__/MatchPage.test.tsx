@@ -51,7 +51,7 @@ describe('MatchPage', () => {
   it('renders slim sticky top bar, formatted Japanese court names, and hides tier badges unless balanceTiers is enabled', () => {
     useSessionStore.getState().updateSetup({
       playerCount: 8,
-      courtIds: ['C4', 'C2'],
+      courtCount: 2,
       targetRounds: 4,
       balanceTiers: false,
     });
@@ -78,9 +78,9 @@ describe('MatchPage', () => {
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveTextContent('第 1 試合');
 
+    expect(screen.getByText('第1コート')).toBeInTheDocument();
     expect(screen.getByText('第2コート')).toBeInTheDocument();
-    expect(screen.getByText('第4コート')).toBeInTheDocument();
-    expect(screen.queryByText('第1コート')).not.toBeInTheDocument();
+    expect(screen.queryByText('第3コート')).not.toBeInTheDocument();
     expect(screen.queryByText('TEAM A')).not.toBeInTheDocument();
     expect(screen.queryByText('ダブルス')).not.toBeInTheDocument();
 
@@ -105,7 +105,7 @@ describe('MatchPage', () => {
 
     useSessionStore.getState().updateSetup({
       playerCount: 10,
-      courtIds: ['C1', 'C2'],
+      courtCount: 2,
       targetRounds: 5,
     });
 
@@ -148,7 +148,7 @@ describe('MatchPage', () => {
 
     useSessionStore.getState().updateSetup({
       playerCount: 4,
-      courtIds: ['C1'],
+      courtCount: 1,
       targetRounds: 3,
     });
 
@@ -258,7 +258,7 @@ describe('MatchPage', () => {
 
     useSessionStore.getState().updateSetup({
       playerCount: 8,
-      courtIds: ['C1', 'C2'],
+      courtCount: 2,
       targetRounds: 4,
     });
     useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
@@ -296,7 +296,7 @@ describe('MatchPage', () => {
 
     useSessionStore.getState().updateSetup({
       playerCount: 4,
-      courtIds: ['C1'],
+      courtCount: 1,
       targetRounds: 3,
     });
 
@@ -344,7 +344,7 @@ describe('MatchPage', () => {
 
     useSessionStore.getState().updateSetup({
       playerCount: 8,
-      courtIds: ['C1', 'C2'],
+      courtCount: 2,
       targetRounds: 4,
     });
 
@@ -481,7 +481,7 @@ describe('MatchPage', () => {
     useSessionStore.getState().updateSetup({
       mode: 'singles',
       playerCount: 3,
-      courtIds: ['C1'],
+      courtCount: 1,
       targetRounds: 3,
     });
     useSessionStore.getState().togglePlayerActive('p3');
@@ -493,8 +493,8 @@ describe('MatchPage', () => {
 
     view.unmount();
 
-    // Empty state when 0 courts are selected
-    useSessionStore.getState().updateSetup({ courtIds: [] });
+    // Empty state when fewer than 2 active players remain in singles
+    useSessionStore.getState().togglePlayerActive('p2');
     const emptyView = renderMatchPage();
 
     expect(

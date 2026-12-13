@@ -3,7 +3,6 @@ export {
   formatCourtName,
   formatDefaultPlayerName,
   formatPlayerAccessibleLabel,
-  formatPlayerDisplayName,
   formatPlayerLabel,
   isDefaultPlayerLabel,
   isDefaultPlayerName,

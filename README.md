@@ -41,7 +41,7 @@ The codebase uses a feature-based layout centered on separation of concerns and 
 
 ```text
 src/
-├── app/         # App shell and 2-screen routing (/ -> SetupPage, /match -> MatchPage, legacy redirects)
+├── app/         # App shell and 2-screen routing (/ -> SetupPage, /match -> MatchPage)
 ├── domain/      # UI-agnostic pure TypeScript domain layer (types, invariants, PRNG, dynamic scheduler, fairness metrics)
 ├── state/       # Persisted Zustand store (sessionStore.ts), Japanese UI copy & helpers (i18n.ts), ?share= snapshot codec (urlCodec.ts)
 ├── features/    # Feature UI modules (setup / match / players RosterSheet / history AnalyticsSheet)

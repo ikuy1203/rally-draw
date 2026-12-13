@@ -54,8 +54,6 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     useSessionStore.setState({
       ...createInitialSessionState(),
     });
-    document.documentElement.classList.add('dark');
-    document.documentElement.lang = 'en';
   });
 
   afterEach(() => {
@@ -64,7 +62,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders 2-screen layout without bottom nav or theme/locale toggles and enforces Clean Court Light document metadata', () => {
+  it('renders 2-screen layout without bottom nav or theme/locale toggles', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <AppRoutes />
@@ -80,23 +78,12 @@ describe('AppShell, AppRoutes & Shared UI', () => {
       screen.queryByRole('button', { name: /ダークモード|ライトモード/ }),
     ).toBeNull();
     expect(screen.queryByRole('button', { name: /言語|JP|EN/ })).toBeNull();
-
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-    expect(document.documentElement.lang).toBe('ja');
-    expect(
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.getAttribute('content'),
-    ).toBe('#0f5132');
   });
 
-  it('routes / to SetupPage, /match to MatchPage, /settings and * to /, and /players & /history to /match', () => {
+  it('routes / to SetupPage, /match to MatchPage, and unknown routes to /', () => {
     const cases: readonly (readonly [string, string, string])[] = [
       ['/', '/', 'mock-setup-page'],
       ['/match', '/match', 'mock-match-page'],
-      ['/settings', '/', 'mock-setup-page'],
-      ['/players', '/match', 'mock-match-page'],
-      ['/history', '/match', 'mock-match-page'],
       ['/non-existent-route', '/', 'mock-setup-page'],
     ];
 
@@ -361,7 +348,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
       v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
-        courtIds: ['C3'],
+        courtIds: ['C1'],
         targetRounds: 4,
         timerSeconds: 420,
         balanceTiers: false,
@@ -453,7 +440,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
       v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
-        courtIds: ['C3'],
+        courtIds: ['C1'],
         targetRounds: 4,
         timerSeconds: 420,
         balanceTiers: false,
@@ -582,7 +569,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
       v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
-        courtIds: ['C3'],
+        courtIds: ['C1'],
         targetRounds: 4,
         timerSeconds: 420,
         balanceTiers: false,
@@ -658,7 +645,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
       v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
-        courtIds: ['C3'],
+        courtIds: ['C1'],
         targetRounds: 4,
         timerSeconds: 420,
         balanceTiers: false,
@@ -754,12 +741,12 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     ).toBeNull();
   });
 
-  it('defaults legacy /settings?share= and unknown routes with ?share= cleanly to /match under StrictMode while preserving banner and confirm dialog state', () => {
+  it('redirects unknown routes with ?share= cleanly to /match under StrictMode while preserving banner and confirm dialog state', () => {
     const encoded = encodeSessionShare({
       v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
-        courtIds: ['C3'],
+        courtIds: ['C1'],
         targetRounds: 4,
         timerSeconds: 420,
         balanceTiers: false,
@@ -774,7 +761,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     const untouchedRender = render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/settings?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/unknown?share=${encoded}`]}>
           <AppRoutes />
           <LocationDisplay />
         </MemoryRouter>

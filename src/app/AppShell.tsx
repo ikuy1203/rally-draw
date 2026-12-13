@@ -19,10 +19,7 @@ type NavigatorWithWakeLock = Navigator & {
 };
 
 function resolveShareTargetPathname(pathname: string): string {
-  const isKnownRoute =
-    pathname === '/' || pathname === '/match' || pathname.startsWith('/match/');
-
-  return isKnownRoute ? pathname : '/match';
+  return pathname === '/' || pathname === '/match' ? pathname : '/match';
 }
 
 function triggerTimeUpFeedback(): void {
@@ -103,25 +100,6 @@ export function AppShell() {
   const pendingShareToken = getPendingShareToken(location.state);
 
   const t = COPY;
-
-  useEffect(() => {
-    if (typeof document === 'undefined') {
-      return;
-    }
-
-    document.documentElement.classList.remove('dark');
-    document.documentElement.lang = 'ja';
-
-    let themeMeta = document.querySelector('meta[name="theme-color"]');
-
-    if (!themeMeta) {
-      themeMeta = document.createElement('meta');
-      themeMeta.setAttribute('name', 'theme-color');
-      document.head.appendChild(themeMeta);
-    }
-
-    themeMeta.setAttribute('content', '#0f5132');
-  }, []);
 
   // Keep timer reconciliation and Wake Lock at the shell level so route
   // navigation does not interrupt active countdowns.

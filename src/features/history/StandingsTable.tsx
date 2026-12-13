@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { Trophy } from 'lucide-react';
 import type { Player, PlayerStats } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { formatPlayerDisplayName } from '@/state';
 
 export interface StandingsTableProps {
   readonly players: readonly Player[];
@@ -200,9 +199,7 @@ export function StandingsTable({
                   </td>
                   <td className="text-body-md text-ink-primary max-w-[120px] px-1.5 py-2 font-medium sm:max-w-none">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate">
-                        {formatPlayerDisplayName(player)}
-                      </span>
+                      <span className="truncate">{player.name}</span>
                       {!player.active ? (
                         <span className="bg-resting-bg text-resting-ink shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
                           休憩中

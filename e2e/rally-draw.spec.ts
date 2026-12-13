@@ -244,7 +244,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
     await assertNoHorizontalOverflow(page);
   });
 
-  test('2. Setup Court Count (1面..6面), Waiting Queue for 9 Players, & Legacy Route Redirects', async ({
+  test('2. Setup Court Count (1面..6面), Waiting Queue for 9 Players, & Unknown Route Redirect', async ({
     page,
   }) => {
     await page.goto('/');
@@ -282,16 +282,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       queueSection.getByRole('button', { name: '+ 途中参加・休憩調整' }),
     ).toBeVisible();
 
-    // Legacy routes redirect cleanly into the 2-screen flow
-    await page.goto('/players');
-    await expect(page).toHaveURL(/\/match$/);
-
-    await page.goto('/history');
-    await expect(page).toHaveURL(/\/match$/);
-
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/$/);
-
+    // Unknown routes redirect cleanly to Setup (/)
     await page.goto('/does-not-exist');
     await expect(page).toHaveURL(/\/$/);
   });

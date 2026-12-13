@@ -114,8 +114,8 @@ describe('AnalyticsSheet', () => {
         roundIndex: 0,
         matches: [
           {
-            matchId: 'r0-C2',
-            courtId: 'C2',
+            matchId: 'r0-C1',
+            courtId: 'C1',
             teamA: { playerIds: ['p1', 'p2'] },
             teamB: { playerIds: ['p3', 'p4'] },
             score: { teamAScore: 21, teamBScore: 10, updatedAt: 1 },
@@ -127,8 +127,8 @@ describe('AnalyticsSheet', () => {
         roundIndex: 1,
         matches: [
           {
-            matchId: 'r1-C2',
-            courtId: 'C2',
+            matchId: 'r1-C1',
+            courtId: 'C1',
             teamA: { playerIds: ['p1', 'p5'] },
             teamB: { playerIds: ['p3', 'p6'] },
             score: { teamAScore: 21, teamBScore: 19, updatedAt: 2 },
@@ -140,8 +140,8 @@ describe('AnalyticsSheet', () => {
         roundIndex: 2,
         matches: [
           {
-            matchId: 'r2-C2',
-            courtId: 'C2',
+            matchId: 'r2-C1',
+            courtId: 'C1',
             teamA: { playerIds: ['p2', 'p6'] },
             teamB: { playerIds: ['p4', 'p5'] },
             score: { teamAScore: 21, teamBScore: 15, updatedAt: 3 },
@@ -156,7 +156,7 @@ describe('AnalyticsSheet', () => {
       rounds,
       config: {
         mode: 'doubles',
-        courtIds: ['C2'],
+        courtIds: ['C1'],
         targetRounds: 3,
         timerSeconds: 600,
         balanceTiers: false,
@@ -292,7 +292,7 @@ describe('AnalyticsSheet', () => {
 
     useSessionStore.getState().updateSetup({
       playerCount: 4,
-      courtIds: ['C4'],
+      courtCount: 1,
       targetRounds: 3,
     });
 
@@ -318,7 +318,7 @@ describe('AnalyticsSheet', () => {
       `completed-match-0-${firstMatch.matchId}`,
     );
 
-    expect(within(matchCard).getByText('第4コート')).toBeInTheDocument();
+    expect(within(matchCard).getByText('第1コート')).toBeInTheDocument();
     expect(within(matchCard).getByText('第1試合')).toBeInTheDocument();
     expect(within(matchCard).getByText('21')).toBeInTheDocument();
     expect(within(matchCard).getByText('14')).toBeInTheDocument();
@@ -330,7 +330,7 @@ describe('AnalyticsSheet', () => {
     await user.click(editBtn);
 
     const scoreHeading = screen.getByRole('heading', {
-      name: '第4コート スコア入力',
+      name: '第1コート スコア入力',
     });
     const scoreDialog = scoreHeading.closest('[role="dialog"]');
 
@@ -364,7 +364,7 @@ describe('AnalyticsSheet', () => {
     await user.click(saveButton);
 
     expect(
-      screen.queryByRole('heading', { name: '第4コート スコア入力' }),
+      screen.queryByRole('heading', { name: '第1コート スコア入力' }),
     ).not.toBeInTheDocument();
 
     const updatedScore =
@@ -384,7 +384,7 @@ describe('AnalyticsSheet', () => {
       within(updatedCard).getByRole('button', { name: /スコア編集/ }),
     );
     const reopenDialog = screen
-      .getByRole('heading', { name: '第4コート スコア入力' })
+      .getByRole('heading', { name: '第1コート スコア入力' })
       .closest('[role="dialog"]');
 
     expect(reopenDialog).not.toBeNull();
@@ -408,7 +408,7 @@ describe('AnalyticsSheet', () => {
   it('displays healthy fairness metrics, opponent variety, and per-player games/rests bars', () => {
     useSessionStore.getState().updateSetup({
       playerCount: 5,
-      courtIds: ['C1'],
+      courtCount: 1,
       targetRounds: 5,
     });
 
@@ -543,7 +543,7 @@ describe('AnalyticsSheet', () => {
     useSessionStore.getState().updateSetup({
       mode: 'singles',
       playerCount: 4,
-      courtIds: ['C1'],
+      courtCount: 1,
       targetRounds: 6,
     });
 

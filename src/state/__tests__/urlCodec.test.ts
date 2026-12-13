@@ -31,7 +31,7 @@ describe('urlCodec', () => {
       v: 2,
       config: {
         mode: 'doubles',
-        courtIds: ['C4', 'C2'],
+        courtIds: ['C2', 'C1'],
         targetRounds: 10,
         timerSeconds: 600,
         balanceTiers: true,
@@ -70,8 +70,8 @@ describe('urlCodec', () => {
       ],
       currentRoundIndex: 2,
       scores: {
-        'r0-C2': { a: 21, b: 17 },
-        'r1-C4': { a: 19, b: 21 },
+        'r0-C1': { a: 21, b: 17 },
+        'r1-C2': { a: 19, b: 21 },
       },
     };
 
@@ -86,7 +86,7 @@ describe('urlCodec', () => {
       v: 2,
       config: {
         mode: 'doubles',
-        courtIds: ['C2', 'C4'],
+        courtIds: ['C1', 'C2'],
         targetRounds: 10,
         timerSeconds: 600,
         balanceTiers: true,
@@ -125,8 +125,8 @@ describe('urlCodec', () => {
       ],
       currentRoundIndex: 2,
       scores: {
-        'r0-C2': { a: 21, b: 17 },
-        'r1-C4': { a: 19, b: 21 },
+        'r0-C1': { a: 21, b: 17 },
+        'r1-C2': { a: 19, b: 21 },
       },
     });
   });
@@ -143,8 +143,8 @@ describe('urlCodec', () => {
         seed: 1,
       },
       players: [
-        { id: 'p1', number: 1, name: 'Player 1', active: true },
-        { id: 'p2', number: 2, name: 'Player 2', active: true },
+        { id: 'p1', number: 1, name: 'メンバー 1', active: true },
+        { id: 'p2', number: 2, name: 'メンバー 2', active: true },
       ],
       currentRoundIndex: 0,
       scores: {},
@@ -199,53 +199,47 @@ describe('urlCodec', () => {
     expect(decodeSessionShare(badUtf8)).toBeNull();
   });
 
-  it('rejects invalid versions, courtIds, player shapes, and tampered score keys', () => {
-    const validBase = {
-      v: 2,
-      config: {
-        mode: 'doubles',
-        courtIds: ['C1'],
-        targetRounds: 6,
-        timerSeconds: 600,
-        balanceTiers: false,
-        seed: 1,
-      },
-      players: [
-        { id: 'p1', number: 1, name: 'A', active: true },
-        { id: 'p2', number: 2, name: 'B', active: true },
-      ],
-      currentRoundIndex: 0,
+  it('rejects invalid versions, non-prefix courtIds, player shapes, and tampered score keys', () => {
+    const base = {
+      w: 2,
+      c: [0, [1], 6, 600, 0, 1],
+      p: [1, 2],
+      i: 0,
     };
 
+    expect(decodeSessionShare(encodeRawObject({ ...base, w: 1 }))).toBeNull();
+
     expect(
-      decodeSessionShare(encodeRawObject({ ...validBase, v: 1 })),
+      decodeSessionShare(
+        encodeRawObject({ ...base, c: [2, [1], 6, 600, 0, 1] }),
+      ),
     ).toBeNull();
 
     expect(
       decodeSessionShare(
-        encodeRawObject({
-          ...validBase,
-          config: { ...validBase.config, mode: 'triples' },
-        }),
+        encodeRawObject({ ...base, c: [0, [1, 9], 6, 600, 0, 1] }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({ ...base, c: [0, [2, 4], 6, 600, 0, 1] }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({ ...base, c: [0, [], 6, 600, 0, 1] }),
       ),
     ).toBeNull();
 
     expect(
       decodeSessionShare(
         encodeRawObject({
-          ...validBase,
-          config: { ...validBase.config, courtIds: ['C1', 'C9'] },
-        }),
-      ),
-    ).toBeNull();
-
-    expect(
-      decodeSessionShare(
-        encodeRawObject({
-          ...validBase,
-          players: [
-            { id: 'p1', number: 1, name: 'A', active: true },
-            { id: 'p1', number: 2, name: 'B', active: true },
+          ...base,
+          p: [
+            ['p1', 1, 'A', 'B', 1],
+            ['p1', 2, 'B', 'B', 1],
           ],
         }),
       ),
@@ -254,8 +248,8 @@ describe('urlCodec', () => {
     expect(
       decodeSessionShare(
         encodeRawObject({
-          ...validBase,
-          players: [{ id: 'p1', number: 1, name: '   ', active: true }],
+          ...base,
+          p: [['p1', 1, '   ', 'B', 1]],
         }),
       ),
     ).toBeNull();
@@ -263,10 +257,8 @@ describe('urlCodec', () => {
     expect(
       decodeSessionShare(
         encodeRawObject({
-          ...validBase,
-          players: [
-            { id: 'p1', number: 1, name: 'A', tier: 'S', active: true },
-          ],
+          ...base,
+          p: [['p1', 1, 'A', 'S', 1]],
         }),
       ),
     ).toBeNull();
@@ -274,13 +266,8 @@ describe('urlCodec', () => {
     expect(
       decodeSessionShare(
         encodeRawObject({
-          ...validBase,
-          players: Array.from({ length: 25 }, (_, i) => ({
-            id: `p${i + 1}`,
-            number: i + 1,
-            name: `P${i + 1}`,
-            active: true,
-          })),
+          ...base,
+          p: Array.from({ length: 25 }, (_, idx) => idx + 1),
         }),
       ),
     ).toBeNull();
@@ -288,8 +275,8 @@ describe('urlCodec', () => {
     expect(
       decodeSessionShare(
         encodeRawObject({
-          ...validBase,
-          scores: { constructor: { a: 21, b: 10 } },
+          ...base,
+          s: { constructor: [21, 10] },
         }),
       ),
     ).toBeNull();
@@ -297,8 +284,8 @@ describe('urlCodec', () => {
     expect(
       decodeSessionShare(
         encodeRawObject({
-          ...validBase,
-          scores: { 'r0-C1': { a: '21', b: 10 } },
+          ...base,
+          s: { 'r0-C1': ['21', 10] },
         }),
       ),
     ).toBeNull();
@@ -306,27 +293,12 @@ describe('urlCodec', () => {
 
   it('clamps out-of-range numeric values cleanly', () => {
     const raw = {
-      v: 2,
-      config: {
-        mode: 'doubles',
-        courtIds: ['C5', 'C2', 'C2'],
-        targetRounds: 999,
-        timerSeconds: -10,
-        balanceTiers: false,
-        seed: -5,
-      },
-      players: [
-        {
-          id: 'p1',
-          number: 1,
-          name: 'Player 1',
-          active: true,
-          gamesOffset: 500,
-        },
-      ],
-      currentRoundIndex: 99,
-      scores: {
-        'r0-C2': { a: -3, b: 1500 },
+      w: 2,
+      c: [0, [2, 1, 1], 999, -10, 0, -5],
+      p: [['p1', 1, 'メンバー 1', '', 1, null, 500]],
+      i: 99,
+      s: {
+        'r0-C2': [-3, 1500],
       },
     };
 
@@ -336,7 +308,7 @@ describe('urlCodec', () => {
       v: 2,
       config: {
         mode: 'doubles',
-        courtIds: ['C2', 'C5'],
+        courtIds: ['C1', 'C2'],
         targetRounds: 40,
         timerSeconds: 0,
         balanceTiers: false,
@@ -346,7 +318,7 @@ describe('urlCodec', () => {
         {
           id: 'p1',
           number: 1,
-          name: 'Player 1',
+          name: 'メンバー 1',
           active: true,
           gamesOffset: 100,
         },
@@ -407,8 +379,8 @@ describe('urlCodec', () => {
         roundIndex: 0,
         matches: [
           {
-            matchId: 'r0-C2',
-            courtId: 'C2',
+            matchId: 'r0-C1',
+            courtId: 'C1',
             teamA: { playerIds: ['p1', 'p3'] },
             teamB: { playerIds: ['p2', 'p4'] },
           },
@@ -419,8 +391,8 @@ describe('urlCodec', () => {
         roundIndex: 1,
         matches: [
           {
-            matchId: 'r1-C2',
-            courtId: 'C2',
+            matchId: 'r1-C1',
+            courtId: 'C1',
             teamA: { playerIds: ['p1', 'p4'] },
             teamB: { playerIds: ['p2', 'p5'] },
           },
@@ -434,7 +406,7 @@ describe('urlCodec', () => {
       v: 2,
       config: {
         mode: 'doubles',
-        courtIds: ['C2'],
+        courtIds: ['C1'],
         targetRounds: 2,
         timerSeconds: 420,
         balanceTiers: true,
@@ -457,7 +429,7 @@ describe('urlCodec', () => {
       ],
       currentRoundIndex: 1,
       rounds: doublesRounds,
-      scores: { 'r0-C2': { a: 21, b: 19 } },
+      scores: { 'r0-C1': { a: 21, b: 19 } },
     };
 
     const decodedDoubles = decodeSessionShare(
@@ -471,8 +443,8 @@ describe('urlCodec', () => {
         roundIndex: 0,
         matches: [
           {
-            matchId: 'r0-C3',
-            courtId: 'C3',
+            matchId: 'r0-C1',
+            courtId: 'C1',
             teamA: { playerIds: ['p2'] },
             teamB: { playerIds: ['p1'] },
           },
@@ -484,32 +456,27 @@ describe('urlCodec', () => {
       v: 2,
       config: {
         mode: 'singles',
-        courtIds: ['C3'],
+        courtIds: ['C1'],
         targetRounds: 1,
         timerSeconds: 300,
         balanceTiers: false,
         seed: 5,
       },
       players: [
-        { id: 'p1', number: 1, name: 'Player 1', tier: 'A', active: true },
-        { id: 'p2', number: 2, name: 'Player 2', tier: 'B', active: true },
-        { id: 'p3', number: 3, name: 'Player 3', tier: 'C', active: true },
+        { id: 'p1', number: 1, name: 'メンバー 1', tier: 'A', active: true },
+        { id: 'p2', number: 2, name: 'メンバー 2', tier: 'B', active: true },
+        { id: 'p3', number: 3, name: 'メンバー 3', tier: 'C', active: true },
       ],
       currentRoundIndex: 0,
       rounds: singlesRounds,
     };
 
-    expect(decodeSessionShare(encodeSessionShare(singlesSnapshot))).toEqual({
-      ...singlesSnapshot,
-      players: [
-        { id: 'p1', number: 1, name: 'メンバー 1', tier: 'A', active: true },
-        { id: 'p2', number: 2, name: 'メンバー 2', tier: 'B', active: true },
-        { id: 'p3', number: 3, name: 'メンバー 3', tier: 'C', active: true },
-      ],
-    });
+    expect(decodeSessionShare(encodeSessionShare(singlesSnapshot))).toEqual(
+      singlesSnapshot,
+    );
 
-    // Legacy 24-player 6-court 40-round snapshot with 15 scores & mixed tiers/offsets stays within 2,850-byte QR budget
-    const legacyPlayers24: SharedPlayerSnapshot[] = Array.from(
+    // 24-player 6-court 40-round snapshot with 15 scores & mixed tiers/offsets stays within 2,850-byte QR budget
+    const defaultPlayers24: SharedPlayerSnapshot[] = Array.from(
       { length: 24 },
       (_, idx) => {
         const num = idx + 1;
@@ -517,7 +484,7 @@ describe('urlCodec', () => {
         return {
           id: `p${num}`,
           number: num,
-          name: `Player ${num}`,
+          name: `メンバー ${num}`,
           tier: num % 3 === 0 ? 'A' : num % 5 === 0 ? 'C' : 'B',
           active: true,
           ...(num === 24 ? { joinedAtRound: 2, gamesOffset: 2 } : {}),
@@ -533,7 +500,7 @@ describe('urlCodec', () => {
       seed: 1,
     };
     const rounds24 = generateSchedule(
-      legacyPlayers24.map((p) => ({ ...p })),
+      defaultPlayers24.map((p) => ({ ...p })),
       config24,
     );
     const scores24: Record<string, { a: number; b: number }> = {};
@@ -548,23 +515,21 @@ describe('urlCodec', () => {
       }
     }
 
-    const encodedLegacy24 = encodeSessionShare({
+    const encoded24 = encodeSessionShare({
       v: SHARE_PAYLOAD_VERSION,
       config: config24,
-      players: legacyPlayers24,
+      players: defaultPlayers24,
       currentRoundIndex: 3,
       rounds: rounds24,
       scores: scores24,
     });
     const fullUrlBytes = new TextEncoder().encode(
-      `https://rally-draw.example.com/match?share=${encodedLegacy24}`,
+      `https://rally-draw.example.com/match?share=${encoded24}`,
     ).length;
 
     expect(fullUrlBytes).toBeLessThanOrEqual(2850);
-    expect(decodeSessionShare(encodedLegacy24)?.players[0]?.name).toBe(
-      'メンバー 1',
-    );
-    expect(decodeSessionShare(encodedLegacy24)?.players[23]?.name).toBe(
+    expect(decodeSessionShare(encoded24)?.players[0]?.name).toBe('メンバー 1');
+    expect(decodeSessionShare(encoded24)?.players[23]?.name).toBe(
       'メンバー 24',
     );
   });
@@ -576,32 +541,6 @@ describe('urlCodec', () => {
     i: 0,
   };
 
-  const validLegacyBase = {
-    v: 2,
-    config: {
-      mode: 'doubles',
-      courtIds: ['C1'],
-      targetRounds: 2,
-      timerSeconds: 600,
-      balanceTiers: false,
-      seed: 1,
-    },
-    players: [
-      { id: 'p1', number: 1, name: 'A', active: true },
-      { id: 'p2', number: 2, name: 'B', active: true },
-      { id: 'p3', number: 3, name: 'C', active: true },
-      { id: 'p4', number: 4, name: 'D', active: true },
-    ],
-    currentRoundIndex: 0,
-  };
-
-  const validLegacyMatch = {
-    matchId: 'r0-C1',
-    courtId: 'C1',
-    teamA: { playerIds: ['p1', 'p2'] },
-    teamB: { playerIds: ['p3', 'p4'] },
-  };
-
   const oversizedRest = Array.from({ length: 25 }, (_, idx) => `p${idx + 10}`);
 
   it.each<readonly [string, unknown]>([
@@ -609,6 +548,22 @@ describe('urlCodec', () => {
     [
       'compact: conflicting w and v version keys',
       { ...validCompactBase, v: 2 },
+    ],
+    [
+      'raw v:2 payload without compact w:2 envelope',
+      {
+        v: 2,
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 2,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: [{ id: 'p1', number: 1, name: 'メンバー 1', active: true }],
+        currentRoundIndex: 0,
+      },
     ],
     ['compact: missing players field', { w: 2, c: validCompactBase.c, i: 0 }],
     [
@@ -688,135 +643,6 @@ describe('urlCodec', () => {
       'compact: spoofed unreferenced resting player ID in tuple round',
       { ...validCompactBase, r: [[[[1, [0, 1], [2, 3]]], ['ghost_99']]] },
     ],
-    [
-      'legacy: mismatched roundIndex',
-      {
-        ...validLegacyBase,
-        rounds: [
-          { roundIndex: 2, matches: [validLegacyMatch], restingPlayerIds: [] },
-        ],
-      },
-    ],
-    [
-      'legacy: duplicate intra-round player across match and rest',
-      {
-        ...validLegacyBase,
-        rounds: [
-          {
-            roundIndex: 0,
-            matches: [validLegacyMatch],
-            restingPlayerIds: ['p4'],
-          },
-        ],
-      },
-    ],
-    [
-      'legacy: invalid courtId',
-      {
-        ...validLegacyBase,
-        rounds: [
-          {
-            roundIndex: 0,
-            matches: [{ ...validLegacyMatch, matchId: 'r0-C9', courtId: 'C9' }],
-            restingPlayerIds: [],
-          },
-        ],
-      },
-    ],
-    [
-      'legacy: mismatched doubles team size',
-      {
-        ...validLegacyBase,
-        rounds: [
-          {
-            roundIndex: 0,
-            matches: [{ ...validLegacyMatch, teamA: { playerIds: ['p1'] } }],
-            restingPlayerIds: [],
-          },
-        ],
-      },
-    ],
-    [
-      'legacy: oversized restingPlayerIds',
-      {
-        ...validLegacyBase,
-        rounds: [
-          {
-            roundIndex: 0,
-            matches: [validLegacyMatch],
-            restingPlayerIds: oversizedRest,
-          },
-        ],
-      },
-    ],
-    [
-      'legacy: non-integer roundIndex',
-      {
-        ...validLegacyBase,
-        rounds: [
-          {
-            roundIndex: 0.5,
-            matches: [validLegacyMatch],
-            restingPlayerIds: [],
-          },
-        ],
-      },
-    ],
-    [
-      'legacy: empty matches array',
-      {
-        ...validLegacyBase,
-        rounds: [{ roundIndex: 0, matches: [], restingPlayerIds: [] }],
-      },
-    ],
-    [
-      'legacy: duplicate player number',
-      {
-        ...validLegacyBase,
-        players: [
-          { id: 'p1', number: 1, name: 'A', active: true },
-          { id: 'p2', number: 1, name: 'B', active: true },
-        ],
-      },
-    ],
-    [
-      'legacy: invalid player ID characters',
-      {
-        ...validLegacyBase,
-        players: [{ id: 'p1 bad', number: 1, name: 'A', active: true }],
-      },
-    ],
-    [
-      'legacy: spoofed unreferenced match player ID',
-      {
-        ...validLegacyBase,
-        rounds: [
-          {
-            roundIndex: 0,
-            matches: [
-              {
-                ...validLegacyMatch,
-                teamA: { playerIds: ['p1', 'ghost_99'] },
-              },
-            ],
-            restingPlayerIds: [],
-          },
-        ],
-      },
-    ],
-    [
-      'legacy: spoofed unreferenced resting player ID',
-      {
-        ...validLegacyBase,
-        rounds: [
-          {
-            roundIndex: 0,
-            matches: [validLegacyMatch],
-            restingPlayerIds: ['ghost_99'],
-          },
-        ],
-      },
-    ],
   ])('rejects malformed share payload (%s)', (_label, payload) => {
     expect(decodeSessionShare(encodeRawObject(payload))).toBeNull();
   });
@@ -866,6 +692,13 @@ describe('urlCodec', () => {
           tier: 'B',
           active: true,
         },
+        {
+          id: 'p3',
+          number: 3,
+          name: '\u202e\u0007\n',
+          tier: 'B',
+          active: true,
+        },
       ],
       currentRoundIndex: 0,
     });
@@ -875,23 +708,8 @@ describe('urlCodec', () => {
     expect(decoded?.players.map((p) => p.name)).toEqual([
       '高橋 美咲 🏸',
       '佐藤 健太',
+      'メンバー 3',
     ]);
-
-    const rawLegacyDecoded = decodeSessionShare(
-      encodeRawObject({
-        ...validLegacyBase,
-        players: [
-          {
-            id: 'p1',
-            number: 1,
-            name: '\u202e鈴木\u001f 蓮 🏸\u202c',
-            active: true,
-          },
-        ],
-      }),
-    );
-
-    expect(rawLegacyDecoded?.players[0]?.name).toBe('鈴木 蓮 🏸');
 
     const rawCompactDecoded = decodeSessionShare(
       encodeRawObject({
@@ -901,17 +719,6 @@ describe('urlCodec', () => {
     );
 
     expect(rawCompactDecoded?.players[0]?.name).toBe('田中 陽翔 🏸');
-
-    expect(
-      decodeSessionShare(
-        encodeRawObject({
-          ...validLegacyBase,
-          players: [
-            { id: 'p1', number: 1, name: '\u202e\u0007\n', active: true },
-          ],
-        }),
-      ),
-    ).toBeNull();
 
     expect(
       decodeSessionShare(
@@ -970,14 +777,14 @@ describe('urlCodec', () => {
         {
           id: 'p1000',
           number: 1000,
-          name: 'Player 1000',
+          name: 'メンバー 1000',
           tier: 'B',
           active: true,
         },
         {
           id: 'p1001',
           number: 1001,
-          name: 'Player 1001',
+          name: 'メンバー 1001',
           tier: 'A',
           active: true,
         },
@@ -991,7 +798,7 @@ describe('urlCodec', () => {
         {
           id: 'p999999',
           number: 999_999,
-          name: 'Player 999999',
+          name: 'メンバー 999999',
           tier: 'B',
           active: true,
         },

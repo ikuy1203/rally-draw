@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { Player, PlayerStats, SkillTier } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { formatPlayerDisplayName } from '@/state';
 
 const SKILL_TIERS: readonly SkillTier[] = ['A', 'B', 'C'];
 
@@ -32,8 +31,7 @@ export function PlayerRow({
 
   const currentTier: SkillTier = player.tier ?? 'B';
   const gamesScheduled = stats?.gamesScheduled ?? 0;
-  const displayName = formatPlayerDisplayName(player);
-  const displayValue = editingValue ?? displayName;
+  const displayValue = editingValue ?? player.name;
 
   return (
     <div className="flex flex-col gap-1.5 py-2">
@@ -52,7 +50,7 @@ export function PlayerRow({
             onFocus={() => {
               isCancellingRef.current = false;
               preEditNameRef.current = player.name;
-              setEditingValue(displayName);
+              setEditingValue(player.name);
             }}
             onChange={(event) => {
               const nextValue = event.target.value;
@@ -70,15 +68,9 @@ export function PlayerRow({
                 return;
               }
 
-              const trimmed = (editingValue ?? displayName).trim().slice(0, 64);
+              const trimmed = (editingValue ?? player.name).trim().slice(0, 64);
 
-              if (
-                trimmed.length > 0 &&
-                !(
-                  trimmed === displayName &&
-                  player.name === preEditNameRef.current
-                )
-              ) {
+              if (trimmed.length > 0) {
                 onUpdatePlayer(player.id, { name: trimmed });
               }
 
@@ -110,8 +102,8 @@ export function PlayerRow({
             type="button"
             aria-label={
               player.active
-                ? `参加中：${displayName}を休憩中にする`
-                : `休憩中：${displayName}を参加中に戻す`
+                ? `参加中：${player.name}を休憩中にする`
+                : `休憩中：${player.name}を参加中に戻す`
             }
             onClick={() => onToggleActive(player.id)}
             className={cn(
@@ -127,7 +119,7 @@ export function PlayerRow({
           <button
             type="button"
             onClick={() => onRemovePlayer(player.id)}
-            aria-label={`${displayName}を削除`}
+            aria-label={`${player.name}を削除`}
             className="text-ink-secondary hover:bg-danger/10 hover:text-danger inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full transition-colors duration-150"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -138,7 +130,7 @@ export function PlayerRow({
       {balanceTiers ? (
         <div
           role="group"
-          aria-label={`${displayName}のレベル`}
+          aria-label={`${player.name}のレベル`}
           className="flex items-center gap-1.5 pb-1 pl-9"
         >
           <span className="text-ink-secondary mr-1 text-xs font-medium">
@@ -152,7 +144,7 @@ export function PlayerRow({
                 key={tier}
                 type="button"
                 aria-pressed={isSelected}
-                aria-label={`${displayName}のレベル ${tier}`}
+                aria-label={`${player.name}のレベル ${tier}`}
                 onClick={() => onUpdatePlayer(player.id, { tier })}
                 className={cn(
                   'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border font-mono text-xs font-bold transition-colors duration-150',

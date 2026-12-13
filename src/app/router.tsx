@@ -31,9 +31,6 @@ export function AppRoutes() {
       <Route path="/" element={<AppShell />}>
         <Route index element={<SetupPage />} />
         <Route path="match" element={<MatchPage />} />
-        <Route path="players" element={<RedirectRoute to="/match" />} />
-        <Route path="history" element={<RedirectRoute to="/match" />} />
-        <Route path="settings" element={<RedirectRoute to="/" />} />
         <Route path="*" element={<RedirectRoute to="/" />} />
       </Route>
     </Routes>

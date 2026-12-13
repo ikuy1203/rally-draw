@@ -63,25 +63,7 @@ describe('RosterSheet', () => {
   it('reverts a partial rename on Escape without dismissing RosterSheet, and dismisses on second Escape', async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
-
-    useSessionStore.setState((state) => ({
-      players: state.players.map((p) =>
-        p.id === 'p2' ? { ...p, name: 'Player 2' } : p,
-      ),
-    }));
-
     render(<RosterSheet open={true} onOpenChange={onOpenChange} />);
-
-    // Legacy 'Player 2' renders normalized 'メンバー 2' in the input and preserves raw 'Player 2' if cancelled
-    const player2Input = screen.getByLabelText('#2 の名前');
-
-    expect(player2Input).toHaveValue('メンバー 2');
-    await user.click(player2Input);
-    await user.type(player2Input, '追記');
-    await user.keyboard('{Escape}');
-    expect(onOpenChange).not.toHaveBeenCalled();
-    expect(player2Input).toHaveValue('メンバー 2');
-    expect(useSessionStore.getState().players[1]?.name).toBe('Player 2');
 
     const player1Input = screen.getByLabelText('#1 の名前');
 
@@ -222,24 +204,6 @@ describe('RosterSheet', () => {
       useSessionStore.getState().players.find((p) => p.id === 'p2')?.active,
     ).toBe(true);
     expect(screen.getByText('参加中 8名 / 全8名')).toBeInTheDocument();
-
-    // Legacy English default names normalize to Japanese in accessible labels
-    act(() => {
-      useSessionStore.setState((state) => ({
-        players: state.players.map((p) =>
-          p.id === 'p4' ? { ...p, name: 'Player 4' } : p,
-        ),
-      }));
-    });
-
-    expect(
-      screen.getByRole('button', {
-        name: '参加中：メンバー 4を休憩中にする',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'メンバー 4を削除' }),
-    ).toBeInTheDocument();
   });
 
   it('hides A/B/C tier buttons when balanceTiers is false and shows/updates them when balanceTiers is true', async () => {

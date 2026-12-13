@@ -18,23 +18,13 @@ export function formatDefaultPlayerName(num: number): string {
 }
 
 export function isDefaultPlayerName(name: string, num: number): boolean {
-  return name === `メンバー ${num}` || name === `Player ${num}`;
+  return name === formatDefaultPlayerName(num);
 }
 
 export function isDefaultPlayerLabel(
   player: Pick<Player, 'number' | 'name'>,
 ): boolean {
   return player.number > 0 && isDefaultPlayerName(player.name, player.number);
-}
-
-export function formatPlayerDisplayName(
-  player: Pick<Player, 'number' | 'name'>,
-): string {
-  if (isDefaultPlayerLabel(player)) {
-    return formatDefaultPlayerName(player.number);
-  }
-
-  return player.name;
 }
 
 export function formatPlayerLabel(
@@ -58,7 +48,7 @@ export function formatPlayerAccessibleLabel(
     return player.name;
   }
 
-  return `#${player.number} ${formatPlayerDisplayName(player)}`;
+  return `#${player.number} ${player.name}`;
 }
 
 export function resolvePlayerById(

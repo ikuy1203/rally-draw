@@ -53,7 +53,6 @@ export interface SetupPatch {
   readonly playerCount?: number;
   readonly mode?: MatchMode;
   readonly courtCount?: number;
-  readonly courtIds?: readonly CourtId[];
   readonly targetRounds?: number;
   readonly timerSeconds?: number;
   readonly balanceTiers?: boolean;
@@ -627,9 +626,19 @@ function sanitizeConfig(raw: unknown): SessionConfig | null {
     validCourts.push(item);
   }
 
+  const sortedCourts = sortCourtIds(validCourts);
+
+  if (
+    sortedCourts.length === 0 ||
+    sortedCourts.length > ALL_COURT_IDS.length ||
+    !arraysEqual(sortedCourts, ALL_COURT_IDS.slice(0, sortedCourts.length))
+  ) {
+    return null;
+  }
+
   return {
     mode,
-    courtIds: sortCourtIds(validCourts),
+    courtIds: sortedCourts,
     targetRounds: clampInt(targetRounds, 0, MAX_TARGET_ROUNDS),
     timerSeconds: clampInt(timerSeconds, 0, MAX_TIMER_SECONDS),
     balanceTiers,
@@ -1010,19 +1019,14 @@ export const useSessionStore = create<SessionStore>()(
             preLockTailStash = null;
           }
 
-          const normalizedCourtCount =
+          const nextCourts =
             partial.courtCount !== undefined &&
             Number.isFinite(partial.courtCount)
-              ? clampInt(partial.courtCount, 1, ALL_COURT_IDS.length)
-              : undefined;
-          const nextCourts =
-            normalizedCourtCount !== undefined
-              ? normalizedCourtCount === state.config.courtIds.length
-                ? state.config.courtIds
-                : ALL_COURT_IDS.slice(0, normalizedCourtCount)
-              : partial.courtIds !== undefined
-                ? sortCourtIds(partial.courtIds)
-                : state.config.courtIds;
+              ? ALL_COURT_IDS.slice(
+                  0,
+                  clampInt(partial.courtCount, 1, ALL_COURT_IDS.length),
+                )
+              : state.config.courtIds;
           const courtsChanged = !arraysEqual(nextCourts, state.config.courtIds);
 
           const requestedTargetRounds =

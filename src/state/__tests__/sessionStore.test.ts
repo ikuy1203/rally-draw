@@ -5,7 +5,6 @@ import {
   formatCourtName,
   formatDefaultPlayerName,
   formatPlayerAccessibleLabel,
-  formatPlayerDisplayName,
   formatPlayerLabel,
   isDefaultPlayerLabel,
   isDefaultPlayerName,
@@ -93,7 +92,7 @@ describe('sessionStore', () => {
     expect(state.currentRoundIndex).toBe(0);
   });
 
-  it('supports courtCount (1..6) mapping and preserves exact selected courtIds across setup and schedule', () => {
+  it('maps courtCount (1..6) to canonical C1..Ck courtIds across setup and schedule', () => {
     useSessionStore.getState().updateSetup({
       playerCount: 16,
       courtCount: 4,
@@ -121,17 +120,17 @@ describe('sessionStore', () => {
 
     useSessionStore.getState().updateSetup({
       playerCount: 8,
-      courtIds: ['C4', 'C2'],
+      courtCount: 2,
       targetRounds: 6,
     });
 
     const state = useSessionStore.getState();
 
-    expect(state.config.courtIds).toEqual(['C2', 'C4']);
+    expect(state.config.courtIds).toEqual(['C1', 'C2']);
     expect(state.rounds).toHaveLength(6);
 
     for (const round of state.rounds) {
-      expect(round.matches.map((m) => m.courtId)).toEqual(['C2', 'C4']);
+      expect(round.matches.map((m) => m.courtId)).toEqual(['C1', 'C2']);
     }
   });
 
@@ -179,7 +178,7 @@ describe('sessionStore', () => {
 
     expect(useSessionStore.getState().currentRoundIndex).toBe(0);
 
-    useSessionStore.getState().updateSetup({ courtIds: [] });
+    useSessionStore.getState().updateSetup({ playerCount: 3 });
 
     expect(useSessionStore.getState().rounds).toHaveLength(0);
 
@@ -398,7 +397,7 @@ describe('sessionStore', () => {
   it('imports shared URL snapshot with exact seed, scores, and Japanese names', () => {
     useSessionStore.getState().updateSetup({
       playerCount: 4,
-      courtIds: ['C2'],
+      courtCount: 1,
       targetRounds: 3,
     });
     useSessionStore
@@ -436,7 +435,7 @@ describe('sessionStore', () => {
     expect(restored.players).toHaveLength(4);
     expect(restored.players[0]?.name).toBe('佐藤 健太');
     expect(restored.players[0]?.tier).toBe('A');
-    expect(restored.config.courtIds).toEqual(['C2']);
+    expect(restored.config.courtIds).toEqual(['C1']);
     expect(restored.currentRoundIndex).toBe(2);
     expect(restored.rounds[0]?.matches[0]?.score?.teamAScore).toBe(21);
     expect(restored.rounds[0]?.matches[0]?.score?.teamBScore).toBe(14);
@@ -446,7 +445,7 @@ describe('sessionStore', () => {
     ).toBe(false);
   });
 
-  it('persists timerEnabled to localStorage, ignores legacy locale/themeMode keys, and pauses running timer when disabled', async () => {
+  it('persists timerEnabled to localStorage, rejects non-prefix persisted courtIds, and pauses running timer when disabled', async () => {
     let fakeNow = 50_000;
     vi.spyOn(Date, 'now').mockImplementation(() => fakeNow);
 
@@ -467,7 +466,7 @@ describe('sessionStore', () => {
 
     useSessionStore.getState().setTimerEnabled(true);
     useSessionStore.getState().updateSetup({
-      courtIds: ['C2', 'C4'],
+      courtCount: 2,
       targetRounds: 6,
     });
     useSessionStore.getState().setRound(3);
@@ -483,8 +482,6 @@ describe('sessionStore', () => {
     expect(rawStored).not.toBeNull();
     expect(rawStored).toContain('"version":2');
     expect(rawStored).toContain('"timerEnabled":true');
-    expect(rawStored).not.toContain('"locale"');
-    expect(rawStored).not.toContain('"themeMode"');
 
     useSessionStore.setState({
       ...createInitialSessionState(),
@@ -496,7 +493,7 @@ describe('sessionStore', () => {
     const rehydrated = useSessionStore.getState();
 
     expect(rehydrated.timerEnabled).toBe(true);
-    expect(rehydrated.config.courtIds).toEqual(['C2', 'C4']);
+    expect(rehydrated.config.courtIds).toEqual(['C1', 'C2']);
     expect(rehydrated.currentRoundIndex).toBe(3);
     expect(rehydrated.rounds[0]?.matches[0]?.score?.teamAScore).toBe(21);
 
@@ -514,11 +511,16 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 1,
+        version: 2,
         state: {
-          locale: 'en',
-          themeMode: 'dark',
-          config: { mode: 'invalid' },
+          config: {
+            mode: 'doubles',
+            courtIds: ['C2', 'C4'],
+            targetRounds: 6,
+            timerSeconds: 600,
+            balanceTiers: false,
+            seed: 1,
+          },
           players: 'broken',
         },
       }),
@@ -527,6 +529,7 @@ describe('sessionStore', () => {
 
     expect(useSessionStore.getState().timerEnabled).toBe(false);
     expect(useSessionStore.getState().config.mode).toBe('doubles');
+    expect(useSessionStore.getState().config.courtIds).toEqual(['C1', 'C2']);
     expect(useSessionStore.getState().players).toHaveLength(8);
   });
 
@@ -542,17 +545,19 @@ describe('sessionStore', () => {
     expect(formatDefaultPlayerName(12)).toBe('メンバー 12');
 
     expect(isDefaultPlayerName('メンバー 3', 3)).toBe(true);
-    expect(isDefaultPlayerName('Player 3', 3)).toBe(true);
+    expect(isDefaultPlayerName('Player 3', 3)).toBe(false);
     expect(isDefaultPlayerName('メンバー 4', 3)).toBe(false);
     expect(isDefaultPlayerName('佐藤', 3)).toBe(false);
 
     expect(isDefaultPlayerLabel({ number: 3, name: 'メンバー 3' })).toBe(true);
-    expect(isDefaultPlayerLabel({ number: 3, name: 'Player 3' })).toBe(true);
+    expect(isDefaultPlayerLabel({ number: 3, name: 'Player 3' })).toBe(false);
     expect(isDefaultPlayerLabel({ number: 3, name: '佐藤' })).toBe(false);
     expect(isDefaultPlayerLabel({ number: 0, name: 'メンバー 0' })).toBe(false);
 
     expect(formatPlayerLabel({ number: 4, name: 'メンバー 4' })).toBe('#4');
-    expect(formatPlayerLabel({ number: 4, name: 'Player 4' })).toBe('#4');
+    expect(formatPlayerLabel({ number: 4, name: 'Player 4' })).toBe(
+      '#4 Player 4',
+    );
     expect(formatPlayerLabel({ number: 4, name: '高橋' })).toBe('#4 高橋');
     expect(formatPlayerLabel({ number: 0, name: 'p99' })).toBe('p99');
 
@@ -560,17 +565,12 @@ describe('sessionStore', () => {
       '#2 メンバー 2',
     );
     expect(formatPlayerAccessibleLabel({ number: 2, name: 'Player 2' })).toBe(
-      '#2 メンバー 2',
+      '#2 Player 2',
     );
     expect(formatPlayerAccessibleLabel({ number: 1, name: '佐藤' })).toBe(
       '#1 佐藤',
     );
     expect(formatPlayerAccessibleLabel({ number: 0, name: 'p99' })).toBe('p99');
-
-    expect(formatPlayerDisplayName({ number: 3, name: 'Player 3' })).toBe(
-      'メンバー 3',
-    );
-    expect(formatPlayerDisplayName({ number: 3, name: '佐藤' })).toBe('佐藤');
 
     expect(resolvePlayerById(new Map(), 'missing')).toEqual({
       id: 'missing',
@@ -589,22 +589,13 @@ describe('sessionStore', () => {
     expect(useSessionStore.getState().players.at(-1)?.name).toBe('メンバー 9');
   });
 
-  it('detects active session data cleanly via hasActiveSessionData for both メンバー N and legacy Player N defaults', () => {
+  it('detects active session data cleanly via hasActiveSessionData', () => {
     expect(hasActiveSessionData(useSessionStore.getState())).toBe(false);
 
     // Basic setup count/court tweaks without active play remain false
     useSessionStore.getState().updateSetup({
       playerCount: 10,
-      courtIds: ['C2', 'C4'],
-    });
-    expect(hasActiveSessionData(useSessionStore.getState())).toBe(false);
-
-    // Legacy Player N names are also treated as unedited defaults
-    useSessionStore.setState({
-      players: useSessionStore.getState().players.map((p) => ({
-        ...p,
-        name: `Player ${p.number}`,
-      })),
+      courtCount: 3,
     });
     expect(hasActiveSessionData(useSessionStore.getState())).toBe(false);
 
@@ -644,8 +635,8 @@ describe('sessionStore', () => {
         roundIndex: 0,
         matches: [
           {
-            matchId: 'r0-C2',
-            courtId: 'C2',
+            matchId: 'r0-C1',
+            courtId: 'C1',
             teamA: { playerIds: ['p4', 'p2'] },
             teamB: { playerIds: ['p3', 'p1'] },
           },
@@ -656,8 +647,8 @@ describe('sessionStore', () => {
         roundIndex: 1,
         matches: [
           {
-            matchId: 'r1-C2',
-            courtId: 'C2',
+            matchId: 'r1-C1',
+            courtId: 'C1',
             teamA: { playerIds: ['p1', 'p4'] },
             teamB: { playerIds: ['p2', 'p3'] },
           },
@@ -670,7 +661,7 @@ describe('sessionStore', () => {
       v: 2,
       config: {
         mode: 'doubles',
-        courtIds: ['C2'],
+        courtIds: ['C1'],
         targetRounds: 2,
         timerSeconds: 300,
         balanceTiers: false,
@@ -684,7 +675,7 @@ describe('sessionStore', () => {
       ],
       currentRoundIndex: 1,
       rounds: customRounds,
-      scores: { 'r0-C2': { a: 21, b: 13 } },
+      scores: { 'r0-C1': { a: 21, b: 13 } },
     });
 
     // Importing into untouched tab leaves previousSessionBackup null
@@ -782,10 +773,10 @@ describe('sessionStore', () => {
         seed: 1,
       },
       players: [
-        { id: 'p1', number: 1, name: 'Player 1', tier: 'B', active: true },
-        { id: 'p2', number: 2, name: 'Player 2', tier: 'B', active: true },
-        { id: 'p3', number: 3, name: 'Player 3', tier: 'B', active: true },
-        { id: 'p4', number: 4, name: 'Player 4', tier: 'B', active: true },
+        { id: 'p1', number: 1, name: 'メンバー 1', tier: 'B', active: true },
+        { id: 'p2', number: 2, name: 'メンバー 2', tier: 'B', active: true },
+        { id: 'p3', number: 3, name: 'メンバー 3', tier: 'B', active: true },
+        { id: 'p4', number: 4, name: 'メンバー 4', tier: 'B', active: true },
       ],
       currentRoundIndex: 1,
       rounds: historicalC2Rounds,
@@ -844,13 +835,35 @@ describe('sessionStore', () => {
       JSON.stringify({
         version: 2,
         state: {
-          locale: 'ja',
-          themeMode: 'light',
           players: [
-            { id: 'p1', number: 1, name: 'Player 1', tier: 'B', active: true },
-            { id: 'p2', number: 2, name: 'Player 2', tier: 'B', active: true },
-            { id: 'p3', number: 3, name: 'Player 3', tier: 'B', active: true },
-            { id: 'p4', number: 4, name: 'Player 4', tier: 'B', active: true },
+            {
+              id: 'p1',
+              number: 1,
+              name: 'メンバー 1',
+              tier: 'B',
+              active: true,
+            },
+            {
+              id: 'p2',
+              number: 2,
+              name: 'メンバー 2',
+              tier: 'B',
+              active: true,
+            },
+            {
+              id: 'p3',
+              number: 3,
+              name: 'メンバー 3',
+              tier: 'B',
+              active: true,
+            },
+            {
+              id: 'p4',
+              number: 4,
+              name: 'メンバー 4',
+              tier: 'B',
+              active: true,
+            },
           ],
           config: {
             mode: 'singles',
@@ -1143,7 +1156,7 @@ describe('sessionStore', () => {
       lockedRoundsBefore,
     );
 
-    useSessionStore.getState().updateSetup({ courtIds: ['C1'] });
+    useSessionStore.getState().updateSetup({ courtCount: 1 });
     expect(useSessionStore.getState().rounds.slice(0, 3)).toEqual(
       lockedRoundsBefore,
     );
@@ -1177,8 +1190,6 @@ describe('sessionStore', () => {
       JSON.stringify({
         version: 2,
         state: {
-          locale: 'ja',
-          themeMode: 'light',
           players: [
             { id: 'p1', number: 1, name: 'Dup A', tier: 'B', active: true },
             { id: 'p1', number: 2, name: 'Dup B', tier: 'B', active: true },
@@ -1233,8 +1244,6 @@ describe('sessionStore', () => {
       JSON.stringify({
         version: 2,
         state: {
-          locale: 'ja',
-          themeMode: 'light',
           players: rehydrated.players.slice(0, 4),
           config: {
             mode: 'doubles',
@@ -1361,8 +1370,6 @@ describe('sessionStore', () => {
       JSON.stringify({
         version: 2,
         state: {
-          locale: 'ja',
-          themeMode: 'light',
           players: validPlayers,
           config: {
             mode: 'doubles',
@@ -1520,8 +1527,6 @@ describe('sessionStore', () => {
       JSON.stringify({
         version: 2,
         state: {
-          locale: 'ja',
-          themeMode: 'light',
           players: [
             { id: 'p1', number: 1, name: 'A', tier: 'B', active: true },
             { id: 'p2', number: 1, name: 'B', tier: 'B', active: true },
@@ -1553,8 +1558,6 @@ describe('sessionStore', () => {
       JSON.stringify({
         version: 2,
         state: {
-          locale: 'ja',
-          themeMode: 'light',
           players: [
             {
               id: 'p1',
@@ -1563,9 +1566,27 @@ describe('sessionStore', () => {
               tier: 'B',
               active: true,
             },
-            { id: 'p2', number: 2, name: 'Player 2', tier: 'B', active: true },
-            { id: 'p3', number: 3, name: 'Player 3', tier: 'B', active: true },
-            { id: 'p4', number: 4, name: 'Player 4', tier: 'B', active: true },
+            {
+              id: 'p2',
+              number: 2,
+              name: 'メンバー 2',
+              tier: 'B',
+              active: true,
+            },
+            {
+              id: 'p3',
+              number: 3,
+              name: 'メンバー 3',
+              tier: 'B',
+              active: true,
+            },
+            {
+              id: 'p4',
+              number: 4,
+              name: 'メンバー 4',
+              tier: 'B',
+              active: true,
+            },
           ],
           config: {
             mode: 'doubles',
@@ -1622,10 +1643,10 @@ describe('sessionStore', () => {
         seed: 5,
       },
       players: [
-        { id: 'p1', number: 1, name: 'Player 1', tier: 'B', active: true },
-        { id: 'p2', number: 2, name: 'Player 2', tier: 'B', active: true },
-        { id: 'p3', number: 3, name: 'Player 3', tier: 'B', active: true },
-        { id: 'p4', number: 4, name: 'Player 4', tier: 'B', active: true },
+        { id: 'p1', number: 1, name: 'メンバー 1', tier: 'B', active: true },
+        { id: 'p2', number: 2, name: 'メンバー 2', tier: 'B', active: true },
+        { id: 'p3', number: 3, name: 'メンバー 3', tier: 'B', active: true },
+        { id: 'p4', number: 4, name: 'メンバー 4', tier: 'B', active: true },
       ],
       currentRoundIndex: 0,
     });
@@ -1660,34 +1681,32 @@ describe('sessionStore', () => {
       JSON.stringify({
         version: 2,
         state: {
-          locale: 'ja',
-          themeMode: 'light',
           players: [
             {
               id: 'p1000',
               number: 1000,
-              name: 'Player 1000',
+              name: 'メンバー 1000',
               tier: 'B',
               active: true,
             },
             {
               id: 'p1001',
               number: 1001,
-              name: 'Player 1001',
+              name: 'メンバー 1001',
               tier: 'A',
               active: true,
             },
             {
               id: 'p999999',
               number: 999_999,
-              name: 'Player 999999',
+              name: 'メンバー 999999',
               tier: 'C',
               active: true,
             },
             {
               id: 'p2',
               number: 2,
-              name: 'Player 2',
+              name: 'メンバー 2',
               tier: 'B',
               active: true,
             },

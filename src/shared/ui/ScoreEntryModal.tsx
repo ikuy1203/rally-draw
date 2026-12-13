@@ -3,7 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { type CourtMatch, MAX_SCORE_VALUE, type Player } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { formatCourtName, formatPlayerDisplayName } from '@/state';
+import { formatCourtName } from '@/state';
 
 export interface ScoreEntryModalProps {
   readonly open: boolean;
@@ -60,7 +60,7 @@ function formatTeamNames(
     .map((id) => {
       const player = playerById.get(id);
 
-      return player ? formatPlayerDisplayName(player) : id;
+      return player ? player.name : id;
     })
     .join(' / ');
 }

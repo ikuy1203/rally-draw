@@ -3,7 +3,6 @@ import {
   type CourtId,
   type CourtMatch,
   type MatchMode,
-  type MatchScore,
   MAX_PLAYERS,
   MAX_SCORE_VALUE,
   type Round,
@@ -20,7 +19,6 @@ import {
   isAllowedRoundPlayerId,
   isCourtId,
   isFiniteNumber,
-  isMatchMode,
   isRecord,
   isSkillTier,
   isValidPlayerIdString,
@@ -175,6 +173,11 @@ function normalizeSnapshotForEncode(
   const players: SharedPlayerSnapshot[] = snapshot.players
     .slice(0, MAX_PLAYERS)
     .map((player) => {
+      const number = clampInt(
+        Number.isFinite(player.number) ? player.number : 1,
+        1,
+        MAX_PLAYER_NUMBER,
+      );
       const compact: {
         id: string;
         number: number;
@@ -185,15 +188,12 @@ function normalizeSnapshotForEncode(
         gamesOffset?: number;
       } = {
         id: player.id.slice(0, MAX_PLAYER_ID_LENGTH),
-        number: clampInt(
-          Number.isFinite(player.number) ? player.number : 1,
-          1,
-          MAX_PLAYER_NUMBER,
-        ),
+        number,
         name:
           stripUnsafeNameChars(player.name)
             .trim()
-            .slice(0, MAX_PLAYER_NAME_LENGTH) || 'Player',
+            .slice(0, MAX_PLAYER_NAME_LENGTH) ||
+          formatDefaultPlayerName(number),
         active: Boolean(player.active),
       };
 
@@ -530,365 +530,6 @@ export function encodeSessionShare(snapshot: SharedSessionSnapshot): string {
   return encoded;
 }
 
-function validateConfig(rawConfig: unknown): SessionConfig | null {
-  if (!isRecord(rawConfig) || hasForbiddenObjectKey(rawConfig)) {
-    return null;
-  }
-
-  if (!isMatchMode(rawConfig['mode'])) {
-    return null;
-  }
-
-  if (!Array.isArray(rawConfig['courtIds'])) {
-    return null;
-  }
-
-  const verifiedCourts: CourtId[] = [];
-
-  for (const item of rawConfig['courtIds']) {
-    if (!isCourtId(item)) {
-      return null;
-    }
-
-    verifiedCourts.push(item);
-  }
-
-  if (
-    !isFiniteNumber(rawConfig['targetRounds']) ||
-    !isFiniteNumber(rawConfig['timerSeconds']) ||
-    typeof rawConfig['balanceTiers'] !== 'boolean' ||
-    !isFiniteNumber(rawConfig['seed'])
-  ) {
-    return null;
-  }
-
-  return {
-    mode: rawConfig['mode'],
-    courtIds: sortCourtIds(verifiedCourts),
-    targetRounds: clampInt(rawConfig['targetRounds'], 0, MAX_TARGET_ROUNDS),
-    timerSeconds: clampInt(rawConfig['timerSeconds'], 0, MAX_TIMER_SECONDS),
-    balanceTiers: rawConfig['balanceTiers'],
-    seed: clampInt(rawConfig['seed'], 0, MAX_SEED),
-  };
-}
-
-function validatePlayers(rawPlayers: unknown): SharedPlayerSnapshot[] | null {
-  if (!Array.isArray(rawPlayers) || rawPlayers.length > MAX_PLAYERS) {
-    return null;
-  }
-
-  const seenIds = new Set<string>();
-  const seenNumbers = new Set<number>();
-  const players: SharedPlayerSnapshot[] = [];
-
-  for (const item of rawPlayers) {
-    if (!isRecord(item) || hasForbiddenObjectKey(item)) {
-      return null;
-    }
-
-    const rawId = item['id'];
-    const rawNumber = item['number'];
-    const rawName = item['name'];
-    const rawTier = item['tier'];
-    const rawActive = item['active'];
-    const rawJoinedAt = item['joinedAtRound'];
-    const rawGamesOffset = item['gamesOffset'];
-
-    if (!isValidPlayerIdString(rawId) || seenIds.has(rawId)) {
-      return null;
-    }
-
-    if (!isFiniteNumber(rawNumber)) {
-      return null;
-    }
-
-    const playerNumber = clampInt(rawNumber, 1, MAX_PLAYER_NUMBER);
-
-    if (seenNumbers.has(playerNumber)) {
-      return null;
-    }
-
-    if (typeof rawName !== 'string') {
-      return null;
-    }
-
-    const trimmedName = stripUnsafeNameChars(rawName)
-      .trim()
-      .slice(0, MAX_PLAYER_NAME_LENGTH);
-
-    if (trimmedName.length === 0) {
-      return null;
-    }
-
-    if (rawTier !== undefined && !isSkillTier(rawTier)) {
-      return null;
-    }
-
-    if (typeof rawActive !== 'boolean') {
-      return null;
-    }
-
-    if (rawJoinedAt !== undefined && !isFiniteNumber(rawJoinedAt)) {
-      return null;
-    }
-
-    if (rawGamesOffset !== undefined && !isFiniteNumber(rawGamesOffset)) {
-      return null;
-    }
-
-    seenIds.add(rawId);
-    seenNumbers.add(playerNumber);
-
-    const validated: {
-      id: string;
-      number: number;
-      name: string;
-      tier?: SkillTier;
-      active: boolean;
-      joinedAtRound?: number;
-      gamesOffset?: number;
-    } = {
-      id: rawId,
-      number: playerNumber,
-      name: trimmedName,
-      active: rawActive,
-    };
-
-    if (rawTier !== undefined) {
-      validated.tier = rawTier;
-    }
-
-    if (rawJoinedAt !== undefined) {
-      validated.joinedAtRound = clampInt(rawJoinedAt, 0, MAX_TARGET_ROUNDS);
-    }
-
-    if (rawGamesOffset !== undefined) {
-      validated.gamesOffset = clampInt(rawGamesOffset, 0, 100);
-    }
-
-    players.push(validated);
-  }
-
-  return players;
-}
-
-function validateScores(
-  rawScores: unknown,
-): Record<string, SharedScoreEntry> | undefined | null {
-  if (rawScores === undefined) {
-    return undefined;
-  }
-
-  if (!isRecord(rawScores) || hasForbiddenObjectKey(rawScores)) {
-    return null;
-  }
-
-  const entries = Object.entries(rawScores);
-
-  if (entries.length > MAX_SCORE_ENTRIES) {
-    return null;
-  }
-
-  const scores: Record<string, SharedScoreEntry> = {};
-
-  for (const [matchId, value] of entries) {
-    if (!MATCH_ID_PATTERN.test(matchId) || !isRecord(value)) {
-      return null;
-    }
-
-    if (hasForbiddenObjectKey(value)) {
-      return null;
-    }
-
-    const rawA = value['a'];
-    const rawB = value['b'];
-
-    if (!isFiniteNumber(rawA) || !isFiniteNumber(rawB)) {
-      return null;
-    }
-
-    scores[matchId] = {
-      a: clampInt(rawA, 0, MAX_SCORE_VALUE),
-      b: clampInt(rawB, 0, MAX_SCORE_VALUE),
-    };
-  }
-
-  return scores;
-}
-
-function validateLegacyMatchScore(
-  rawScore: unknown,
-): MatchScore | undefined | null {
-  if (rawScore === undefined) {
-    return undefined;
-  }
-
-  if (!isRecord(rawScore) || hasForbiddenObjectKey(rawScore)) {
-    return null;
-  }
-
-  const teamAScore = rawScore['teamAScore'];
-  const teamBScore = rawScore['teamBScore'];
-  const updatedAt = rawScore['updatedAt'];
-
-  if (!isFiniteNumber(teamAScore) || !isFiniteNumber(teamBScore)) {
-    return null;
-  }
-
-  if (updatedAt !== undefined && !isFiniteNumber(updatedAt)) {
-    return null;
-  }
-
-  return {
-    teamAScore: clampInt(teamAScore, 0, MAX_SCORE_VALUE),
-    teamBScore: clampInt(teamBScore, 0, MAX_SCORE_VALUE),
-    updatedAt: isFiniteNumber(updatedAt) ? updatedAt : 0,
-  };
-}
-
-function validateLegacyRounds(
-  rawRounds: unknown,
-  knownPlayerIds: ReadonlySet<string>,
-  mode: MatchMode,
-): Round[] | undefined | null {
-  if (rawRounds === undefined) {
-    return undefined;
-  }
-
-  if (!Array.isArray(rawRounds) || rawRounds.length > MAX_TARGET_ROUNDS) {
-    return null;
-  }
-
-  const expectedTeamSize = mode === 'doubles' ? 2 : 1;
-  const rounds: Round[] = [];
-
-  for (let idx = 0; idx < rawRounds.length; idx += 1) {
-    const rawRound: unknown = (rawRounds as unknown[])[idx];
-
-    if (!isRecord(rawRound) || hasForbiddenObjectKey(rawRound)) {
-      return null;
-    }
-
-    const roundIndex = rawRound['roundIndex'];
-    const rawMatches = rawRound['matches'];
-    const rawResting = rawRound['restingPlayerIds'];
-
-    if (
-      !isFiniteNumber(roundIndex) ||
-      !Number.isInteger(roundIndex) ||
-      roundIndex !== idx ||
-      !Array.isArray(rawMatches) ||
-      rawMatches.length === 0 ||
-      rawMatches.length > ALL_COURT_IDS.length ||
-      !Array.isArray(rawResting) ||
-      rawResting.length > MAX_PLAYERS
-    ) {
-      return null;
-    }
-
-    const seenInRound = new Set<string>();
-    const seenCourtsInRound = new Set<CourtId>();
-    const matches: CourtMatch[] = [];
-
-    for (const rawMatch of rawMatches) {
-      if (!isRecord(rawMatch) || hasForbiddenObjectKey(rawMatch)) {
-        return null;
-      }
-
-      const matchId = rawMatch['matchId'];
-      const courtId = rawMatch['courtId'];
-      const rawTeamA = rawMatch['teamA'];
-      const rawTeamB = rawMatch['teamB'];
-      const validatedScore = validateLegacyMatchScore(rawMatch['score']);
-
-      if (
-        typeof matchId !== 'string' ||
-        matchId.trim().length === 0 ||
-        matchId.length > MAX_PLAYER_ID_LENGTH ||
-        FORBIDDEN_OBJECT_KEYS.has(matchId) ||
-        !isCourtId(courtId) ||
-        seenCourtsInRound.has(courtId) ||
-        !isRecord(rawTeamA) ||
-        !isRecord(rawTeamB) ||
-        hasForbiddenObjectKey(rawTeamA) ||
-        hasForbiddenObjectKey(rawTeamB) ||
-        !Array.isArray(rawTeamA['playerIds']) ||
-        !Array.isArray(rawTeamB['playerIds']) ||
-        validatedScore === null
-      ) {
-        return null;
-      }
-
-      const teamAIds = normalizeTeamIds(rawTeamA['playerIds']);
-      const teamBIds = normalizeTeamIds(rawTeamB['playerIds']);
-
-      if (
-        !teamAIds ||
-        !teamBIds ||
-        teamAIds.length !== expectedTeamSize ||
-        teamBIds.length !== expectedTeamSize
-      ) {
-        return null;
-      }
-
-      for (const playerId of [...teamAIds, ...teamBIds]) {
-        if (
-          !isAllowedRoundPlayerId(playerId, knownPlayerIds) ||
-          seenInRound.has(playerId)
-        ) {
-          return null;
-        }
-
-        seenInRound.add(playerId);
-      }
-
-      seenCourtsInRound.add(courtId);
-
-      const match: {
-        matchId: string;
-        courtId: CourtId;
-        teamA: CourtMatch['teamA'];
-        teamB: CourtMatch['teamB'];
-        score?: MatchScore;
-      } = {
-        matchId,
-        courtId,
-        teamA: { playerIds: teamAIds },
-        teamB: { playerIds: teamBIds },
-      };
-
-      if (validatedScore !== undefined) {
-        match.score = validatedScore;
-      }
-
-      matches.push(match);
-    }
-
-    const restingPlayerIds: string[] = [];
-
-    for (const id of rawResting) {
-      if (
-        !isValidPlayerIdString(id) ||
-        !isAllowedRoundPlayerId(id, knownPlayerIds) ||
-        seenInRound.has(id)
-      ) {
-        return null;
-      }
-
-      seenInRound.add(id);
-      restingPlayerIds.push(id);
-    }
-
-    rounds.push({
-      roundIndex: idx,
-      matches,
-      restingPlayerIds,
-    });
-  }
-
-  return rounds;
-}
-
 function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
   if (!Array.isArray(rawConfig) || rawConfig.length !== 6) {
     return null;
@@ -927,6 +568,16 @@ function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
     courts.push(courtId);
   }
 
+  const sortedCourts = sortCourtIds(courts);
+
+  if (
+    sortedCourts.length === 0 ||
+    sortedCourts.length > ALL_COURT_IDS.length ||
+    !arraysEqual(sortedCourts, ALL_COURT_IDS.slice(0, sortedCourts.length))
+  ) {
+    return null;
+  }
+
   if (
     !isFiniteNumber(rawTargetRounds) ||
     !isFiniteNumber(rawTimerSeconds) ||
@@ -940,7 +591,7 @@ function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
 
   return {
     mode: rawModeBit === 1 ? 'singles' : 'doubles',
-    courtIds: sortCourtIds(courts),
+    courtIds: sortedCourts,
     targetRounds: clampInt(rawTargetRounds, 0, MAX_TARGET_ROUNDS),
     timerSeconds: clampInt(rawTimerSeconds, 0, MAX_TIMER_SECONDS),
     balanceTiers: Boolean(rawBalanceBit),
@@ -1591,8 +1242,8 @@ function buildDecodedSnapshot(
 }
 
 /**
- * Decodes either compact (`w: 2`) or legacy (`v: 2`) v2 share payloads,
- * rejecting malformed, duplicate, or prototype-pollution inputs.
+ * Decodes compact (`w: 2`) share payloads, rejecting malformed, duplicate, or
+ * prototype-pollution inputs.
  *
  * Never throws; returns `null` when the input is invalid.
  */
@@ -1622,102 +1273,46 @@ export function decodeSessionShare(
     return null;
   }
 
-  // Compact wire format { w: 2, c, p, i, r?, s? }
-  if (parsed['w'] === SHARE_PAYLOAD_VERSION) {
-    if (parsed['v'] !== undefined) {
-      return null;
-    }
-
-    const config = validateCompactConfig(parsed['c']);
-
-    if (!config) {
-      return null;
-    }
-
-    const players = validateCompactPlayers(parsed['p']);
-
-    if (!players) {
-      return null;
-    }
-
-    if (!isFiniteNumber(parsed['i'])) {
-      return null;
-    }
-
-    const maxRoundIndex = config.targetRounds > 0 ? config.targetRounds - 1 : 0;
-    const currentRoundIndex = clampInt(parsed['i'], 0, maxRoundIndex);
-
-    const rounds = validateCompactRounds(parsed['r'], players, config.mode);
-
-    if (rounds === null) {
-      return null;
-    }
-
-    const scores = validateCompactScores(parsed['s']);
-
-    if (scores === null) {
-      return null;
-    }
-
-    return buildDecodedSnapshot(
-      config,
-      players,
-      currentRoundIndex,
-      rounds,
-      scores,
-    );
+  if (parsed['w'] !== SHARE_PAYLOAD_VERSION || parsed['v'] !== undefined) {
+    return null;
   }
 
-  // Legacy/raw format { v: 2, config, players, currentRoundIndex, rounds?, scores? }
-  if (parsed['v'] === SHARE_PAYLOAD_VERSION) {
-    const config = validateConfig(parsed['config']);
+  const config = validateCompactConfig(parsed['c']);
 
-    if (!config) {
-      return null;
-    }
-
-    const players = validatePlayers(parsed['players']);
-
-    if (!players) {
-      return null;
-    }
-
-    if (!isFiniteNumber(parsed['currentRoundIndex'])) {
-      return null;
-    }
-
-    const maxRoundIndex = config.targetRounds > 0 ? config.targetRounds - 1 : 0;
-    const currentRoundIndex = clampInt(
-      parsed['currentRoundIndex'],
-      0,
-      maxRoundIndex,
-    );
-
-    const knownPlayerIds = new Set(players.map((player) => player.id));
-    const rounds = validateLegacyRounds(
-      parsed['rounds'],
-      knownPlayerIds,
-      config.mode,
-    );
-
-    if (rounds === null) {
-      return null;
-    }
-
-    const scores = validateScores(parsed['scores']);
-
-    if (scores === null) {
-      return null;
-    }
-
-    return buildDecodedSnapshot(
-      config,
-      players,
-      currentRoundIndex,
-      rounds,
-      scores,
-    );
+  if (!config) {
+    return null;
   }
 
-  return null;
+  const players = validateCompactPlayers(parsed['p']);
+
+  if (!players) {
+    return null;
+  }
+
+  if (!isFiniteNumber(parsed['i'])) {
+    return null;
+  }
+
+  const maxRoundIndex = config.targetRounds > 0 ? config.targetRounds - 1 : 0;
+  const currentRoundIndex = clampInt(parsed['i'], 0, maxRoundIndex);
+
+  const rounds = validateCompactRounds(parsed['r'], players, config.mode);
+
+  if (rounds === null) {
+    return null;
+  }
+
+  const scores = validateCompactScores(parsed['s']);
+
+  if (scores === null) {
+    return null;
+  }
+
+  return buildDecodedSnapshot(
+    config,
+    players,
+    currentRoundIndex,
+    rounds,
+    scores,
+  );
 }

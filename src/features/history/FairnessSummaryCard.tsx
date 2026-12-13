@@ -2,11 +2,7 @@ import { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { FairnessMetrics, MatchMode, Player, PlayerStats } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import {
-  formatPlayerAccessibleLabel,
-  formatPlayerDisplayName,
-  isDefaultPlayerLabel,
-} from '@/state';
+import { formatPlayerAccessibleLabel, isDefaultPlayerLabel } from '@/state';
 
 export interface FairnessSummaryCardProps {
   readonly fairness: FairnessMetrics;
@@ -280,7 +276,6 @@ export function FairnessSummaryCard({
           <ul className="divide-border-subtle flex flex-col divide-y">
             {playerBars.rows.map(({ player, gamesScheduled, restCount }) => {
               const isNumberOnly = isDefaultPlayerLabel(player);
-              const displayName = formatPlayerDisplayName(player);
               const accessiblePlayer = formatPlayerAccessibleLabel(player);
               const gamesWidthPct = Math.min(
                 100,
@@ -315,7 +310,7 @@ export function FairnessSummaryCard({
                     </span>
                     {!isNumberOnly ? (
                       <span className="text-body-md text-ink-primary truncate font-medium">
-                        {displayName}
+                        {player.name}
                       </span>
                     ) : null}
                     {!player.active ? (

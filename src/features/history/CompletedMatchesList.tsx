@@ -1,7 +1,7 @@
 import { ClipboardCheck, Pencil } from 'lucide-react';
 import type { CourtMatch, Player } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { formatCourtName, formatPlayerDisplayName } from '@/state';
+import { formatCourtName } from '@/state';
 
 export interface CompletedMatchEntry {
   readonly roundIndex: number;
@@ -24,7 +24,7 @@ export function CompletedMatchesList({
       .map((id) => {
         const player = playerById.get(id);
 
-        return player ? formatPlayerDisplayName(player) : id;
+        return player ? player.name : id;
       })
       .join(' / ');
 

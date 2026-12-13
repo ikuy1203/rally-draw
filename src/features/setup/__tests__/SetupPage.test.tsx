@@ -206,36 +206,6 @@ describe('SetupPage', () => {
     expect(useSessionStore.getState().config.courtIds).toEqual(['C1']);
     expect(screen.queryByText(/面で編成されます/)).not.toBeInTheDocument();
 
-    // Legacy non-prefix courtIds (['C2', 'C4']) are preserved when clicking already-selected 2面
-    act(() => {
-      useSessionStore.getState().updateSetup({ courtIds: ['C2', 'C4'] });
-    });
-    const roundsBeforeSameCount = useSessionStore.getState().rounds;
-
-    expect(screen.getByRole('button', { name: '2面' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await user.click(screen.getByRole('button', { name: '2面' }));
-    expect(useSessionStore.getState().config.courtIds).toEqual(['C2', 'C4']);
-    expect(useSessionStore.getState().rounds).toBe(roundsBeforeSameCount);
-
-    // Legacy empty courtIds ([]) shows zero selected courts and disables start CTA
-    act(() => {
-      useSessionStore.getState().updateSetup({ courtIds: [] });
-    });
-
-    for (const label of ['1面', '2面', '3面', '4面', '5面', '6面']) {
-      expect(screen.getByRole('button', { name: label })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      );
-    }
-
-    expect(
-      screen.getByRole('button', { name: '対戦表を作成 →' }),
-    ).toBeDisabled();
-
     act(() => {
       useSessionStore.getState().updateSetup({
         courtCount: 1,
