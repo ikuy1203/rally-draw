@@ -72,11 +72,17 @@ export function PlayerRow({
 
               if (trimmed.length > 0) {
                 onUpdatePlayer(player.id, { name: trimmed });
+              } else {
+                onUpdatePlayer(player.id, { name: preEditNameRef.current });
               }
 
               setEditingValue(null);
             }}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                return;
+              }
+
               if (event.key === 'Enter') {
                 event.currentTarget.blur();
               } else if (event.key === 'Escape') {
@@ -130,7 +136,7 @@ export function PlayerRow({
       {balanceTiers ? (
         <div
           role="group"
-          aria-label={`${player.name}のレベル`}
+          aria-label={`${player.name}のランク`}
           className="flex items-center gap-1.5 pb-1 pl-9"
         >
           <span className="text-ink-secondary mr-1 text-xs font-medium">
@@ -144,7 +150,7 @@ export function PlayerRow({
                 key={tier}
                 type="button"
                 aria-pressed={isSelected}
-                aria-label={`${player.name}のレベル ${tier}`}
+                aria-label={`${player.name}のランク ${tier}`}
                 onClick={() => onUpdatePlayer(player.id, { tier })}
                 className={cn(
                   'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border font-mono text-xs font-bold transition-colors duration-150',

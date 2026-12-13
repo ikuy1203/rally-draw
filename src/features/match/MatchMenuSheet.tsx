@@ -1,4 +1,4 @@
-import { type RefObject, useState } from 'react';
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Clock,
@@ -45,10 +45,24 @@ export function MatchMenuSheet({
   onResetSession,
 }: MatchMenuSheetProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const resetTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const resetCancelRef = useRef<HTMLButtonElement | null>(null);
+  const pendingResetFocusRef = useRef<'cancel' | 'trigger' | null>(null);
   const canExtend = totalRounds < MAX_TARGET_ROUNDS;
+
+  useLayoutEffect(() => {
+    if (pendingResetFocusRef.current === 'cancel' && confirmingReset) {
+      pendingResetFocusRef.current = null;
+      resetCancelRef.current?.focus();
+    } else if (pendingResetFocusRef.current === 'trigger' && !confirmingReset) {
+      pendingResetFocusRef.current = null;
+      resetTriggerRef.current?.focus();
+    }
+  }, [confirmingReset]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
+      pendingResetFocusRef.current = null;
       setConfirmingReset(false);
     }
 
@@ -179,8 +193,12 @@ export function MatchMenuSheet({
 
           {!confirmingReset ? (
             <button
+              ref={resetTriggerRef}
               type="button"
-              onClick={() => setConfirmingReset(true)}
+              onClick={() => {
+                pendingResetFocusRef.current = 'cancel';
+                setConfirmingReset(true);
+              }}
               className="text-danger hover:bg-surface-subtle flex min-h-[48px] w-full min-w-[44px] items-center gap-3 px-4 py-3 text-left text-sm font-semibold transition-colors duration-150"
             >
               <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -193,8 +211,12 @@ export function MatchMenuSheet({
               </p>
               <div className="flex items-center justify-end gap-2">
                 <button
+                  ref={resetCancelRef}
                   type="button"
-                  onClick={() => setConfirmingReset(false)}
+                  onClick={() => {
+                    pendingResetFocusRef.current = 'trigger';
+                    setConfirmingReset(false);
+                  }}
                   className="border-border-subtle bg-surface-card text-ink-primary hover:bg-surface inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border px-3.5 text-xs font-semibold transition-colors duration-150"
                 >
                   キャンセル
@@ -202,6 +224,7 @@ export function MatchMenuSheet({
                 <button
                   type="button"
                   onClick={() => {
+                    pendingResetFocusRef.current = null;
                     setConfirmingReset(false);
                     onOpenChange(false);
                     onResetSession();

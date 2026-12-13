@@ -5,11 +5,14 @@ import {
   type SkillTier,
 } from '@/domain';
 
-export const MAX_PLAYER_ID_LENGTH = 64;
 export const MAX_PLAYER_NAME_LENGTH = 64;
 export const MAX_PLAYER_NUMBER = 999_999;
-const PLAYER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const HISTORICAL_PLAYER_ID_PATTERN = /^p[1-9]\d{0,5}$/;
+export const MIN_TARGET_ROUNDS = 1;
+export const MAX_TARGET_ROUNDS = 40;
+export const MAX_TIMER_SECONDS = 7_200;
+export const MAX_SEED = 2_147_483_647;
+export const MAX_GAMES_OFFSET = 100;
+const PLAYER_ID_PATTERN = /^p[1-9]\d{0,5}$/;
 const FORBIDDEN_OBJECT_KEYS = new Set([
   '__proto__',
   'constructor',
@@ -53,11 +56,7 @@ export function isCourtId(value: unknown): value is CourtId {
 }
 
 export function isValidPlayerIdString(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    PLAYER_ID_PATTERN.test(value) &&
-    !FORBIDDEN_OBJECT_KEYS.has(value)
-  );
+  return typeof value === 'string' && PLAYER_ID_PATTERN.test(value);
 }
 
 function isUnsafeNameCodePoint(code: number): boolean {
@@ -92,7 +91,7 @@ export function isAllowedRoundPlayerId(
   id: string,
   knownPlayerIds: ReadonlySet<string>,
 ): boolean {
-  return knownPlayerIds.has(id) || HISTORICAL_PLAYER_ID_PATTERN.test(id);
+  return knownPlayerIds.has(id) || PLAYER_ID_PATTERN.test(id);
 }
 
 export function arraysEqual(

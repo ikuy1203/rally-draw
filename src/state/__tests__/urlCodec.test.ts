@@ -681,8 +681,16 @@ describe('urlCodec', () => {
     ['compact: empty match string', { ...validCompactBase, r: [''] }],
     ['compact: empty matches tuple', { ...validCompactBase, r: [[[], []]] }],
     [
+      'compact: rounds length exceeding targetRounds',
+      { ...validCompactBase, r: ['10123', '10213', '10312'] },
+    ],
+    [
       'compact: duplicate player number',
-      { ...validCompactBase, p: [1, ['custom2', 1, 'B', 'B', 1], 3, 4] },
+      { ...validCompactBase, p: [1, ['p2', 1, 'B', 'B', 1], 3, 4] },
+    ],
+    [
+      'compact: non-canonical player ID',
+      { ...validCompactBase, p: [['custom_2', 2, 'B', 'B', 1], 1, 3, 4] },
     ],
     [
       'compact: invalid player ID characters',
@@ -883,5 +891,132 @@ describe('urlCodec', () => {
         }),
       ),
     ).toBeNull();
+  });
+
+  it('guards extractScoresFromRounds against prototype-pollution and non-canonical matchIds', () => {
+    const tamperedRounds: Round[] = [
+      {
+        roundIndex: 0,
+        matches: [
+          {
+            matchId: '__proto__',
+            courtId: 'C1',
+            teamA: { playerIds: ['p1', 'p2'] },
+            teamB: { playerIds: ['p3', 'p4'] },
+            score: { teamAScore: 21, teamBScore: 10, updatedAt: 100 },
+          },
+          {
+            matchId: 'constructor',
+            courtId: 'C2',
+            teamA: { playerIds: ['p5', 'p6'] },
+            teamB: { playerIds: ['p7', 'p8'] },
+            score: { teamAScore: 21, teamBScore: 12, updatedAt: 100 },
+          },
+          {
+            matchId: 'custom-id',
+            courtId: 'C3',
+            teamA: { playerIds: ['p1', 'p3'] },
+            teamB: { playerIds: ['p2', 'p4'] },
+            score: { teamAScore: 15, teamBScore: 21, updatedAt: 100 },
+          },
+          {
+            matchId: 'r0-C4',
+            courtId: 'C4',
+            teamA: { playerIds: ['p1', 'p4'] },
+            teamB: { playerIds: ['p2', 'p3'] },
+            score: { teamAScore: 21, teamBScore: 18, updatedAt: 100 },
+          },
+        ],
+        restingPlayerIds: [],
+      },
+    ];
+
+    const extracted = extractScoresFromRounds(tamperedRounds);
+
+    expect(Object.keys(extracted)).toEqual(['r0-C4']);
+    expect(extracted).toEqual({ 'r0-C4': { a: 21, b: 18 } });
+    expect(Object.prototype.hasOwnProperty.call(extracted, '__proto__')).toBe(
+      false,
+    );
+    expect(({} as Record<string, unknown>)['a']).toBeUndefined();
+  });
+
+  it('clamps targetRounds <= 0 to 1 and normalizes standalone encodeSessionShare inputs so they decode cleanly', () => {
+    const rawZeroRounds = decodeSessionShare(
+      encodeRawObject({
+        w: SHARE_WIRE_VERSION,
+        c: [0, [1], 0, 600, 0, 1],
+        p: [1, 2, 3, 4],
+        i: 5,
+      }),
+    );
+
+    expect(rawZeroRounds?.config.targetRounds).toBe(1);
+    expect(rawZeroRounds?.currentRoundIndex).toBe(0);
+
+    const manyScores: Record<string, { a: number; b: number }> = {};
+
+    for (let idx = 0; idx < 260; idx += 1) {
+      const roundIdx = Math.floor(idx / 6);
+      const courtNum = (idx % 6) + 1;
+      manyScores[`r${roundIdx}-C${courtNum}`] = { a: 21, b: 15 };
+    }
+
+    const encodedStandalone = encodeSessionShare({
+      config: {
+        mode: 'doubles',
+        courtIds: ['C3', 'C5'],
+        targetRounds: 0,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        { id: 'custom-a', number: 1, name: 'メンバー 1', active: true },
+        { id: 'p2', number: 2, name: 'メンバー 2', active: true },
+        { id: 'p3', number: 3, name: 'メンバー 3', active: true },
+        { id: 'p4', number: 4, name: 'メンバー 4', active: true },
+      ],
+      currentRoundIndex: 3,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [],
+          restingPlayerIds: [],
+        },
+      ],
+      scores: manyScores,
+    });
+
+    const decodedStandalone = decodeSessionShare(encodedStandalone);
+
+    expect(decodedStandalone).not.toBeNull();
+    expect(decodedStandalone?.config.courtIds).toEqual(['C1', 'C2']);
+    expect(decodedStandalone?.config.targetRounds).toBe(1);
+    expect(decodedStandalone?.currentRoundIndex).toBe(0);
+    expect(decodedStandalone?.players[0]?.id).toBe('p1');
+    expect(decodedStandalone?.rounds).toBeUndefined();
+    expect(Object.keys(decodedStandalone?.scores ?? {})).toHaveLength(240);
+
+    const encodedEmptyCourts = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: [],
+        targetRounds: -3,
+        timerSeconds: 300,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        { id: 'p1', number: 1, name: 'メンバー 1', active: true },
+        { id: 'p2', number: 2, name: 'メンバー 2', active: true },
+      ],
+      currentRoundIndex: 0,
+    });
+
+    const decodedEmptyCourts = decodeSessionShare(encodedEmptyCourts);
+
+    expect(decodedEmptyCourts?.config.courtIds).toEqual(['C1']);
+    expect(decodedEmptyCourts?.config.targetRounds).toBe(1);
   });
 });

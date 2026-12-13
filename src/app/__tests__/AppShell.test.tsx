@@ -133,6 +133,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     });
 
     expect(urlInput).toHaveAttribute('readonly');
+    expect(urlInput).toHaveClass('min-h-[44px]', 'text-base', 'sm:text-xs');
 
     const shareUrlValue = (urlInput as HTMLInputElement).value;
     const parsedUrl = new URL(shareUrlValue);
@@ -533,11 +534,13 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     expect(importedBanner).toHaveTextContent(COPY.share.importedBanner);
 
-    fireEvent.click(
-      within(importedBanner).getByRole('button', {
-        name: COPY.share.undoImportCta,
-      }),
-    );
+    const undoButton = within(importedBanner).getByRole('button', {
+      name: COPY.share.undoImportCta,
+    });
+
+    expect(undoButton).toHaveClass('bg-surface-card', 'text-primary');
+
+    fireEvent.click(undoButton);
 
     expect(screen.getByRole('status')).toHaveTextContent(
       COPY.share.restoredBanner,
@@ -1075,6 +1078,8 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     expect(alert).toBeVisible();
     expect(alert.parentElement?.className).toContain('py-4');
+    expect(alert.parentElement?.className).toContain('px-4');
+    expect(alert.parentElement?.className).toContain('safe-x');
     expect(alert.parentElement?.className).not.toContain('min-h-dvh');
     expect(screen.getByText(COPY.errorBoundary.title)).toBeVisible();
     expect(screen.getByText('Route crashed')).toBeVisible();

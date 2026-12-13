@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import * as Switch from '@radix-ui/react-switch';
 import { ChevronRight, RotateCcw, Users } from 'lucide-react';
 import type { Player } from '@/domain';
@@ -67,9 +67,28 @@ export function SessionOptionsSection({
 }: SessionOptionsSectionProps) {
   const [expanded, setExpanded] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const resetTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const resetCancelRef = useRef<HTMLButtonElement | null>(null);
+  const pendingResetFocusRef = useRef<'cancel' | 'trigger' | null>(null);
   const panelId = useId();
   const balanceSwitchId = useId();
   const timerSwitchId = useId();
+
+  useLayoutEffect(() => {
+    if (!expanded) {
+      pendingResetFocusRef.current = null;
+
+      return;
+    }
+
+    if (pendingResetFocusRef.current === 'cancel' && confirmingReset) {
+      pendingResetFocusRef.current = null;
+      resetCancelRef.current?.focus();
+    } else if (pendingResetFocusRef.current === 'trigger' && !confirmingReset) {
+      pendingResetFocusRef.current = null;
+      resetTriggerRef.current?.focus();
+    }
+  }, [confirmingReset, expanded]);
 
   const hasCustomNames = players.some(
     (player) => !isDefaultPlayerName(player.name, player.number),
@@ -91,6 +110,7 @@ export function SessionOptionsSection({
         aria-expanded={expanded}
         aria-controls={expanded ? panelId : undefined}
         onClick={() => {
+          pendingResetFocusRef.current = null;
           setExpanded((prev) => !prev);
           setConfirmingReset(false);
         }}
@@ -158,8 +178,8 @@ export function SessionOptionsSection({
               onCheckedChange={onToggleBalanceTiers}
               className="group focus-visible:ring-primary inline-flex min-h-[44px] min-w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
             >
-              <span className="bg-border-subtle group-data-[state=checked]:bg-primary flex h-7 w-12 items-center rounded-full p-0.5 transition-colors motion-reduce:transition-none">
-                <Switch.Thumb className="bg-surface-card block h-6 w-6 rounded-full shadow-xs transition-transform data-[state=checked]:translate-x-5 motion-reduce:transition-none" />
+              <span className="border-ink-secondary/70 bg-border-subtle group-data-[state=checked]:bg-primary flex h-7 w-12 items-center rounded-full border p-0.5 transition-colors group-data-[state=checked]:border-transparent motion-reduce:transition-none">
+                <Switch.Thumb className="border-ink-secondary/65 bg-surface-card block h-[22px] w-[22px] rounded-full border shadow-xs transition-transform data-[state=checked]:translate-x-5 data-[state=checked]:border-transparent motion-reduce:transition-none" />
               </span>
             </Switch.Root>
           </div>
@@ -186,8 +206,8 @@ export function SessionOptionsSection({
                 onCheckedChange={onToggleTimerEnabled}
                 className="group focus-visible:ring-primary inline-flex min-h-[44px] min-w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
               >
-                <span className="bg-border-subtle group-data-[state=checked]:bg-primary flex h-7 w-12 items-center rounded-full p-0.5 transition-colors motion-reduce:transition-none">
-                  <Switch.Thumb className="bg-surface-card block h-6 w-6 rounded-full shadow-xs transition-transform data-[state=checked]:translate-x-5 motion-reduce:transition-none" />
+                <span className="border-ink-secondary/70 bg-border-subtle group-data-[state=checked]:bg-primary flex h-7 w-12 items-center rounded-full border p-0.5 transition-colors group-data-[state=checked]:border-transparent motion-reduce:transition-none">
+                  <Switch.Thumb className="border-ink-secondary/65 bg-surface-card block h-[22px] w-[22px] rounded-full border shadow-xs transition-transform data-[state=checked]:translate-x-5 data-[state=checked]:border-transparent motion-reduce:transition-none" />
                 </span>
               </Switch.Root>
             </div>
@@ -234,8 +254,12 @@ export function SessionOptionsSection({
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
+                    ref={resetCancelRef}
                     type="button"
-                    onClick={() => setConfirmingReset(false)}
+                    onClick={() => {
+                      pendingResetFocusRef.current = 'trigger';
+                      setConfirmingReset(false);
+                    }}
                     className="border-border-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle min-h-[44px] min-w-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors motion-reduce:transition-none"
                   >
                     キャンセル
@@ -243,6 +267,7 @@ export function SessionOptionsSection({
                   <button
                     type="button"
                     onClick={() => {
+                      pendingResetFocusRef.current = 'trigger';
                       onResetSession();
                       setConfirmingReset(false);
                     }}
@@ -254,8 +279,12 @@ export function SessionOptionsSection({
               </div>
             ) : (
               <button
+                ref={resetTriggerRef}
                 type="button"
-                onClick={() => setConfirmingReset(true)}
+                onClick={() => {
+                  pendingResetFocusRef.current = 'cancel';
+                  setConfirmingReset(true);
+                }}
                 className="border-danger/30 bg-danger/10 text-danger hover:bg-danger/15 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none"
               >
                 <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />

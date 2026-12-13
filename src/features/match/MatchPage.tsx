@@ -85,7 +85,10 @@ export function MatchPage() {
   const resetSession = useSessionStore((s) => s.resetSession);
   const setHighlightedPlayer = useSessionStore((s) => s.setHighlightedPlayer);
 
-  const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
+  const [editingMatch, setEditingMatch] = useState<{
+    readonly roundIndex: number;
+    readonly matchId: string;
+  } | null>(null);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -129,6 +132,28 @@ export function MatchPage() {
 
   const safeRoundIndex = clampRound(currentRoundIndex, rounds.length);
   const currentRound = rounds[safeRoundIndex];
+
+  const [prevRoundContext, setPrevRoundContext] = useState<{
+    readonly roundIndex: number;
+    readonly round: Round | undefined;
+  }>({
+    roundIndex: safeRoundIndex,
+    round: currentRound,
+  });
+
+  if (
+    prevRoundContext.roundIndex !== safeRoundIndex ||
+    prevRoundContext.round !== currentRound
+  ) {
+    setPrevRoundContext({
+      roundIndex: safeRoundIndex,
+      round: currentRound,
+    });
+
+    if (editingMatch !== null) {
+      setEditingMatch(null);
+    }
+  }
 
   const isInsufficientOrEmpty =
     rounds.length === 0 ||
@@ -186,16 +211,21 @@ export function MatchPage() {
       ? playerById.get(highlightedPlayerId)
       : undefined;
 
-  const editingMatch: CourtMatch | null = useMemo(() => {
-    if (editingMatchId === null || currentRound === undefined) {
+  const activeEditingMatch: CourtMatch | null = useMemo(() => {
+    if (
+      editingMatch === null ||
+      editingMatch.roundIndex !== safeRoundIndex ||
+      currentRound === undefined
+    ) {
       return null;
     }
 
     return (
-      currentRound.matches.find((match) => match.matchId === editingMatchId) ??
-      null
+      currentRound.matches.find(
+        (match) => match.matchId === editingMatch.matchId,
+      ) ?? null
     );
-  }, [currentRound, editingMatchId]);
+  }, [currentRound, editingMatch, safeRoundIndex]);
 
   const handleToggleHighlight = (playerId: string) => {
     setHighlightedPlayer(highlightedPlayerId === playerId ? null : playerId);
@@ -266,7 +296,7 @@ export function MatchPage() {
 
       <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4 pt-4 pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(2rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] md:max-w-[920px]">
         {!isInsufficientOrEmpty && highlightedPlayer !== undefined ? (
-          <div className="flex items-center justify-center">
+          <div className="flex min-w-0 items-center justify-center">
             <button
               type="button"
               onClick={() => setHighlightedPlayer(null)}
@@ -275,9 +305,9 @@ export function MatchPage() {
                   ? `${formatPlayerLabel(highlightedPlayer)} のハイライトを解除（${highlightedPlayer.name}）`
                   : `${formatPlayerLabel(highlightedPlayer)} のハイライトを解除`
               }
-              className="border-primary/25 bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-bold tabular-nums transition-colors duration-150"
+              className="border-primary/25 bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] max-w-full min-w-0 items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-bold tabular-nums transition-colors duration-150"
             >
-              <span>
+              <span className="min-w-0 truncate">
                 {formatPlayerLabel(highlightedPlayer)} のハイライトを解除
               </span>
               <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -363,7 +393,10 @@ export function MatchPage() {
                   highlightedPlayerId={highlightedPlayerId}
                   onToggleHighlight={handleToggleHighlight}
                   onOpenScoreModal={(target) =>
-                    setEditingMatchId(target.matchId)
+                    setEditingMatch({
+                      roundIndex: safeRoundIndex,
+                      matchId: target.matchId,
+                    })
                   }
                 />
               ))}
@@ -386,13 +419,13 @@ export function MatchPage() {
       </div>
 
       <ScoreEntryModal
-        open={editingMatch !== null}
-        match={editingMatch}
-        roundIndex={editingMatch !== null ? safeRoundIndex : null}
+        open={activeEditingMatch !== null}
+        match={activeEditingMatch}
+        roundIndex={activeEditingMatch !== null ? safeRoundIndex : null}
         playerById={playerById}
         onSave={recordMatchScore}
         onClear={clearMatchScore}
-        onClose={() => setEditingMatchId(null)}
+        onClose={() => setEditingMatch(null)}
       />
 
       <RosterSheet

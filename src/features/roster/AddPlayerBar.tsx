@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type RefObject, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import type { SkillTier } from '@/domain';
 import { cn } from '@/shared/lib/cn';
@@ -9,6 +9,7 @@ export interface AddPlayerBarProps {
   readonly playerCount: number;
   readonly maxPlayers: number;
   readonly balanceTiers: boolean;
+  readonly inputRef?: RefObject<HTMLInputElement | null>;
   readonly onAddPlayer: (name: string, tier?: SkillTier) => void;
 }
 
@@ -16,6 +17,7 @@ export function AddPlayerBar({
   playerCount,
   maxPlayers,
   balanceTiers,
+  inputRef,
   onAddPlayer,
 }: AddPlayerBarProps) {
   const [name, setName] = useState('');
@@ -39,6 +41,7 @@ export function AddPlayerBar({
     <form onSubmit={handleSubmit} className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2">
         <input
+          ref={inputRef}
           type="text"
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -61,7 +64,7 @@ export function AddPlayerBar({
       {balanceTiers ? (
         <div
           role="group"
-          aria-label="レベル"
+          aria-label="ランク"
           className="flex items-center gap-1.5"
         >
           <span className="text-ink-secondary mr-1 text-xs font-semibold">
@@ -76,7 +79,7 @@ export function AddPlayerBar({
                 type="button"
                 disabled={isAtMax}
                 aria-pressed={isSelected}
-                aria-label={`レベル ${tier}`}
+                aria-label={`ランク ${tier}`}
                 onClick={() => setSelectedTier(tier)}
                 className={cn(
                   'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border font-mono text-xs font-bold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',

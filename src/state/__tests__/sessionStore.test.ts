@@ -11,6 +11,11 @@ import {
   resolvePlayerById,
 } from '../labels';
 import {
+  MAX_GAMES_OFFSET,
+  MAX_SEED,
+  MIN_TARGET_ROUNDS,
+} from '../playerValidation';
+import {
   createDefaultPlayers,
   createInitialSessionState,
   getLockedRoundsCount,
@@ -19,7 +24,11 @@ import {
   SESSION_STORAGE_KEY,
   useSessionStore,
 } from '../sessionStore';
-import { encodeSessionShare, extractScoresFromRounds } from '../urlCodec';
+import {
+  decodeSessionShare,
+  encodeSessionShare,
+  extractScoresFromRounds,
+} from '../urlCodec';
 
 describe('sessionStore', () => {
   beforeEach(() => {
@@ -1738,5 +1747,396 @@ describe('sessionStore', () => {
       name: 'Wrapped Player',
     });
     expect(useSessionStore.getState().nextPlayerSeq).toBe(2);
+  });
+
+  it('resets joinedAtRound, gamesOffset, and currentRoundIndex on mode switch while preserving post-switch fairness', () => {
+    for (let r = 0; r < 2; r += 1) {
+      for (const match of useSessionStore.getState().rounds[r]?.matches ?? []) {
+        useSessionStore.getState().recordMatchScore(r, match.matchId, 21, 16);
+      }
+    }
+
+    useSessionStore.getState().setRound(3);
+    useSessionStore.getState().addPlayer('途中参加', 'A');
+    useSessionStore.getState().togglePlayerActive('p2');
+
+    for (const match of useSessionStore.getState().rounds[2]?.matches ?? []) {
+      useSessionStore.getState().recordMatchScore(2, match.matchId, 21, 18);
+    }
+
+    useSessionStore.getState().togglePlayerActive('p2');
+
+    const beforeSwitch = useSessionStore.getState();
+    const lateBefore = beforeSwitch.players.find((p) => p.name === '途中参加');
+    const returnedBefore = beforeSwitch.players.find((p) => p.id === 'p2');
+
+    expect(beforeSwitch.currentRoundIndex).toBe(3);
+    expect(lateBefore?.joinedAtRound).toBe(2);
+    expect(lateBefore?.gamesOffset).toBeGreaterThanOrEqual(2);
+    expect(returnedBefore?.gamesOffset).toBeGreaterThanOrEqual(1);
+
+    useSessionStore.getState().updateSetup({ mode: 'singles' });
+
+    const afterSwitch = useSessionStore.getState();
+
+    expect(afterSwitch.config.mode).toBe('singles');
+    expect(afterSwitch.currentRoundIndex).toBe(0);
+    expect(afterSwitch.playedRoundIndices).toEqual([]);
+
+    for (const player of afterSwitch.players) {
+      expect(player.joinedAtRound).toBeUndefined();
+      expect(player.gamesOffset).toBeUndefined();
+      expect('joinedAtRound' in player).toBe(false);
+      expect('gamesOffset' in player).toBe(false);
+    }
+
+    const fairness = evaluateFairness(
+      afterSwitch.players,
+      afterSwitch.rounds,
+      afterSwitch.config.mode,
+    );
+
+    expect(fairness.gamesSpread).toBeLessThanOrEqual(1);
+    expect(fairness.maxGames - fairness.minGames).toBeLessThanOrEqual(1);
+    expect(fairness.hasIntraRoundDuplicate).toBe(false);
+  });
+
+  it('rejects __proto__, duplicate/wrong-court, and cross-round matchIds in persisted rounds', async () => {
+    const basePlayersJson = JSON.stringify(createDefaultPlayers(8));
+    const baseConfigJson = JSON.stringify({
+      mode: 'doubles',
+      courtIds: ['C1', 'C2'],
+      targetRounds: 2,
+      timerSeconds: 600,
+      balanceTiers: false,
+      seed: 1,
+    });
+
+    const tamperedCases: readonly string[] = [
+      // __proto__ matchId
+      `{"version":0,"state":{"players":${basePlayersJson},"config":${baseConfigJson},"rounds":[{"roundIndex":0,"matches":[{"matchId":"__proto__","courtId":"C1","teamA":{"playerIds":["p1","p2"]},"teamB":{"playerIds":["p3","p4"]},"score":{"teamAScore":21,"teamBScore":11,"updatedAt":1}},{"matchId":"r0-C2","courtId":"C2","teamA":{"playerIds":["p5","p6"]},"teamB":{"playerIds":["p7","p8"]}}],"restingPlayerIds":[]},{"roundIndex":1,"matches":[{"matchId":"r1-C1","courtId":"C1","teamA":{"playerIds":["p1","p3"]},"teamB":{"playerIds":["p2","p4"]}},{"matchId":"r1-C2","courtId":"C2","teamA":{"playerIds":["p5","p7"]},"teamB":{"playerIds":["p6","p8"]}}],"restingPlayerIds":[]}],"currentRoundIndex":0,"highlightedPlayerId":null,"timerRemainingSeconds":600,"nextPlayerSeq":9,"playedRoundIndices":[0]}}`,
+      // Duplicate matchId across C1 and C2 in round 0
+      `{"version":0,"state":{"players":${basePlayersJson},"config":${baseConfigJson},"rounds":[{"roundIndex":0,"matches":[{"matchId":"r0-C1","courtId":"C1","teamA":{"playerIds":["p1","p2"]},"teamB":{"playerIds":["p3","p4"]}},{"matchId":"r0-C1","courtId":"C2","teamA":{"playerIds":["p5","p6"]},"teamB":{"playerIds":["p7","p8"]}}],"restingPlayerIds":[]},{"roundIndex":1,"matches":[{"matchId":"r1-C1","courtId":"C1","teamA":{"playerIds":["p1","p3"]},"teamB":{"playerIds":["p2","p4"]}},{"matchId":"r1-C2","courtId":"C2","teamA":{"playerIds":["p5","p7"]},"teamB":{"playerIds":["p6","p8"]}}],"restingPlayerIds":[]}],"currentRoundIndex":0,"highlightedPlayerId":null,"timerRemainingSeconds":600,"nextPlayerSeq":9,"playedRoundIndices":[0]}}`,
+      // Cross-round matchId (r1-C1 inside roundIndex 0)
+      `{"version":0,"state":{"players":${basePlayersJson},"config":${baseConfigJson},"rounds":[{"roundIndex":0,"matches":[{"matchId":"r1-C1","courtId":"C1","teamA":{"playerIds":["p1","p2"]},"teamB":{"playerIds":["p3","p4"]}},{"matchId":"r0-C2","courtId":"C2","teamA":{"playerIds":["p5","p6"]},"teamB":{"playerIds":["p7","p8"]}}],"restingPlayerIds":[]},{"roundIndex":1,"matches":[{"matchId":"r1-C1","courtId":"C1","teamA":{"playerIds":["p1","p3"]},"teamB":{"playerIds":["p2","p4"]}},{"matchId":"r1-C2","courtId":"C2","teamA":{"playerIds":["p5","p7"]},"teamB":{"playerIds":["p6","p8"]}}],"restingPlayerIds":[]}],"currentRoundIndex":0,"highlightedPlayerId":null,"timerRemainingSeconds":600,"nextPlayerSeq":9,"playedRoundIndices":[0]}}`,
+    ];
+
+    for (const rawJson of tamperedCases) {
+      useSessionStore.setState({
+        ...createInitialSessionState(),
+      });
+      localStorage.setItem(SESSION_STORAGE_KEY, rawJson);
+      await useSessionStore.persist.rehydrate();
+
+      const rehydrated = useSessionStore.getState();
+
+      expect(rehydrated.rounds).toHaveLength(2);
+      expect(rehydrated.rounds[0]?.matches.map((m) => m.matchId)).toEqual([
+        'r0-C1',
+        'r0-C2',
+      ]);
+      expect(rehydrated.rounds[1]?.matches.map((m) => m.matchId)).toEqual([
+        'r1-C1',
+        'r1-C2',
+      ]);
+      expect(rehydrated.playedRoundIndices).toEqual([]);
+    }
+  });
+
+  it('clamps targetRounds >= 1 and keeps rounds.length synchronized with config.targetRounds across storage and share imports', async () => {
+    useSessionStore.getState().updateSetup({ targetRounds: 0 });
+    expect(useSessionStore.getState().config.targetRounds).toBe(
+      MIN_TARGET_ROUNDS,
+    );
+    expect(useSessionStore.getState().rounds).toHaveLength(1);
+
+    // Persisted targetRounds: 0 with empty rounds clamps to 1 and generates 1 round
+    localStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        version: 0,
+        state: {
+          players: createDefaultPlayers(4),
+          config: {
+            mode: 'doubles',
+            courtIds: ['C1'],
+            targetRounds: 0,
+            timerSeconds: 600,
+            balanceTiers: false,
+            seed: 1,
+          },
+          rounds: [],
+          currentRoundIndex: 0,
+          highlightedPlayerId: null,
+          timerRemainingSeconds: 600,
+          nextPlayerSeq: 5,
+          playedRoundIndices: [],
+        },
+      }),
+    );
+    await useSessionStore.persist.rehydrate();
+
+    expect(useSessionStore.getState().config.targetRounds).toBe(1);
+    expect(useSessionStore.getState().rounds).toHaveLength(1);
+
+    // Persisted rounds.length (1) < targetRounds (4) when effectiveCourts.length > 0 must regenerate 4 rounds
+    localStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        version: 0,
+        state: {
+          players: createDefaultPlayers(4),
+          config: {
+            mode: 'doubles',
+            courtIds: ['C1'],
+            targetRounds: 4,
+            timerSeconds: 600,
+            balanceTiers: false,
+            seed: 1,
+          },
+          rounds: [
+            {
+              roundIndex: 0,
+              matches: [
+                {
+                  matchId: 'r0-C1',
+                  courtId: 'C1',
+                  teamA: { playerIds: ['p4', 'p3'] },
+                  teamB: { playerIds: ['p2', 'p1'] },
+                },
+              ],
+              restingPlayerIds: [],
+            },
+          ],
+          currentRoundIndex: 0,
+          highlightedPlayerId: null,
+          timerRemainingSeconds: 600,
+          nextPlayerSeq: 5,
+          playedRoundIndices: [0],
+        },
+      }),
+    );
+    await useSessionStore.persist.rehydrate();
+
+    expect(useSessionStore.getState().config.targetRounds).toBe(4);
+    expect(useSessionStore.getState().rounds).toHaveLength(4);
+    expect(useSessionStore.getState().playedRoundIndices).toEqual([]);
+
+    // Shared snapshot with rounds.length (1) < targetRounds (3) and 4 active players regenerates 3 rounds
+    const partialShareOk = useSessionStore.getState().importSharedSession({
+      config: {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 3,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: createDefaultPlayers(4),
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p4', 'p3'] },
+              teamB: { playerIds: ['p2', 'p1'] },
+            },
+          ],
+          restingPlayerIds: [],
+        },
+      ],
+    });
+
+    expect(partialShareOk).toBe(true);
+    expect(useSessionStore.getState().config.targetRounds).toBe(3);
+    expect(useSessionStore.getState().rounds).toHaveLength(3);
+  });
+
+  it('rejects non-pN persisted player IDs and symmetrically round-trips deleted players after locked rounds via share and rehydrate', async () => {
+    localStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        version: 0,
+        state: {
+          players: [
+            { id: 'custom_1', number: 1, name: 'A', tier: 'B', active: true },
+            { id: 'p2', number: 2, name: 'B', tier: 'B', active: true },
+            { id: 'p3', number: 3, name: 'C', tier: 'B', active: true },
+            { id: 'p4', number: 4, name: 'D', tier: 'B', active: true },
+          ],
+          config: {
+            mode: 'doubles',
+            courtIds: ['C1'],
+            targetRounds: 2,
+            timerSeconds: 600,
+            balanceTiers: false,
+            seed: 1,
+          },
+          rounds: [],
+          currentRoundIndex: 0,
+          highlightedPlayerId: null,
+          timerRemainingSeconds: 600,
+          nextPlayerSeq: 5,
+          playedRoundIndices: [],
+        },
+      }),
+    );
+    await useSessionStore.persist.rehydrate();
+
+    // Rejected non-pN ID falls back to default 8 canonical p1..p8 players
+    expect(useSessionStore.getState().players).toHaveLength(8);
+    expect(useSessionStore.getState().players[0]?.id).toBe('p1');
+
+    useSessionStore.getState().resetSession();
+    useSessionStore.getState().updateSetup({
+      playerCount: 5,
+      courtCount: 1,
+      targetRounds: 3,
+    });
+
+    const r0Match = useSessionStore.getState().rounds[0]?.matches[0];
+    const deletedId = r0Match?.teamA.playerIds[0] ?? 'p1';
+
+    expect(r0Match).toBeDefined();
+
+    if (r0Match) {
+      useSessionStore.getState().recordMatchScore(0, r0Match.matchId, 21, 17);
+    }
+
+    useSessionStore.getState().removePlayer(deletedId);
+
+    const stateAfterDelete = useSessionStore.getState();
+    const lockedRound0 = stateAfterDelete.rounds[0];
+
+    expect(stateAfterDelete.players.some((p) => p.id === deletedId)).toBe(
+      false,
+    );
+    expect(lockedRound0?.matches[0]?.teamA.playerIds).toContain(deletedId);
+
+    // 1. Storage persist.rehydrate() round-trip
+    const persistedJson = localStorage.getItem(SESSION_STORAGE_KEY) ?? '';
+
+    useSessionStore.setState({
+      ...createInitialSessionState(),
+    });
+    localStorage.setItem(SESSION_STORAGE_KEY, persistedJson);
+    await useSessionStore.persist.rehydrate();
+
+    expect(useSessionStore.getState().rounds[0]).toEqual(lockedRound0);
+    expect(useSessionStore.getState().playedRoundIndices).toEqual([0]);
+
+    // 2. Share encode -> decode -> importSharedSession round-trip
+    const encoded = encodeSessionShare({
+      config: stateAfterDelete.config,
+      players: stateAfterDelete.players,
+      currentRoundIndex: 1,
+      rounds: stateAfterDelete.rounds,
+      scores: extractScoresFromRounds(stateAfterDelete.rounds),
+    });
+    const decoded = decodeSessionShare(encoded);
+
+    expect(decoded).not.toBeNull();
+    expect(decoded?.rounds?.[0]?.matches[0]?.teamA.playerIds).toContain(
+      deletedId,
+    );
+
+    useSessionStore.getState().resetSession();
+    expect(useSessionStore.getState().importSharedSession(encoded)).toBe(true);
+    expect(
+      useSessionStore.getState().rounds[0]?.matches[0]?.teamA.playerIds,
+    ).toEqual(lockedRound0?.matches[0]?.teamA.playerIds);
+    expect(
+      useSessionStore.getState().rounds[0]?.matches[0]?.score?.teamAScore,
+    ).toBe(21);
+  });
+
+  it('locks pre-join rounds on rewound unscored shares, handles localStorage getter SecurityError, caps gamesOffset, and wraps MAX_SEED', () => {
+    // Rewound unscored share with late joiner at round 2
+    useSessionStore.getState().nextRound();
+    useSessionStore.getState().nextRound();
+    useSessionStore.getState().addPlayer('遅刻メンバー', 'B');
+    useSessionStore.getState().setRound(0);
+
+    const rewoundSource = useSessionStore.getState();
+    const preJoinRounds = rewoundSource.rounds.slice(0, 2);
+    const encodedRewound = encodeSessionShare({
+      config: rewoundSource.config,
+      players: rewoundSource.players,
+      currentRoundIndex: rewoundSource.currentRoundIndex,
+      rounds: rewoundSource.rounds,
+    });
+
+    useSessionStore.getState().resetSession();
+    expect(useSessionStore.getState().importSharedSession(encodedRewound)).toBe(
+      true,
+    );
+
+    const importedRewound = useSessionStore.getState();
+
+    expect(importedRewound.currentRoundIndex).toBe(0);
+    expect(importedRewound.playedRoundIndices).toEqual([0, 1]);
+    expect(
+      getLockedRoundsCount(
+        importedRewound.rounds,
+        importedRewound.playedRoundIndices,
+      ),
+    ).toBe(2);
+
+    useSessionStore.getState().reshuffle();
+    expect(useSessionStore.getState().rounds.slice(0, 2)).toEqual(
+      preJoinRounds,
+    );
+
+    // gamesOffset cap (MAX_GAMES_OFFSET) in addPlayer and updateSetup, and MAX_SEED wrap in reshuffle
+    useSessionStore.setState((state) => ({
+      config: {
+        ...state.config,
+        seed: MAX_SEED,
+      },
+      players: state.players.map((p) => ({
+        ...p,
+        gamesOffset: MAX_GAMES_OFFSET,
+      })),
+    }));
+
+    const r0m0 = useSessionStore.getState().rounds[0]?.matches[0];
+
+    if (r0m0) {
+      useSessionStore.getState().recordMatchScore(0, r0m0.matchId, 21, 15);
+    }
+
+    useSessionStore.getState().addPlayer('Capped Add');
+    expect(useSessionStore.getState().players.at(-1)?.gamesOffset).toBe(
+      MAX_GAMES_OFFSET,
+    );
+
+    const countBeforeGrow = useSessionStore.getState().players.length;
+
+    useSessionStore
+      .getState()
+      .updateSetup({ playerCount: countBeforeGrow + 1 });
+    expect(useSessionStore.getState().players.at(-1)?.gamesOffset).toBe(
+      MAX_GAMES_OFFSET,
+    );
+
+    useSessionStore.getState().reshuffle();
+    expect(useSessionStore.getState().config.seed).toBe(1);
+
+    // window.localStorage getter SecurityError falls back cleanly to memoryStorage
+    const getterSpy = vi
+      .spyOn(window, 'localStorage', 'get')
+      .mockImplementation(() => {
+        throw new DOMException('Blocked', 'SecurityError');
+      });
+
+    expect(() => {
+      useSessionStore.getState().updateSetup({ timerSeconds: 300 });
+    }).not.toThrow();
+    expect(useSessionStore.getState().config.timerSeconds).toBe(300);
+
+    getterSpy.mockRestore();
   });
 });

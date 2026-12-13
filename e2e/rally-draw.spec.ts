@@ -249,6 +249,37 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
 
+    await page
+      .locator('[data-court="C1"] button[data-highlighted]')
+      .first()
+      .click();
+    const clearHighlightChip = page.getByRole('button', {
+      name: /のハイライトを解除/,
+    });
+
+    await expect(clearHighlightChip).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
+    await page.getByRole('button', { name: '第1コート スコア入力' }).click();
+    const scoreModal = page.getByRole('dialog');
+
+    await expect(scoreModal).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    const scoreModalDims = await scoreModal.evaluate((dialog) => ({
+      scrollWidth: dialog.scrollWidth,
+      clientWidth: dialog.clientWidth,
+    }));
+
+    expect(scoreModalDims.scrollWidth).toBeLessThanOrEqual(
+      scoreModalDims.clientWidth,
+    );
+    await scoreModal.getByRole('button', { name: 'キャンセル' }).click();
+    await expect(scoreModal).toHaveCount(0);
+
+    await clearHighlightChip.click();
+    await expect(clearHighlightChip).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+
     await page.getByRole('button', { name: 'メニュー', exact: true }).click();
     await page
       .getByRole('dialog')
@@ -271,7 +302,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
     await assertNoHorizontalOverflow(page);
   });
 
-  test('2. Setup Court Count (1面..6面), Waiting Queue for 9 Players, & Unknown Route Redirect', async ({
+  test('2. Setup Court Count (1面..6面), 詳細オプション (レベルバランス考慮), Waiting Queue for 9 Players, & Unknown Route Redirect', async ({
     page,
   }) => {
     await page.goto('/');
@@ -290,6 +321,46 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       courtGroup.getByRole('button', { name: '2面', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
 
+    const optionsToggle = page.getByRole('button', { name: /詳細オプション/ });
+
+    await expect(optionsToggle).toHaveAttribute('aria-expanded', 'false');
+    await optionsToggle.click();
+    await expect(optionsToggle).toHaveAttribute('aria-expanded', 'true');
+
+    const balanceSwitch = page.getByRole('switch', {
+      name: 'レベルバランス考慮',
+    });
+
+    await expect(balanceSwitch).toHaveAttribute('aria-checked', 'false');
+    await balanceSwitch.click();
+    await expect(balanceSwitch).toHaveAttribute('aria-checked', 'true');
+    await expect(optionsToggle).toContainText('バランス考慮ON');
+
+    await balanceSwitch.click();
+    await expect(balanceSwitch).toHaveAttribute('aria-checked', 'false');
+    await expect(optionsToggle).toContainText(
+      '未設定（名前・タイマー・バランス）',
+    );
+
+    await balanceSwitch.click();
+    await expect(balanceSwitch).toHaveAttribute('aria-checked', 'true');
+
+    await page
+      .getByRole('button', { name: 'メンバー名・参加状態を編集' })
+      .click();
+    const setupRosterDialog = page.getByRole('dialog');
+
+    await expect(setupRosterDialog).toBeVisible();
+    const p1RankABtn = setupRosterDialog.getByRole('button', {
+      name: 'メンバー 1のランク A',
+      exact: true,
+    });
+
+    await p1RankABtn.click();
+    await expect(p1RankABtn).toHaveAttribute('aria-pressed', 'true');
+    await setupRosterDialog.getByRole('button', { name: '閉じる' }).click();
+    await expect(setupRosterDialog).toHaveCount(0);
+
     await page.getByRole('button', { name: '対戦表を作成 →' }).click();
     await expect(page).toHaveURL(/\/match$/);
 
@@ -299,6 +370,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
     await expect(page.locator('[data-court="C1"]')).toContainText('第1コート');
     await expect(page.locator('[data-court="C2"]')).toContainText('第2コート');
     await expect(page.locator('[data-court="C3"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^#1 A / })).toBeVisible();
 
     const queueSection = page
       .getByRole('heading', { name: '待機中・1名' })
@@ -359,13 +431,25 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
 
     expect(new Set(roundSignatures).size).toBe(3);
 
+    const extendBtn = page.getByRole('button', { name: '+5試合追加' });
+
+    await expect(extendBtn).toBeVisible();
+    await extendBtn.click();
+    await expect(roundHeading).toContainText('第 3 試合');
+    await expect(roundHeading).toContainText('/ 全8試合');
+    await expect(page.getByText('最終試合', { exact: true })).toHaveCount(0);
+
     // Open round picker by tapping the round heading button
     await roundHeading.getByRole('button').click();
     const picker = page.getByRole('group', { name: '試合番号一覧' });
 
     await expect(picker).toBeVisible();
-    await picker.getByRole('button', { name: '第1試合' }).click();
+    await expect(
+      picker.getByRole('button', { name: '第8試合', exact: true }),
+    ).toBeVisible();
+    await picker.getByRole('button', { name: '第1試合', exact: true }).click();
     await expect(roundHeading).toContainText('第 1 試合');
+    await expect(roundHeading).toContainText('/ 全8試合');
   });
 
   test('4. Mid-Session RosterSheet (rename, break toggle, late-join) preserves scored Round 1 & persists across reload', async ({

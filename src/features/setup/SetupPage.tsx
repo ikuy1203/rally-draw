@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Minus, Plus } from 'lucide-react';
 import {
@@ -39,6 +39,11 @@ export function SetupPage() {
     null,
   );
   const [rosterOpen, setRosterOpen] = useState(false);
+  const doublesModeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const singlesModeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const modeCancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const lastRequestedModeRef = useRef<MatchMode | null>(null);
+  const pendingModeFocusRef = useRef<'cancel' | 'mode' | null>(null);
 
   const activeCount = players.filter((player) => player.active).length;
   const minRequiredPlayers = MIN_PLAYERS_BY_MODE[config.mode];
@@ -68,25 +73,59 @@ export function SetupPage() {
       ? pendingModeChange
       : null;
 
+  useLayoutEffect(() => {
+    if (
+      pendingModeFocusRef.current === 'cancel' &&
+      activePendingModeChange !== null
+    ) {
+      pendingModeFocusRef.current = null;
+      modeCancelBtnRef.current?.focus();
+    } else if (
+      pendingModeFocusRef.current === 'mode' &&
+      activePendingModeChange === null
+    ) {
+      pendingModeFocusRef.current = null;
+      const targetMode = lastRequestedModeRef.current;
+      const targetBtn =
+        targetMode === 'singles'
+          ? singlesModeBtnRef.current
+          : targetMode === 'doubles'
+            ? doublesModeBtnRef.current
+            : null;
+      targetBtn?.focus();
+    }
+  }, [activePendingModeChange]);
+
   const handleSelectMode = (targetMode: MatchMode) => {
     if (targetMode === config.mode) {
+      pendingModeFocusRef.current = null;
       setPendingModeChange(null);
 
       return;
     }
 
     if (!hasRecordedScores) {
+      pendingModeFocusRef.current = null;
       setPendingModeChange(null);
       updateSetup({ mode: targetMode });
 
       return;
     }
 
+    lastRequestedModeRef.current = targetMode;
+
+    if (activePendingModeChange === targetMode) {
+      modeCancelBtnRef.current?.focus();
+
+      return;
+    }
+
+    pendingModeFocusRef.current = 'cancel';
     setPendingModeChange(targetMode);
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col justify-between gap-6 pt-[calc(1.25rem+env(safe-area-inset-top))] pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))]">
+    <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-between gap-6 pt-[calc(1.25rem+env(safe-area-inset-top))] pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] [main:not(:first-child)_&]:pt-5">
       <div className="flex flex-col gap-4">
         <header className="flex items-center justify-between gap-2">
           <div className="flex shrink-0 items-center gap-2.5">
@@ -139,6 +178,7 @@ export function SetupPage() {
             className="bg-surface-subtle grid grid-cols-2 gap-1 rounded-xl p-1"
           >
             <button
+              ref={doublesModeBtnRef}
               type="button"
               aria-pressed={config.mode === 'doubles'}
               onClick={() => handleSelectMode('doubles')}
@@ -152,6 +192,7 @@ export function SetupPage() {
             </button>
 
             <button
+              ref={singlesModeBtnRef}
               type="button"
               aria-pressed={config.mode === 'singles'}
               onClick={() => handleSelectMode('singles')}
@@ -176,8 +217,12 @@ export function SetupPage() {
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button
+                  ref={modeCancelBtnRef}
                   type="button"
-                  onClick={() => setPendingModeChange(null)}
+                  onClick={() => {
+                    pendingModeFocusRef.current = 'mode';
+                    setPendingModeChange(null);
+                  }}
                   className="border-border-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle min-h-[44px] min-w-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors motion-reduce:transition-none"
                 >
                   キャンセル
@@ -185,6 +230,7 @@ export function SetupPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    pendingModeFocusRef.current = 'mode';
                     updateSetup({ mode: activePendingModeChange });
                     setPendingModeChange(null);
                   }}

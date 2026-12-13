@@ -11,7 +11,6 @@ export {
 export {
   createDefaultPlayers,
   createInitialSessionState,
-  DEFAULT_SESSION_CONFIG,
   getLockedRoundsCount,
   hasActiveSessionData,
   MAX_TARGET_ROUNDS,

@@ -1,3 +1,4 @@
+// Relative path keeps labels.ts compilable under tsconfig.e2e.json (Playwright E2E has no @/* alias).
 import type { CourtId, Player } from '../domain';
 
 const COURT_NAMES: Record<CourtId, string> = {

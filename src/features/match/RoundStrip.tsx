@@ -102,10 +102,7 @@ export function RoundStrip({
                 / 全{totalRounds}試合
               </span>
               {isFinalRound ? (
-                <span
-                  role="status"
-                  className="bg-resting-bg text-resting-ink inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap"
-                >
+                <span className="bg-resting-bg text-resting-ink inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
                   最終試合
                 </span>
               ) : null}
@@ -198,7 +195,11 @@ export function RoundStrip({
                 }}
                 type="button"
                 aria-pressed={isSelected}
-                aria-label={`第${round.roundIndex + 1}試合`}
+                aria-label={
+                  hasRecordedScore
+                    ? `第${round.roundIndex + 1}試合（記録済）`
+                    : `第${round.roundIndex + 1}試合`
+                }
                 onClick={() => {
                   onSelectRound(round.roundIndex);
                   setPickerOpen(false);

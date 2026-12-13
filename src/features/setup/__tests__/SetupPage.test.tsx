@@ -131,20 +131,25 @@ describe('SetupPage', () => {
       });
     }
 
-    await user.click(screen.getByRole('button', { name: 'シングルス' }));
+    const singlesBtn = screen.getByRole('button', { name: 'シングルス' });
+
+    await user.click(singlesBtn);
 
     const confirmRegion = screen.getByRole('region', {
       name: '変更して再作成',
     });
+    const modeCancelBtn = screen.getByRole('button', { name: 'キャンセル' });
 
     expect(confirmRegion).toBeInTheDocument();
+    expect(modeCancelBtn).toHaveFocus();
     expect(useSessionStore.getState().config.mode).toBe('doubles');
 
-    await user.click(screen.getByRole('button', { name: 'キャンセル' }));
+    await user.click(modeCancelBtn);
 
     expect(
       screen.queryByRole('region', { name: '変更して再作成' }),
     ).not.toBeInTheDocument();
+    expect(singlesBtn).toHaveFocus();
     expect(useSessionStore.getState().config.mode).toBe('doubles');
     expect(
       useSessionStore.getState().rounds[0]?.matches[0]?.score,
@@ -153,7 +158,7 @@ describe('SetupPage', () => {
       teamBScore: 16,
     });
 
-    await user.click(screen.getByRole('button', { name: 'シングルス' }));
+    await user.click(singlesBtn);
     await user.click(screen.getByRole('button', { name: '変更して再作成' }));
 
     expect(useSessionStore.getState().config.mode).toBe('singles');
@@ -173,7 +178,10 @@ describe('SetupPage', () => {
       courtCount: 2,
     });
 
-    renderSetupPage();
+    const { container } = renderSetupPage();
+
+    expect(container.firstElementChild?.className).toContain('flex-1');
+    expect(container.firstElementChild?.className).not.toContain('min-h-dvh');
 
     expect(screen.getByRole('button', { name: '2面' })).toHaveAttribute(
       'aria-pressed',
@@ -326,9 +334,14 @@ describe('SetupPage', () => {
         '現在の設定・対戦表・スコア記録をすべて初期状態に戻しますか？',
       ),
     ).toBeInTheDocument();
+    const cancelResetBtn = screen.getByRole('button', { name: 'キャンセル' });
+    expect(cancelResetBtn).toHaveFocus();
 
-    await user.click(screen.getByRole('button', { name: 'キャンセル' }));
+    await user.click(cancelResetBtn);
 
+    expect(
+      screen.getByRole('button', { name: '設定と記録を初期化' }),
+    ).toHaveFocus();
     expect(useSessionStore.getState().config.balanceTiers).toBe(true);
 
     await user.click(

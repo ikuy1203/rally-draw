@@ -197,9 +197,9 @@ export function StandingsTable({
                       #{rank}
                     </span>
                   </td>
-                  <td className="text-body-md text-ink-primary max-w-[120px] px-1.5 py-2 font-medium sm:max-w-none">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate">{player.name}</span>
+                  <td className="text-body-md text-ink-primary max-w-[120px] truncate px-1.5 py-2 font-medium sm:max-w-[180px]">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="min-w-0 truncate">{player.name}</span>
                       {!player.active ? (
                         <span className="bg-resting-bg text-resting-ink shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
                           休憩中

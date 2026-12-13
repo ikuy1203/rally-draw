@@ -29,10 +29,10 @@ export function RoundTimerBar({ returnFocusRef }: RoundTimerBarProps) {
   return (
     <section
       aria-label="試合タイマー"
-      className="border-border-subtle bg-surface-card flex flex-col gap-2 rounded-2xl border px-3.5 py-2"
+      className="border-border-subtle bg-surface-card flex flex-col gap-2 rounded-2xl border px-2.5 py-2 sm:px-3.5"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Clock
             className="text-ink-secondary h-4 w-4 shrink-0"
             aria-hidden="true"
@@ -40,7 +40,7 @@ export function RoundTimerBar({ returnFocusRef }: RoundTimerBarProps) {
           <span
             data-testid="timer-display"
             className={cn(
-              'font-mono text-lg font-bold tabular-nums',
+              'font-mono text-base font-bold whitespace-nowrap tabular-nums min-[360px]:text-lg',
               isTimeUp ? 'text-danger' : 'text-ink-primary',
             )}
           >
@@ -48,7 +48,7 @@ export function RoundTimerBar({ returnFocusRef }: RoundTimerBarProps) {
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -62,7 +62,7 @@ export function RoundTimerBar({ returnFocusRef }: RoundTimerBarProps) {
             disabled={!timerRunning && isTimeUp}
             aria-label={timerRunning ? '一時停止' : '開始'}
             className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl px-3 text-xs font-bold transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100',
+              'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100 sm:px-3',
               timerRunning
                 ? 'bg-primary-subtle text-primary hover:bg-primary-subtle/80'
                 : 'bg-primary text-surface-card hover:bg-primary/90',
@@ -80,7 +80,7 @@ export function RoundTimerBar({ returnFocusRef }: RoundTimerBarProps) {
             type="button"
             onClick={() => resetTimer()}
             aria-label="リセット"
-            className="border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-semibold transition-transform duration-150 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
+            className="border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-xl border px-2 text-xs font-semibold whitespace-nowrap transition-transform duration-150 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 sm:px-2.5"
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>リセット</span>

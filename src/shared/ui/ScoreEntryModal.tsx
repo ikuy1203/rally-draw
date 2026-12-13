@@ -119,11 +119,11 @@ function ScoreEntryForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Dialog.Title className="text-ink-primary text-base font-bold tracking-tight">
             {courtTitle} スコア入力
           </Dialog.Title>
-          <Dialog.Description className="text-ink-secondary text-xs leading-relaxed">
+          <Dialog.Description className="text-ink-secondary text-xs leading-relaxed [overflow-wrap:anywhere] break-words">
             第{roundIndex + 1}試合 · {teamANames} VS {teamBNames}
           </Dialog.Description>
         </div>
@@ -140,15 +140,15 @@ function ScoreEntryForm({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="border-border-subtle bg-surface flex flex-col items-center gap-2.5 rounded-2xl border p-3.5">
-          <div className="text-center">
+        <div className="border-border-subtle bg-surface flex min-w-0 flex-col items-center gap-2.5 rounded-2xl border p-3.5">
+          <div className="w-full min-w-0 text-center">
             <label
               htmlFor="score-input-team-a"
               className="text-ink-secondary block text-xs font-semibold"
             >
               上段
             </label>
-            <div className="text-ink-primary mt-0.5 text-sm font-bold">
+            <div className="text-ink-primary mt-0.5 text-sm font-bold [overflow-wrap:anywhere] break-words">
               {teamANames}
             </div>
           </div>
@@ -204,15 +204,15 @@ function ScoreEntryForm({
           </div>
         </div>
 
-        <div className="border-border-subtle bg-surface flex flex-col items-center gap-2.5 rounded-2xl border p-3.5">
-          <div className="text-center">
+        <div className="border-border-subtle bg-surface flex min-w-0 flex-col items-center gap-2.5 rounded-2xl border p-3.5">
+          <div className="w-full min-w-0 text-center">
             <label
               htmlFor="score-input-team-b"
               className="text-ink-secondary block text-xs font-semibold"
             >
               下段
             </label>
-            <div className="text-ink-primary mt-0.5 text-sm font-bold">
+            <div className="text-ink-primary mt-0.5 text-sm font-bold [overflow-wrap:anywhere] break-words">
               {teamBNames}
             </div>
           </div>

@@ -34,8 +34,13 @@ import {
   isRecord,
   isSkillTier,
   isValidPlayerIdString,
+  MAX_GAMES_OFFSET,
   MAX_PLAYER_NAME_LENGTH,
   MAX_PLAYER_NUMBER,
+  MAX_SEED,
+  MAX_TARGET_ROUNDS,
+  MAX_TIMER_SECONDS,
+  MIN_TARGET_ROUNDS,
   stripUnsafeNameChars,
 } from './playerValidation';
 import {
@@ -44,9 +49,8 @@ import {
   type SharedSessionSnapshot,
 } from './urlCodec';
 
+export { MAX_TARGET_ROUNDS } from './playerValidation';
 export const SESSION_STORAGE_KEY = 'rally-draw-session';
-export const MAX_TARGET_ROUNDS = 40;
-const MAX_TIMER_SECONDS = 7_200;
 
 export interface SetupPatch {
   readonly playerCount?: number;
@@ -499,18 +503,53 @@ function createUniquePlayerId(
   };
 }
 
+function stripPlayerJoinMetadata(player: Player): Player {
+  if (player.joinedAtRound === undefined && player.gamesOffset === undefined) {
+    return player;
+  }
+
+  const stripped: {
+    id: string;
+    number: number;
+    name: string;
+    tier?: SkillTier;
+    active: boolean;
+  } = {
+    id: player.id,
+    number: player.number,
+    name: player.name,
+    active: player.active,
+  };
+
+  if (player.tier !== undefined) {
+    stripped.tier = player.tier;
+  }
+
+  return stripped;
+}
+
 function roundsMatchConfig(
   rounds: readonly Round[],
   players: readonly Player[],
   config: SessionConfig,
 ): boolean {
-  if (rounds.length === 0) {
-    const activeCount = players.filter((p) => p.active).length;
+  if (rounds.length > config.targetRounds) {
+    return false;
+  }
 
-    return (
-      config.targetRounds === 0 ||
-      getEffectiveCourts(config.courtIds, activeCount, config.mode).length === 0
-    );
+  const activeCount = players.filter((p) => p.active).length;
+  const effectiveCourts = getEffectiveCourts(
+    config.courtIds,
+    activeCount,
+    config.mode,
+  );
+
+  if (effectiveCourts.length > 0 && rounds.length !== config.targetRounds) {
+    return false;
+  }
+
+  if (rounds.length === 0) {
+    return true;
   }
 
   const expectedPerTeam = config.mode === 'doubles' ? 2 : 1;
@@ -585,7 +624,7 @@ function sanitizePlayer(raw: unknown): Player | null {
   }
 
   if (isFiniteNumber(gamesOffset)) {
-    player.gamesOffset = clampInt(gamesOffset, 0, 100);
+    player.gamesOffset = clampInt(gamesOffset, 0, MAX_GAMES_OFFSET);
   }
 
   return player;
@@ -627,10 +666,10 @@ function sanitizeConfig(raw: unknown): SessionConfig | null {
   return {
     mode,
     courtIds: ALL_COURT_IDS.slice(0, courtIdsRaw.length),
-    targetRounds: clampInt(targetRounds, 0, MAX_TARGET_ROUNDS),
+    targetRounds: clampInt(targetRounds, MIN_TARGET_ROUNDS, MAX_TARGET_ROUNDS),
     timerSeconds: clampInt(timerSeconds, 0, MAX_TIMER_SECONDS),
     balanceTiers,
-    seed: clampInt(seed, 0, 2_147_483_647),
+    seed: clampInt(seed, 0, MAX_SEED),
   };
 }
 
@@ -724,10 +763,10 @@ function sanitizeRound(
     const score = sanitizeMatchScore(rawMatch['score']);
 
     if (
-      typeof matchId !== 'string' ||
-      matchId.trim().length === 0 ||
       !isCourtId(courtId) ||
       seenCourts.has(courtId) ||
+      typeof matchId !== 'string' ||
+      matchId !== `r${expectedIndex}-${courtId}` ||
       !teamAIds ||
       !teamBIds ||
       score === null
@@ -856,7 +895,7 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
   if (
     playersValid &&
     Array.isArray(raw['rounds']) &&
-    raw['rounds'].length <= MAX_TARGET_ROUNDS
+    raw['rounds'].length <= config.targetRounds
   ) {
     const parsedRounds: Round[] = [];
     let valid = true;
@@ -874,7 +913,7 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
 
     if (
       valid &&
-      parsedRounds.length <= MAX_TARGET_ROUNDS &&
+      parsedRounds.length <= config.targetRounds &&
       parsedRounds.every((r, idx) => r.roundIndex === idx) &&
       roundsMatchConfig(parsedRounds, players, config)
     ) {
@@ -943,11 +982,16 @@ const memoryStorage: StateStorage = {
 };
 
 function getSafeStorage(): StateStorage {
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.localStorage !== 'undefined'
-  ) {
-    return window.localStorage;
+  if (typeof window === 'undefined') {
+    return memoryStorage;
+  }
+
+  try {
+    if (typeof window.localStorage !== 'undefined') {
+      return window.localStorage;
+    }
+  } catch {
+    // Fall back when accessing the localStorage getter throws SecurityError.
   }
 
   return memoryStorage;
@@ -1020,7 +1064,11 @@ export const useSessionStore = create<SessionStore>()(
           const requestedTargetRounds =
             partial.targetRounds !== undefined &&
             Number.isFinite(partial.targetRounds)
-              ? clampInt(partial.targetRounds, 0, MAX_TARGET_ROUNDS)
+              ? clampInt(
+                  partial.targetRounds,
+                  MIN_TARGET_ROUNDS,
+                  MAX_TARGET_ROUNDS,
+                )
               : state.config.targetRounds;
 
           const nextTargetRounds =
@@ -1169,7 +1217,13 @@ export const useSessionStore = create<SessionStore>()(
               const usedNumbers = collectUsedPlayerNumbers(appended);
               const lateJoinOffset =
                 lockedRounds.length > 0
-                  ? computeMinActiveEffectiveGames(state.players, lockedRounds)
+                  ? Math.min(
+                      MAX_GAMES_OFFSET,
+                      computeMinActiveEffectiveGames(
+                        state.players,
+                        lockedRounds,
+                      ),
+                    )
                   : 0;
 
               const currentIds = state.players.map((p) => p.id);
@@ -1239,6 +1293,17 @@ export const useSessionStore = create<SessionStore>()(
             }
           }
 
+          if (modeChanged) {
+            nextPlayers = nextPlayers.map(stripPlayerJoinMetadata);
+
+            if (preLockTailStash !== null) {
+              preLockTailStash = {
+                expectedPlayerIds: preLockTailStash.expectedPlayerIds,
+                tail: preLockTailStash.tail.map(stripPlayerJoinMetadata),
+              };
+            }
+          }
+
           let nextConfig: SessionConfig = {
             mode: nextMode,
             courtIds: nextCourts,
@@ -1292,10 +1357,9 @@ export const useSessionStore = create<SessionStore>()(
             nextRounds = state.rounds;
           }
 
-          const nextRoundIndex = clampRound(
-            state.currentRoundIndex,
-            nextRounds.length,
-          );
+          const nextRoundIndex = modeChanged
+            ? 0
+            : clampRound(state.currentRoundIndex, nextRounds.length);
 
           const hasHighlighted =
             state.highlightedPlayerId !== null &&
@@ -1442,7 +1506,7 @@ export const useSessionStore = create<SessionStore>()(
           );
           const nextConfig: SessionConfig = {
             ...state.config,
-            seed: state.config.seed + 1,
+            seed: state.config.seed >= MAX_SEED ? 1 : state.config.seed + 1,
           };
           const nextRounds = regenerateRemainingRounds(
             lockedRounds,
@@ -1478,9 +1542,9 @@ export const useSessionStore = create<SessionStore>()(
             state.rounds,
             state.playedRoundIndices,
           );
-          const gamesOffset = computeMinActiveEffectiveGames(
-            state.players,
-            lockedRounds,
+          const gamesOffset = Math.min(
+            MAX_GAMES_OFFSET,
+            computeMinActiveEffectiveGames(state.players, lockedRounds),
           );
           const usedIds = collectReferencedPlayerIds(
             state.players,
@@ -1718,7 +1782,7 @@ export const useSessionStore = create<SessionStore>()(
                 minActiveEffective
               ) {
                 nextGamesOffset = Math.min(
-                  100,
+                  MAX_GAMES_OFFSET,
                   minActiveEffective - scheduledInLocked,
                 );
               }
@@ -2168,11 +2232,26 @@ export const useSessionStore = create<SessionStore>()(
           }
         }
 
+        let maxJoinedAtRound = 0;
+
+        for (const player of players) {
+          if (
+            player.joinedAtRound !== undefined &&
+            player.joinedAtRound > maxJoinedAtRound
+          ) {
+            maxJoinedAtRound = player.joinedAtRound;
+          }
+        }
+
         const lastPlayedIndex =
           rounds.length > 0
             ? Math.min(
                 rounds.length - 1,
-                Math.max(lastScoredIndex, clampedCurrentRoundIndex - 1),
+                Math.max(
+                  lastScoredIndex,
+                  clampedCurrentRoundIndex - 1,
+                  maxJoinedAtRound - 1,
+                ),
               )
             : -1;
         const playedRoundIndices: number[] =

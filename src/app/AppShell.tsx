@@ -426,7 +426,7 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={handleUndoImport}
-                  className="transition-fast inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-white/30 bg-white/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="transition-fast bg-surface-card text-primary hover:bg-surface-subtle inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg px-3 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   {COPY.share.undoImportCta}
                 </button>

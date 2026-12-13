@@ -1,4 +1,4 @@
-import { type RefObject, useMemo } from 'react';
+import { type RefObject, useMemo, useRef } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { calculatePlayerStats, MAX_PLAYERS, type PlayerStats } from '@/domain';
 import { BottomSheet } from '@/shared/ui';
@@ -27,6 +27,8 @@ export function RosterSheet({
     (state) => state.togglePlayerActive,
   );
   const resetPlayerNames = useSessionStore((state) => state.resetPlayerNames);
+  const addPlayerInputRef = useRef<HTMLInputElement | null>(null);
+  const rosterListRef = useRef<HTMLElement | null>(null);
 
   const activeCount = useMemo(
     () => players.filter((player) => player.active).length,
@@ -77,11 +79,13 @@ export function RosterSheet({
             playerCount={players.length}
             maxPlayers={MAX_PLAYERS}
             balanceTiers={balanceTiers}
+            inputRef={addPlayerInputRef}
             onAddPlayer={addPlayer}
           />
         </div>
 
         <section
+          ref={rosterListRef}
           aria-label="メンバー一覧"
           className="divide-border-subtle flex flex-col divide-y"
         >
@@ -102,7 +106,21 @@ export function RosterSheet({
           <div className="border-border-subtle flex justify-center border-t pt-2">
             <button
               type="button"
-              onClick={resetPlayerNames}
+              onClick={() => {
+                const addInput = addPlayerInputRef.current;
+
+                if (addInput && !addInput.disabled) {
+                  addInput.focus();
+                } else {
+                  rosterListRef.current
+                    ?.querySelector<HTMLInputElement>(
+                      'input[data-player-name-input="true"]',
+                    )
+                    ?.focus();
+                }
+
+                resetPlayerNames();
+              }}
               className="text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors duration-150"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

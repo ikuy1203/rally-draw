@@ -113,7 +113,7 @@ export class ErrorBoundary extends Component<
     );
 
     if (isInline) {
-      return <div className="py-4">{card}</div>;
+      return <div className="safe-x px-4 py-4">{card}</div>;
     }
 
     return (

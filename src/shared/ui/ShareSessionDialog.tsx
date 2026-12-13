@@ -97,6 +97,8 @@ export function ShareSessionDialog({
       active.closest('[role="dialog"]') === null
     ) {
       capturedOpenerRef.current = active;
+    } else {
+      capturedOpenerRef.current = null;
     }
   }, [open]);
 
@@ -235,13 +237,17 @@ export function ShareSessionDialog({
         <Dialog.Overlay className="bg-ink-primary/40 fixed inset-0 z-50 backdrop-blur-[2px]" />
         <Dialog.Content
           onCloseAutoFocus={(event) => {
+            const captured = capturedOpenerRef.current;
+            capturedOpenerRef.current = null;
             event.preventDefault();
 
             if (document.querySelector('[role="dialog"]') !== null) {
               return;
             }
 
-            const target = returnFocusRef?.current ?? capturedOpenerRef.current;
+            const fallback = returnFocusRef?.current ?? null;
+            const target =
+              captured && captured.isConnected ? captured : fallback;
 
             if (target && target.isConnected) {
               target.focus();
@@ -310,7 +316,7 @@ export function ShareSessionDialog({
               value={shareUrl}
               aria-label={COPY.share.modalTitle}
               onFocus={(event) => event.currentTarget.select()}
-              className="border-border-subtle bg-surface text-ink-primary focus:border-primary w-full rounded-xl border px-3 py-2.5 font-mono text-xs select-all focus:outline-none"
+              className="border-border-subtle bg-surface text-ink-primary focus:border-primary min-h-[44px] w-full rounded-xl border px-3 py-2.5 font-mono text-base select-all focus:outline-none sm:text-xs"
             />
           </div>
 

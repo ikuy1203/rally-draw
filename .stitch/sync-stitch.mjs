@@ -179,7 +179,7 @@ function extractProjectId(projectResource) {
   return rawName.replace(/^projects\//, '');
 }
 
-function findExistingScreenNode(nodes, spec, claimedNodeNames) {
+function findExistingScreenNode(nodes, spec, claimedNodeNames = new Set()) {
   const hint = spec.expectedPathHint.toLowerCase();
 
   return (
@@ -213,7 +213,7 @@ function findNewlyGeneratedScreenNode(nodes, spec, knownNodeNames) {
     return newReadyNode;
   }
 
-  return findExistingScreenNode(screenNodes, spec, knownNodeNames);
+  return findExistingScreenNode(screenNodes, spec);
 }
 
 async function ensureProject(apiKey) {

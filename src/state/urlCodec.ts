@@ -8,7 +8,6 @@ import {
   type Round,
   type SessionConfig,
   type SkillTier,
-  sortCourtIds,
 } from '@/domain';
 import { formatDefaultPlayerName, isDefaultPlayerName } from './labels';
 import {
@@ -20,19 +19,19 @@ import {
   isRecord,
   isSkillTier,
   isValidPlayerIdString,
-  MAX_PLAYER_ID_LENGTH,
+  MAX_GAMES_OFFSET,
   MAX_PLAYER_NAME_LENGTH,
   MAX_PLAYER_NUMBER,
+  MAX_SEED,
+  MAX_TARGET_ROUNDS,
+  MAX_TIMER_SECONDS,
+  MIN_TARGET_ROUNDS,
   stripUnsafeNameChars,
 } from './playerValidation';
 
 export const SHARE_WIRE_VERSION = 1 as const;
 export const MAX_SHARE_ENCODED_LENGTH = 16_384;
 const ALLOWED_WIRE_KEYS = new Set(['w', 'c', 'p', 'i', 'r', 's']);
-const MAX_BASE36_COMPACT_PLAYERS = 36;
-const MAX_TARGET_ROUNDS = 40;
-const MAX_TIMER_SECONDS = 7_200;
-const MAX_SEED = 2_147_483_647;
 const MAX_SCORE_ENTRIES = 240;
 const MATCH_ID_PATTERN = /^r\d{1,3}-C[1-6]$/;
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -109,7 +108,12 @@ export function extractScoresFromRounds(
 
   for (const round of rounds) {
     for (const match of round.matches) {
-      if (match.score) {
+      if (
+        match.score &&
+        MATCH_ID_PATTERN.test(match.matchId) &&
+        Number.isFinite(match.score.teamAScore) &&
+        Number.isFinite(match.score.teamBScore)
+      ) {
         scores[match.matchId] = {
           a: clampInt(match.score.teamAScore, 0, MAX_SCORE_VALUE),
           b: clampInt(match.score.teamBScore, 0, MAX_SCORE_VALUE),
@@ -145,13 +149,16 @@ function normalizeSnapshotForEncode(
   const targetRounds = clampInt(
     Number.isFinite(snapshot.config.targetRounds)
       ? snapshot.config.targetRounds
-      : 0,
-    0,
+      : MIN_TARGET_ROUNDS,
+    MIN_TARGET_ROUNDS,
     MAX_TARGET_ROUNDS,
   );
   const config: SessionConfig = {
     mode: snapshot.config.mode,
-    courtIds: sortCourtIds(snapshot.config.courtIds),
+    courtIds: ALL_COURT_IDS.slice(
+      0,
+      clampInt(snapshot.config.courtIds.length, 1, ALL_COURT_IDS.length),
+    ),
     targetRounds,
     timerSeconds: clampInt(
       Number.isFinite(snapshot.config.timerSeconds)
@@ -185,7 +192,7 @@ function normalizeSnapshotForEncode(
         joinedAtRound?: number;
         gamesOffset?: number;
       } = {
-        id: player.id.slice(0, MAX_PLAYER_ID_LENGTH),
+        id: isValidPlayerIdString(player.id) ? player.id : `p${number}`,
         number,
         name:
           stripUnsafeNameChars(player.name)
@@ -214,18 +221,41 @@ function normalizeSnapshotForEncode(
         player.gamesOffset !== undefined &&
         Number.isFinite(player.gamesOffset)
       ) {
-        compact.gamesOffset = clampInt(player.gamesOffset, 0, 100);
+        compact.gamesOffset = clampInt(player.gamesOffset, 0, MAX_GAMES_OFFSET);
       }
 
       return compact;
     });
 
   const normalizedScores: Record<string, SharedScoreEntry> = {};
+  let scoreCount = 0;
+  const setNormalizedScore = (matchId: string, a: number, b: number): void => {
+    const hasExisting = Object.prototype.hasOwnProperty.call(
+      normalizedScores,
+      matchId,
+    );
 
-  if (snapshot.rounds !== undefined) {
-    for (const [idx, round] of snapshot.rounds
-      .slice(0, MAX_TARGET_ROUNDS)
-      .entries()) {
+    if (!hasExisting && scoreCount >= MAX_SCORE_ENTRIES) {
+      return;
+    }
+
+    if (!hasExisting) {
+      scoreCount += 1;
+    }
+
+    normalizedScores[matchId] = {
+      a: clampInt(a, 0, MAX_SCORE_VALUE),
+      b: clampInt(b, 0, MAX_SCORE_VALUE),
+    };
+  };
+
+  const slicedRounds =
+    snapshot.rounds !== undefined
+      ? snapshot.rounds.slice(0, targetRounds)
+      : undefined;
+
+  if (slicedRounds !== undefined) {
+    for (const [idx, round] of slicedRounds.entries()) {
       for (const match of round.matches) {
         const canonicalMatchId = `r${idx}-${match.courtId}`;
 
@@ -235,10 +265,11 @@ function normalizeSnapshotForEncode(
           Number.isFinite(match.score.teamAScore) &&
           Number.isFinite(match.score.teamBScore)
         ) {
-          normalizedScores[canonicalMatchId] = {
-            a: clampInt(match.score.teamAScore, 0, MAX_SCORE_VALUE),
-            b: clampInt(match.score.teamBScore, 0, MAX_SCORE_VALUE),
-          };
+          setNormalizedScore(
+            canonicalMatchId,
+            match.score.teamAScore,
+            match.score.teamBScore,
+          );
         }
       }
     }
@@ -251,17 +282,15 @@ function normalizeSnapshotForEncode(
         Number.isFinite(entry.a) &&
         Number.isFinite(entry.b)
       ) {
-        normalizedScores[matchId] = {
-          a: clampInt(entry.a, 0, MAX_SCORE_VALUE),
-          b: clampInt(entry.b, 0, MAX_SCORE_VALUE),
-        };
+        setNormalizedScore(matchId, entry.a, entry.b);
       }
     }
   }
 
   const normalizedRounds: Round[] | undefined =
-    snapshot.rounds !== undefined
-      ? snapshot.rounds.slice(0, MAX_TARGET_ROUNDS).map((round, idx) => ({
+    slicedRounds !== undefined &&
+    slicedRounds.every((round) => round.matches.length > 0)
+      ? slicedRounds.map((round, idx) => ({
           roundIndex: idx,
           matches: round.matches.map((match) => ({
             matchId: `r${idx}-${match.courtId}`,
@@ -277,7 +306,7 @@ function normalizeSnapshotForEncode(
         }))
       : undefined;
 
-  const maxRoundIndex = targetRounds > 0 ? targetRounds - 1 : 0;
+  const maxRoundIndex = targetRounds - 1;
   const currentRoundIndex = clampInt(
     Number.isFinite(snapshot.currentRoundIndex)
       ? snapshot.currentRoundIndex
@@ -302,7 +331,7 @@ function normalizeSnapshotForEncode(
     result.rounds = normalizedRounds;
   }
 
-  if (Object.keys(normalizedScores).length > 0) {
+  if (scoreCount > 0) {
     result.scores = normalizedScores;
   }
 
@@ -374,12 +403,10 @@ function encodeCompactRounds(
   }
 
   const expectedTeamSize = mode === 'doubles' ? 2 : 1;
-  // Single-character base-36 indices (0-9, a-z) only represent up to 36 players.
-  const canUseBase36Indices = players.length <= MAX_BASE36_COMPACT_PLAYERS;
 
   return rounds.map((round) => {
     const playingSet = new Set<string>();
-    let canUseCompactMatchString = canUseBase36Indices;
+    let canUseCompactMatchString = true;
 
     for (const match of round.matches) {
       if (
@@ -543,7 +570,11 @@ function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
   return {
     mode: rawModeBit === 1 ? 'singles' : 'doubles',
     courtIds: ALL_COURT_IDS.slice(0, rawCourtNumbers.length),
-    targetRounds: clampInt(rawTargetRounds, 0, MAX_TARGET_ROUNDS),
+    targetRounds: clampInt(
+      rawTargetRounds,
+      MIN_TARGET_ROUNDS,
+      MAX_TARGET_ROUNDS,
+    ),
     timerSeconds: clampInt(rawTimerSeconds, 0, MAX_TIMER_SECONDS),
     balanceTiers: rawBalanceBit === 1,
     seed: clampInt(rawSeed, 0, MAX_SEED),
@@ -694,7 +725,7 @@ function validateCompactPlayers(
       }
 
       if (rawGamesOffset !== null && rawGamesOffset !== undefined) {
-        built.gamesOffset = clampInt(rawGamesOffset, 0, 100);
+        built.gamesOffset = clampInt(rawGamesOffset, 0, MAX_GAMES_OFFSET);
       }
 
       player = built;
@@ -846,12 +877,13 @@ function validateCompactRounds(
   rawRounds: unknown,
   players: readonly SharedPlayerSnapshot[],
   mode: MatchMode,
+  targetRounds: number,
 ): Round[] | undefined | null {
   if (rawRounds === undefined) {
     return undefined;
   }
 
-  if (!Array.isArray(rawRounds) || rawRounds.length > MAX_TARGET_ROUNDS) {
+  if (!Array.isArray(rawRounds) || rawRounds.length > targetRounds) {
     return null;
   }
 
@@ -1201,10 +1233,15 @@ export function decodeSessionShare(
     return null;
   }
 
-  const maxRoundIndex = config.targetRounds > 0 ? config.targetRounds - 1 : 0;
+  const maxRoundIndex = config.targetRounds - 1;
   const currentRoundIndex = clampInt(parsed['i'], 0, maxRoundIndex);
 
-  const rounds = validateCompactRounds(parsed['r'], players, config.mode);
+  const rounds = validateCompactRounds(
+    parsed['r'],
+    players,
+    config.mode,
+    config.targetRounds,
+  );
 
   if (rounds === null) {
     return null;

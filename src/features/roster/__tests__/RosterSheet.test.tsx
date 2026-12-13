@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_PLAYERS } from '@/domain';
@@ -28,18 +35,19 @@ describe('RosterSheet', () => {
     expect(within(dialog).getByText('参加中 8名 / 全8名')).toBeInTheDocument();
     expect(within(dialog).getAllByText('10試合')).toHaveLength(8);
     expect(
-      within(dialog).queryByRole('group', { name: /レベル/ }),
+      within(dialog).queryByRole('group', { name: /ランク/ }),
     ).not.toBeInTheDocument();
     expect(
       within(dialog).queryByRole('button', { name: '名前を初期状態に戻す' }),
     ).not.toBeInTheDocument();
   });
 
-  it('renames a player, reveals the reset names action, and resets all names to defaults', async () => {
+  it('renames a player, reveals the reset names action, resets all names, and moves focus to a surviving sheet control', async () => {
     const user = userEvent.setup();
     render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
     const player1Input = screen.getByLabelText('#1 の名前');
+    const addInput = screen.getByLabelText('途中参加の名前');
 
     await user.clear(player1Input);
     await user.type(player1Input, '佐藤 健太');
@@ -58,6 +66,55 @@ describe('RosterSheet', () => {
     expect(
       screen.queryByRole('button', { name: '名前を初期状態に戻す' }),
     ).not.toBeInTheDocument();
+    expect(addInput).toHaveFocus();
+  });
+
+  it('ignores Enter and Escape during IME composition and reverts character-by-character clearing to pre-edit name on blur', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤 健太' });
+
+    render(<RosterSheet open={true} onOpenChange={onOpenChange} />);
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+
+    await user.click(player1Input);
+    fireEvent.change(player1Input, { target: { value: 'さとう' } });
+
+    // Enter and Escape while IME is composing (isComposing or keyCode 229) must be ignored
+    fireEvent.keyDown(player1Input, {
+      key: 'Enter',
+      isComposing: true,
+    });
+    expect(player1Input).toHaveFocus();
+    expect(player1Input).toHaveValue('さとう');
+
+    fireEvent.keyDown(player1Input, {
+      key: 'Escape',
+      isComposing: true,
+    });
+    expect(player1Input).toHaveFocus();
+    expect(player1Input).toHaveValue('さとう');
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(player1Input, {
+      key: 'Enter',
+      keyCode: 229,
+    });
+    expect(player1Input).toHaveFocus();
+
+    // Character-by-character deletion down to empty leaves a 1-char fragment in onChange,
+    // which onBlur must revert back to preEditNameRef ('佐藤 健太')
+    fireEvent.change(player1Input, { target: { value: 'さ' } });
+    expect(useSessionStore.getState().players[0]?.name).toBe('さ');
+
+    fireEvent.change(player1Input, { target: { value: '' } });
+    expect(player1Input).toHaveValue('');
+
+    fireEvent.blur(player1Input);
+
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐藤 健太');
+    expect(player1Input).toHaveValue('佐藤 健太');
   });
 
   it('reverts a partial rename on Escape without dismissing RosterSheet, and dismisses on second Escape', async () => {
@@ -127,7 +184,8 @@ describe('RosterSheet', () => {
 
     // Custom late-joiner with tier A
     const addInput = screen.getByLabelText('途中参加の名前');
-    const tierAButton = screen.getByRole('button', { name: 'レベル A' });
+    expect(screen.getByRole('group', { name: 'ランク' })).toBeInTheDocument();
+    const tierAButton = screen.getByRole('button', { name: 'ランク A' });
 
     await user.click(tierAButton);
     await user.type(addInput, '途中 太郎');
@@ -211,15 +269,19 @@ describe('RosterSheet', () => {
     render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
     expect(
-      screen.queryByRole('button', { name: 'メンバー 1のレベル A' }),
+      screen.queryByRole('button', { name: 'メンバー 1のランク A' }),
     ).not.toBeInTheDocument();
 
     act(() => {
       useSessionStore.getState().updateSetup({ balanceTiers: true });
     });
 
+    expect(
+      screen.getByRole('group', { name: 'メンバー 1のランク' }),
+    ).toBeInTheDocument();
+
     const tierAButton = screen.getByRole('button', {
-      name: 'メンバー 1のレベル A',
+      name: 'メンバー 1のランク A',
     });
 
     await user.click(tierAButton);
@@ -228,7 +290,7 @@ describe('RosterSheet', () => {
     expect(tierAButton).toHaveAttribute('aria-pressed', 'true');
 
     const tierCButton = screen.getByRole('button', {
-      name: 'メンバー 1のレベル C',
+      name: 'メンバー 1のランク C',
     });
 
     await user.click(tierCButton);

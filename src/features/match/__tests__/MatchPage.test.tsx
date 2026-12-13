@@ -227,7 +227,28 @@ describe('MatchPage', () => {
 
     await user.keyboard('{End}');
     expect(roundBtns[2]).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('最終試合')).toBeInTheDocument();
+    const finalRoundBadge = screen.getByText('最終試合');
+    expect(finalRoundBadge).toBeInTheDocument();
+    expect(finalRoundBadge).not.toHaveAttribute('role');
+
+    // Recorded scores are reflected in round-picker button aria-labels
+    const round0Match = useSessionStore.getState().rounds[0]?.matches[0];
+
+    if (!round0Match) {
+      throw new Error('Expected round 0 match');
+    }
+
+    act(() => {
+      useSessionStore
+        .getState()
+        .recordMatchScore(0, round0Match.matchId, 21, 17);
+    });
+    expect(
+      within(picker).getByRole('button', { name: '第1試合（記録済）' }),
+    ).toBeInTheDocument();
+    expect(
+      within(picker).getByRole('button', { name: '第2試合' }),
+    ).toBeInTheDocument();
 
     // Close picker by activating a round button -> focus returns to round toggle button
     roundBtns[1]?.focus();
@@ -340,6 +361,7 @@ describe('MatchPage', () => {
     const clearBtn = screen.getByRole('button', {
       name: '#1 佐藤 のハイライトを解除',
     });
+    expect(clearBtn).toHaveClass('min-w-0', 'max-w-full');
 
     await user.click(clearBtn);
 
@@ -361,7 +383,7 @@ describe('MatchPage', () => {
     await user.click(defaultClearBtn);
   });
 
-  it('records, updates, and clears match scores through ScoreEntryModal', async () => {
+  it('records, updates, and clears match scores through ScoreEntryModal and clears stale modal on round change', async () => {
     const user = userEvent.setup();
 
     useSessionStore.getState().updateSetup({
@@ -371,6 +393,22 @@ describe('MatchPage', () => {
     });
 
     renderMatchPage();
+
+    // Changing rounds while ScoreEntryModal is open clears editingMatch so returning to Round 1 does not resurrect it
+    await user.click(
+      screen.getByRole('button', { name: '第1コート スコア入力' }),
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    act(() => {
+      useSessionStore.getState().setRound(1);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    act(() => {
+      useSessionStore.getState().setRound(0);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole('button', { name: '第1コート スコア入力' }),
@@ -531,15 +569,21 @@ describe('MatchPage', () => {
       expect(screen.getByRole('button', { name: 'メニュー' })).toHaveFocus();
     });
 
-    // 6. Two-step reset session confirmation navigates back to '/'
+    // 6. Two-step reset session confirmation preserves focus and navigates back to '/'
     await user.click(screen.getByRole('button', { name: 'メニュー' }));
     await user.click(screen.getByRole('button', { name: '最初からやり直す' }));
-    await user.click(screen.getByRole('button', { name: 'キャンセル' }));
-    expect(
-      screen.getByRole('button', { name: '最初からやり直す' }),
-    ).toBeInTheDocument();
+    const cancelMenuResetBtn = screen.getByRole('button', {
+      name: 'キャンセル',
+    });
+    expect(cancelMenuResetBtn).toHaveFocus();
+    await user.click(cancelMenuResetBtn);
+    const restoredMenuResetBtn = screen.getByRole('button', {
+      name: '最初からやり直す',
+    });
+    expect(restoredMenuResetBtn).toBeInTheDocument();
+    expect(restoredMenuResetBtn).toHaveFocus();
 
-    await user.click(screen.getByRole('button', { name: '最初からやり直す' }));
+    await user.click(restoredMenuResetBtn);
     await user.click(screen.getByRole('button', { name: '初期化する' }));
 
     expect(screen.getByTestId('setup-route')).toBeInTheDocument();
