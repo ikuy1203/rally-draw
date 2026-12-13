@@ -132,7 +132,7 @@ export function CourtCard({
             type="button"
             onClick={() => onOpenScoreModal(match)}
             data-testid={`court-score-${match.courtId}`}
-            aria-label={`${courtName} スコア編集`}
+            aria-label={`${match.score.teamAScore} - ${match.score.teamBScore}（${courtName} スコア編集）`}
             className="bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-3.5 font-mono text-sm font-bold tabular-nums transition-colors duration-150 motion-reduce:transition-none"
           >
             {match.score.teamAScore} - {match.score.teamBScore}

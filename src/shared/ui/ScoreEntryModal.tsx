@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { type CourtMatch, MAX_SCORE_VALUE, type Player } from '@/domain';
@@ -135,9 +135,12 @@ function ScoreEntryForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="border-border-subtle bg-surface flex flex-col items-center gap-2.5 rounded-2xl border p-3.5">
           <div className="text-center">
-            <div className="text-ink-secondary text-xs font-semibold">
-              上段ペア
-            </div>
+            <label
+              htmlFor="score-input-team-a"
+              className="text-ink-secondary block text-xs font-semibold"
+            >
+              上段
+            </label>
             <div className="text-ink-primary mt-0.5 text-sm font-bold">
               {teamANames}
             </div>
@@ -147,7 +150,7 @@ function ScoreEntryForm({
             <button
               type="button"
               onClick={() => adjustScore(setScoreAInput, scoreAInput, -1)}
-              aria-label="チームA -1"
+              aria-label="上段 -1"
               className="transition-fast border-border-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <Minus className="h-4 w-4" aria-hidden="true" />
@@ -159,7 +162,6 @@ function ScoreEntryForm({
               inputMode="numeric"
               min={0}
               max={MAX_SCORE_VALUE}
-              aria-label="チームA"
               value={scoreAInput}
               onChange={(event) => setScoreAInput(event.target.value)}
               className="border-border-subtle bg-surface-card text-ink-primary text-mono-score focus:border-primary min-h-[44px] w-20 rounded-xl border py-2 text-center font-mono font-bold tabular-nums focus:outline-none"
@@ -168,7 +170,7 @@ function ScoreEntryForm({
             <button
               type="button"
               onClick={() => adjustScore(setScoreAInput, scoreAInput, 1)}
-              aria-label="チームA +1"
+              aria-label="上段 +1"
               className="transition-fast border-border-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -181,7 +183,7 @@ function ScoreEntryForm({
                 key={preset}
                 type="button"
                 onClick={() => setScoreAInput(String(preset))}
-                aria-label={`チームA ${preset}`}
+                aria-label={`上段 ${preset}`}
                 className={cn(
                   'transition-fast focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border px-3.5 font-mono text-xs font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2',
                   parsedA === preset
@@ -197,9 +199,12 @@ function ScoreEntryForm({
 
         <div className="border-border-subtle bg-surface flex flex-col items-center gap-2.5 rounded-2xl border p-3.5">
           <div className="text-center">
-            <div className="text-ink-secondary text-xs font-semibold">
-              下段ペア
-            </div>
+            <label
+              htmlFor="score-input-team-b"
+              className="text-ink-secondary block text-xs font-semibold"
+            >
+              下段
+            </label>
             <div className="text-ink-primary mt-0.5 text-sm font-bold">
               {teamBNames}
             </div>
@@ -209,7 +214,7 @@ function ScoreEntryForm({
             <button
               type="button"
               onClick={() => adjustScore(setScoreBInput, scoreBInput, -1)}
-              aria-label="チームB -1"
+              aria-label="下段 -1"
               className="transition-fast border-border-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <Minus className="h-4 w-4" aria-hidden="true" />
@@ -221,7 +226,6 @@ function ScoreEntryForm({
               inputMode="numeric"
               min={0}
               max={MAX_SCORE_VALUE}
-              aria-label="チームB"
               value={scoreBInput}
               onChange={(event) => setScoreBInput(event.target.value)}
               className="border-border-subtle bg-surface-card text-ink-primary text-mono-score focus:border-primary min-h-[44px] w-20 rounded-xl border py-2 text-center font-mono font-bold tabular-nums focus:outline-none"
@@ -230,7 +234,7 @@ function ScoreEntryForm({
             <button
               type="button"
               onClick={() => adjustScore(setScoreBInput, scoreBInput, 1)}
-              aria-label="チームB +1"
+              aria-label="下段 +1"
               className="transition-fast border-border-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -243,7 +247,7 @@ function ScoreEntryForm({
                 key={preset}
                 type="button"
                 onClick={() => setScoreBInput(String(preset))}
-                aria-label={`チームB ${preset}`}
+                aria-label={`下段 ${preset}`}
                 className={cn(
                   'transition-fast focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border px-3.5 font-mono text-xs font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2',
                   parsedB === preset
@@ -304,6 +308,19 @@ export function ScoreEntryModal({
   onClose,
 }: ScoreEntryModalProps) {
   const isOpen = open && match !== null && roundIndex !== null;
+  const capturedOpenerRef = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const active = document.activeElement;
+
+    if (active instanceof HTMLElement && active !== document.body) {
+      capturedOpenerRef.current = active;
+    }
+  }, [isOpen]);
 
   return (
     <Dialog.Root
@@ -316,7 +333,17 @@ export function ScoreEntryModal({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="bg-ink-primary/40 fixed inset-0 z-50 backdrop-blur-[2px]" />
-        <Dialog.Content className="border-border-subtle bg-surface-card text-ink-primary fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border p-5 shadow-2xl focus:outline-none">
+        <Dialog.Content
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const target = capturedOpenerRef.current;
+
+            if (target && target.isConnected) {
+              target.focus();
+            }
+          }}
+          className="border-border-subtle bg-surface-card text-ink-primary fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border p-5 shadow-2xl focus:outline-none"
+        >
           {match !== null && roundIndex !== null ? (
             <ScoreEntryForm
               key={`${roundIndex}-${match.matchId}-${match.score?.updatedAt ?? 'new'}`}

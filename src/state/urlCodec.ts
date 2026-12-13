@@ -11,7 +11,7 @@ import {
   type SkillTier,
   sortCourtIds,
 } from '@/domain';
-import { formatDefaultPlayerName } from './i18n';
+import { formatDefaultPlayerName, isDefaultPlayerName } from './i18n';
 import {
   arraysEqual,
   clampInt,
@@ -316,10 +316,10 @@ function normalizeSnapshotForEncode(
 type CompactPlayerEntry = number | string | readonly (string | number | null)[];
 
 function encodeCompactPlayer(player: SharedPlayerSnapshot): CompactPlayerEntry {
-  const defaultName = formatDefaultPlayerName(player.number);
+  const hasDefaultName = isDefaultPlayerName(player.name, player.number);
   const isDefaultIdentity =
     player.id === `p${player.number}` &&
-    player.name === defaultName &&
+    hasDefaultName &&
     player.active &&
     player.joinedAtRound === undefined &&
     player.gamesOffset === undefined;
@@ -337,7 +337,7 @@ function encodeCompactPlayer(player: SharedPlayerSnapshot): CompactPlayerEntry {
   const tuple: (string | number | null)[] = [
     player.id === `p${player.number}` ? '' : player.id,
     player.number,
-    player.name === defaultName ? '' : player.name,
+    hasDefaultName ? '' : player.name,
     player.tier ?? '',
     player.active ? 1 : 0,
   ];

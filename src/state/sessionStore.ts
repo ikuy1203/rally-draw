@@ -1010,13 +1010,16 @@ export const useSessionStore = create<SessionStore>()(
             preLockTailStash = null;
           }
 
-          const nextCourts =
+          const normalizedCourtCount =
             partial.courtCount !== undefined &&
             Number.isFinite(partial.courtCount)
-              ? ALL_COURT_IDS.slice(
-                  0,
-                  clampInt(partial.courtCount, 1, ALL_COURT_IDS.length),
-                )
+              ? clampInt(partial.courtCount, 1, ALL_COURT_IDS.length)
+              : undefined;
+          const nextCourts =
+            normalizedCourtCount !== undefined
+              ? normalizedCourtCount === state.config.courtIds.length
+                ? state.config.courtIds
+                : ALL_COURT_IDS.slice(0, normalizedCourtCount)
               : partial.courtIds !== undefined
                 ? sortCourtIds(partial.courtIds)
                 : state.config.courtIds;

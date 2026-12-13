@@ -52,7 +52,7 @@ export function FairnessSummaryCard({
     (player) => player.active && (player.gamesOffset ?? 0) > 0,
   );
   const gamesRangeLabel = hasGamesOffset
-    ? `補正済 (${fairness.minGames}〜${fairness.maxGames}試合)`
+    ? `実出場 ${fairness.minGames}〜${fairness.maxGames}試合`
     : `${fairness.minGames}〜${fairness.maxGames}試合`;
 
   const playerBars = useMemo(() => {
@@ -92,14 +92,21 @@ export function FairnessSummaryCard({
           <span className="text-label-sm text-ink-secondary font-semibold">
             試合数差
           </span>
-          <span
-            className={cn(
-              'text-headline-lg font-mono font-bold tabular-nums',
-              fairness.gamesSpread > 1 ? 'text-danger' : 'text-ink-primary',
-            )}
-          >
-            {fairness.gamesSpread}
-          </span>
+          <div className="flex items-baseline gap-1.5">
+            <span
+              className={cn(
+                'text-headline-lg font-mono font-bold tabular-nums',
+                fairness.gamesSpread > 1 ? 'text-danger' : 'text-ink-primary',
+              )}
+            >
+              {fairness.gamesSpread}
+            </span>
+            {hasGamesOffset ? (
+              <span className="text-label-sm text-ink-secondary font-semibold">
+                補正済
+              </span>
+            ) : null}
+          </div>
           <span className="text-label-sm text-ink-secondary font-mono tabular-nums">
             {gamesRangeLabel}
           </span>

@@ -429,7 +429,7 @@ export function AppShell() {
   return (
     <div className="bg-surface text-ink-primary flex min-h-dvh flex-col">
       {shareBannerStatus !== null ? (
-        <div className="safe-top safe-x mx-auto w-full max-w-[520px] px-4 pt-3 md:max-w-[920px]">
+        <div className="mx-auto w-full max-w-[520px] pt-[calc(0.75rem+env(safe-area-inset-top))] pr-[calc(1rem+env(safe-area-inset-right))] pl-[calc(1rem+env(safe-area-inset-left))] md:max-w-[920px]">
           <div
             role={shareBannerStatus === 'invalid' ? 'alert' : 'status'}
             className={cn(
@@ -468,11 +468,11 @@ export function AppShell() {
         </div>
       ) : null}
 
-      <div className="flex flex-1 flex-col">
+      <main className="flex flex-1 flex-col">
         <ErrorBoundary inline key={location.pathname}>
           <Outlet />
         </ErrorBoundary>
-      </div>
+      </main>
 
       <Dialog.Root
         open={pendingShareToken !== null}

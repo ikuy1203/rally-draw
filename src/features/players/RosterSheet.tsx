@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type RefObject, useMemo } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { calculatePlayerStats, MAX_PLAYERS, type PlayerStats } from '@/domain';
 import { BottomSheet } from '@/shared/ui';
@@ -9,9 +9,14 @@ import { PlayerRow } from './PlayerRow';
 export interface RosterSheetProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
-export function RosterSheet({ open, onOpenChange }: RosterSheetProps) {
+export function RosterSheet({
+  open,
+  onOpenChange,
+  returnFocusRef,
+}: RosterSheetProps) {
   const players = useSessionStore((state) => state.players);
   const rounds = useSessionStore((state) => state.rounds);
   const balanceTiers = useSessionStore((state) => state.config.balanceTiers);
@@ -48,6 +53,17 @@ export function RosterSheet({ open, onOpenChange }: RosterSheetProps) {
     <BottomSheet
       open={open}
       onOpenChange={onOpenChange}
+      returnFocusRef={returnFocusRef}
+      onEscapeKeyDown={(event) => {
+        const activeEl = document.activeElement;
+
+        if (
+          activeEl instanceof HTMLElement &&
+          activeEl.dataset.playerNameInput === 'true'
+        ) {
+          event.preventDefault();
+        }
+      }}
       title="メンバー調整"
       headerRight={
         <span className="bg-surface-subtle text-ink-secondary rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap tabular-nums">

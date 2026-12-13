@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
   AlertCircle,
@@ -215,6 +215,7 @@ export function MatchPage() {
   const reshuffleToastMessage = showReshuffleToast
     ? '残り試合を再シャッフルしました'
     : null;
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   return (
     <div className="bg-surface text-ink-primary flex flex-1 flex-col">
@@ -249,6 +250,7 @@ export function MatchPage() {
             </button>
 
             <button
+              ref={menuTriggerRef}
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="メニュー"
@@ -260,7 +262,7 @@ export function MatchPage() {
         </div>
       </header>
 
-      <div className="safe-x safe-bottom mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4 px-4 pt-4 pb-8 md:max-w-[920px]">
+      <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4 pt-4 pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(2rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] md:max-w-[920px]">
         {!isInsufficientOrEmpty && highlightedPlayer !== undefined ? (
           <div className="flex items-center justify-center">
             <button
@@ -393,6 +395,7 @@ export function MatchPage() {
         timerEnabled={timerEnabled}
         totalRounds={rounds.length}
         canReshuffle={canReshuffle}
+        returnFocusRef={menuTriggerRef}
         onOpenAnalytics={(tab) => {
           setAnalyticsTab(tab);
           setAnalyticsOpen(true);
@@ -416,6 +419,7 @@ export function MatchPage() {
         initialTab={analyticsTab}
         canReshuffle={canReshuffle}
         statusMessage={reshuffleToastMessage}
+        returnFocusRef={menuTriggerRef}
         onOpenShare={() => {
           setAnalyticsOpen(false);
           setShareOpen(true);
@@ -423,14 +427,18 @@ export function MatchPage() {
         onReshuffle={handleReshuffle}
       />
 
-      <ShareSessionDialog open={shareOpen} onOpenChange={setShareOpen} />
+      <ShareSessionDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        returnFocusRef={menuTriggerRef}
+      />
 
       <div
         role="status"
         aria-live="polite"
         aria-atomic="true"
         data-testid="reshuffle-toast-region"
-        className="safe-bottom pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center pr-[calc(1rem+env(safe-area-inset-right))] pl-[calc(1rem+env(safe-area-inset-left))]"
       >
         {reshuffleToastMessage !== null && !analyticsOpen ? (
           <div className="bg-primary text-surface-card flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold shadow-lg">

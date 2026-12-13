@@ -340,8 +340,8 @@ describe('AnalyticsSheet', () => {
       return;
     }
 
-    const teamAInput = within(scoreDialog).getByLabelText('チームA');
-    const teamBInput = within(scoreDialog).getByLabelText('チームB');
+    const teamAInput = within(scoreDialog).getByLabelText('上段');
+    const teamBInput = within(scoreDialog).getByLabelText('下段');
     const saveButton = within(scoreDialog).getByRole('button', {
       name: '保存',
     });
@@ -445,7 +445,7 @@ describe('AnalyticsSheet', () => {
     ).toBeInTheDocument();
   });
 
-  it('displays adjusted games range and バランス良好 pill when a late joiner has gamesOffset', () => {
+  it('displays adjusted gamesSpread and raw games range when a late joiner has gamesOffset', () => {
     const players: Player[] = [
       { id: 'p1', number: 1, name: 'P1', tier: 'B', active: true },
       { id: 'p2', number: 2, name: 'P2', tier: 'B', active: true },
@@ -531,7 +531,12 @@ describe('AnalyticsSheet', () => {
     expect(screen.getByTestId('fairness-health-pill')).toHaveTextContent(
       'バランス良好',
     );
-    expect(screen.getByText('補正済 (1〜4試合)')).toBeInTheDocument();
+    const spreadCard = screen.getByText('試合数差').closest('div');
+
+    expect(spreadCard).not.toBeNull();
+    expect(spreadCard).toHaveTextContent('1');
+    expect(spreadCard).toHaveTextContent('補正済');
+    expect(spreadCard).toHaveTextContent('実出場 1〜4試合');
   });
 
   it('flags 要確認 fairness state on duplicates or excessive sit-outs and renders placeholders in singles', () => {

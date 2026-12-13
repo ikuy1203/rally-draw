@@ -1,7 +1,9 @@
 import {
   Component,
   type ReactNode,
+  type RefObject,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,6 +24,7 @@ import {
 export interface ShareSessionDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 type CopyStatus = 'idle' | 'copied' | 'failed';
@@ -71,6 +74,7 @@ class QrErrorBoundary extends Component<
 export function ShareSessionDialog({
   open,
   onOpenChange,
+  returnFocusRef,
 }: ShareSessionDialogProps) {
   const config = useSessionStore((state) => state.config);
   const players = useSessionStore((state) => state.players);
@@ -79,8 +83,25 @@ export function ShareSessionDialog({
 
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
   const feedbackTimerRef = useRef<number | null>(null);
+  const capturedOpenerRef = useRef<HTMLElement | null>(null);
 
   const t = COPY;
+
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const active = document.activeElement;
+
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest('[role="dialog"]') === null
+    ) {
+      capturedOpenerRef.current = active;
+    }
+  }, [open]);
 
   useEffect(() => {
     return () => {
@@ -216,7 +237,22 @@ export function ShareSessionDialog({
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="bg-ink-primary/40 fixed inset-0 z-50 backdrop-blur-[2px]" />
-        <Dialog.Content className="border-border-subtle bg-surface-card text-ink-primary fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border p-5 shadow-2xl focus:outline-none">
+        <Dialog.Content
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+
+            if (document.querySelector('[role="dialog"]') !== null) {
+              return;
+            }
+
+            const target = returnFocusRef?.current ?? capturedOpenerRef.current;
+
+            if (target && target.isConnected) {
+              target.focus();
+            }
+          }}
+          className="border-border-subtle bg-surface-card text-ink-primary fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border p-5 shadow-2xl focus:outline-none"
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span

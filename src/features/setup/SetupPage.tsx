@@ -86,7 +86,7 @@ export function SetupPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col justify-between gap-6 px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col justify-between gap-6 pt-[calc(1.25rem+env(safe-area-inset-top))] pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))]">
       <div className="flex flex-col gap-4">
         <header className="flex items-center justify-between gap-2">
           <div className="flex shrink-0 items-center gap-2.5">

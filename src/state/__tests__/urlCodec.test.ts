@@ -6,6 +6,8 @@ import {
   encodeSessionShare,
   extractScoresFromRounds,
   MAX_SHARE_ENCODED_LENGTH,
+  SHARE_PAYLOAD_VERSION,
+  type SharedPlayerSnapshot,
   type SharedSessionSnapshot,
 } from '../urlCodec';
 
@@ -497,8 +499,73 @@ describe('urlCodec', () => {
       rounds: singlesRounds,
     };
 
-    expect(decodeSessionShare(encodeSessionShare(singlesSnapshot))).toEqual(
-      singlesSnapshot,
+    expect(decodeSessionShare(encodeSessionShare(singlesSnapshot))).toEqual({
+      ...singlesSnapshot,
+      players: [
+        { id: 'p1', number: 1, name: 'メンバー 1', tier: 'A', active: true },
+        { id: 'p2', number: 2, name: 'メンバー 2', tier: 'B', active: true },
+        { id: 'p3', number: 3, name: 'メンバー 3', tier: 'C', active: true },
+      ],
+    });
+
+    // Legacy 24-player 6-court 40-round snapshot with 15 scores & mixed tiers/offsets stays within 2,850-byte QR budget
+    const legacyPlayers24: SharedPlayerSnapshot[] = Array.from(
+      { length: 24 },
+      (_, idx) => {
+        const num = idx + 1;
+
+        return {
+          id: `p${num}`,
+          number: num,
+          name: `Player ${num}`,
+          tier: num % 3 === 0 ? 'A' : num % 5 === 0 ? 'C' : 'B',
+          active: true,
+          ...(num === 24 ? { joinedAtRound: 2, gamesOffset: 2 } : {}),
+        };
+      },
+    );
+    const config24: SessionConfig = {
+      mode: 'doubles',
+      courtIds: ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'],
+      targetRounds: 40,
+      timerSeconds: 600,
+      balanceTiers: true,
+      seed: 1,
+    };
+    const rounds24 = generateSchedule(
+      legacyPlayers24.map((p) => ({ ...p })),
+      config24,
+    );
+    const scores24: Record<string, { a: number; b: number }> = {};
+    let recordedCount = 0;
+
+    for (const round of rounds24) {
+      for (const match of round.matches) {
+        if (recordedCount < 15) {
+          scores24[match.matchId] = { a: 21, b: 17 };
+          recordedCount += 1;
+        }
+      }
+    }
+
+    const encodedLegacy24 = encodeSessionShare({
+      v: SHARE_PAYLOAD_VERSION,
+      config: config24,
+      players: legacyPlayers24,
+      currentRoundIndex: 3,
+      rounds: rounds24,
+      scores: scores24,
+    });
+    const fullUrlBytes = new TextEncoder().encode(
+      `https://rally-draw.example.com/match?share=${encodedLegacy24}`,
+    ).length;
+
+    expect(fullUrlBytes).toBeLessThanOrEqual(2850);
+    expect(decodeSessionShare(encodedLegacy24)?.players[0]?.name).toBe(
+      'メンバー 1',
+    );
+    expect(decodeSessionShare(encodedLegacy24)?.players[23]?.name).toBe(
+      'メンバー 24',
     );
   });
 

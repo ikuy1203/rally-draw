@@ -32,8 +32,8 @@ export function PlayerRow({
 
   const currentTier: SkillTier = player.tier ?? 'B';
   const gamesScheduled = stats?.gamesScheduled ?? 0;
-  const displayValue = editingValue ?? player.name;
   const displayName = formatPlayerDisplayName(player);
+  const displayValue = editingValue ?? displayName;
 
   return (
     <div className="flex flex-col gap-1.5 py-2">
@@ -47,11 +47,12 @@ export function PlayerRow({
             type="text"
             value={displayValue}
             maxLength={64}
+            data-player-name-input="true"
             aria-label={`#${player.number} の名前`}
             onFocus={() => {
               isCancellingRef.current = false;
               preEditNameRef.current = player.name;
-              setEditingValue(player.name);
+              setEditingValue(displayName);
             }}
             onChange={(event) => {
               const nextValue = event.target.value;
@@ -69,9 +70,15 @@ export function PlayerRow({
                 return;
               }
 
-              const trimmed = (editingValue ?? player.name).trim().slice(0, 64);
+              const trimmed = (editingValue ?? displayName).trim().slice(0, 64);
 
-              if (trimmed.length > 0) {
+              if (
+                trimmed.length > 0 &&
+                !(
+                  trimmed === displayName &&
+                  player.name === preEditNameRef.current
+                )
+              ) {
                 onUpdatePlayer(player.id, { name: trimmed });
               }
 

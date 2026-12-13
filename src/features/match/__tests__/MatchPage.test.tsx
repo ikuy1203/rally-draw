@@ -1,5 +1,12 @@
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { unlockTimerAudio } from '@/shared/lib/timerAudio';
@@ -178,9 +185,11 @@ describe('MatchPage', () => {
     expect(tabs[2]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('最終試合')).toBeInTheDocument();
 
-    // Close picker by clicking a tab directly
-    await user.click(tabs[1]!);
+    // Close picker by activating a tab -> focus returns to round toggle button
+    tabs[1]?.focus();
+    await user.keyboard('{Enter}');
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(roundToggleBtn).toHaveFocus();
     expect(
       screen.getByRole('heading', { level: 1, name: /第 2 試合/ }),
     ).toBeInTheDocument();
@@ -301,9 +310,8 @@ describe('MatchPage', () => {
 
     expect(dialog).toBeInTheDocument();
 
-    const spinbuttons = within(dialog).getAllByRole('spinbutton');
-    const teamAInput = spinbuttons[0]!;
-    const teamBInput = spinbuttons[1]!;
+    const teamAInput = within(dialog).getByRole('spinbutton', { name: '上段' });
+    const teamBInput = within(dialog).getByRole('spinbutton', { name: '下段' });
 
     await user.clear(teamAInput);
     await user.type(teamAInput, '21');
@@ -316,7 +324,7 @@ describe('MatchPage', () => {
     expect(screen.getByTestId('court-score-C1')).toHaveTextContent('21 - 18');
 
     const editButton = screen.getByRole('button', {
-      name: '第1コート スコア編集',
+      name: '21 - 18（第1コート スコア編集）',
     });
 
     await user.click(editButton);
@@ -409,21 +417,49 @@ describe('MatchPage', () => {
         name: '残り試合を再シャッフル',
       }),
     ).toBeDisabled();
+    // Menu close did not steal focus out of AnalyticsSheet during handoff
+    await waitFor(() => {
+      expect(analyticsDialog.contains(document.activeElement)).toBe(true);
+    });
     await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メニュー' })).toHaveFocus();
+    });
+
+    // RosterSheet restores focus to its opener on close
+    const rosterBtn = screen.getByRole('button', { name: 'メンバー' });
+
+    await user.click(rosterBtn);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(rosterBtn).toHaveFocus();
+    });
 
     await user.click(screen.getByRole('button', { name: 'メニュー' }));
     expect(
       screen.getByRole('button', { name: '残り試合を再シャッフル' }),
     ).toBeDisabled();
     await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メニュー' })).toHaveFocus();
+    });
 
-    // 5. Open QR share dialog via menu
+    // 5. Open QR share dialog via menu -> keeps focus inside share dialog, returns focus to メニュー on close
     await user.click(screen.getByRole('button', { name: 'メニュー' }));
     await user.click(
       screen.getByRole('button', { name: 'QRコード・URLで共有' }),
     );
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const shareDialog = screen.getByRole('dialog');
+
+    expect(shareDialog).toBeInTheDocument();
+    await waitFor(() => {
+      expect(shareDialog.contains(document.activeElement)).toBe(true);
+    });
     await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メニュー' })).toHaveFocus();
+    });
 
     // 6. Two-step reset session confirmation navigates back to '/'
     await user.click(screen.getByRole('button', { name: 'メニュー' }));

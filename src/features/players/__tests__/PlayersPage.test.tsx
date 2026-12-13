@@ -60,9 +60,28 @@ describe('RosterSheet', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('reverts a partial rename on Escape without re-applying stale text on blur', async () => {
+  it('reverts a partial rename on Escape without dismissing RosterSheet, and dismisses on second Escape', async () => {
     const user = userEvent.setup();
-    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
+    const onOpenChange = vi.fn();
+
+    useSessionStore.setState((state) => ({
+      players: state.players.map((p) =>
+        p.id === 'p2' ? { ...p, name: 'Player 2' } : p,
+      ),
+    }));
+
+    render(<RosterSheet open={true} onOpenChange={onOpenChange} />);
+
+    // Legacy 'Player 2' renders normalized 'メンバー 2' in the input and preserves raw 'Player 2' if cancelled
+    const player2Input = screen.getByLabelText('#2 の名前');
+
+    expect(player2Input).toHaveValue('メンバー 2');
+    await user.click(player2Input);
+    await user.type(player2Input, '追記');
+    await user.keyboard('{Escape}');
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(player2Input).toHaveValue('メンバー 2');
+    expect(useSessionStore.getState().players[1]?.name).toBe('Player 2');
 
     const player1Input = screen.getByLabelText('#1 の名前');
 
@@ -74,6 +93,7 @@ describe('RosterSheet', () => {
 
     await user.keyboard('{Escape}');
 
+    expect(onOpenChange).not.toHaveBeenCalled();
     expect(player1Input).not.toHaveFocus();
     expect(player1Input).toHaveValue('メンバー 1');
     expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
@@ -91,6 +111,10 @@ describe('RosterSheet', () => {
 
     expect(player1Input).toHaveValue('確定名前');
     expect(useSessionStore.getState().players[0]?.name).toBe('確定名前');
+
+    // Pressing Escape when not editing a player name input dismisses the sheet normally
+    await user.keyboard('{Escape}');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('supports empty quick-add, custom late-joiner with tier when balanceTiers is enabled, and disables at MAX_PLAYERS', async () => {

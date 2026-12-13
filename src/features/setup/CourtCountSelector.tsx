@@ -20,10 +20,8 @@ export function CourtCountSelector({
   maxPlayableCourts,
   onSelectCourtCount,
 }: CourtCountSelectorProps) {
-  const selectedCourtCount = Math.max(
-    1,
-    Math.min(ALL_COURT_IDS.length, courtIds.length),
-  );
+  const selectedCourtCount =
+    courtIds.length <= 0 ? 0 : Math.min(ALL_COURT_IDS.length, courtIds.length);
   const playersNeeded = Math.max(0, minRequiredPlayers - activeCount);
 
   return (

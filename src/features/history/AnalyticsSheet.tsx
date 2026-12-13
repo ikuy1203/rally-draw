@@ -1,4 +1,10 @@
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Check, QrCode, Shuffle, X } from 'lucide-react';
 import { calculatePlayerStats, evaluateFairness } from '@/domain';
 import { cn } from '@/shared/lib/cn';
@@ -21,6 +27,7 @@ export interface AnalyticsSheetProps {
   readonly initialTab?: AnalyticsTab;
   readonly canReshuffle?: boolean;
   readonly statusMessage?: string | null;
+  readonly returnFocusRef?: RefObject<HTMLElement | null>;
   readonly onOpenShare?: () => void;
   readonly onReshuffle?: () => void;
 }
@@ -36,6 +43,7 @@ export function AnalyticsSheet({
   initialTab,
   canReshuffle = true,
   statusMessage = null,
+  returnFocusRef,
   onOpenShare,
   onReshuffle,
 }: AnalyticsSheetProps) {
@@ -158,6 +166,7 @@ export function AnalyticsSheet({
       <BottomSheet
         open={open}
         onOpenChange={onOpenChange}
+        returnFocusRef={returnFocusRef}
         title={sheetTitle}
         hideHeader
       >
@@ -264,7 +273,9 @@ export function AnalyticsSheet({
             <div
               className={cn(
                 'border-border-subtle grid gap-2 border-t pt-3',
-                onOpenShare && onReshuffle ? 'grid-cols-2' : 'grid-cols-1',
+                onOpenShare && onReshuffle
+                  ? 'grid-cols-1 min-[400px]:grid-cols-2'
+                  : 'grid-cols-1',
               )}
             >
               {onOpenShare ? (

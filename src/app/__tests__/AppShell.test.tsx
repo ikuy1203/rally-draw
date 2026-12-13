@@ -72,6 +72,9 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     );
 
     expect(screen.getByTestId('mock-setup-page')).toBeVisible();
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByTestId('mock-setup-page'),
+    );
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(
       screen.queryByRole('button', { name: /ダークモード|ライトモード/ }),
@@ -330,17 +333,17 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     expect(within(scoreDialog).getByText('第1コート スコア入力')).toBeVisible();
     expect(
-      within(scoreDialog).getByRole('spinbutton', { name: 'チームA' }),
+      within(scoreDialog).getByRole('spinbutton', { name: '上段' }),
     ).toHaveValue(19);
     expect(
-      within(scoreDialog).getByRole('spinbutton', { name: 'チームB' }),
+      within(scoreDialog).getByRole('spinbutton', { name: '下段' }),
     ).toHaveValue(17);
 
     fireEvent.click(
-      within(scoreDialog).getByRole('button', { name: 'チームA 21' }),
+      within(scoreDialog).getByRole('button', { name: '上段 21' }),
     );
     fireEvent.click(
-      within(scoreDialog).getByRole('button', { name: 'チームB +1' }),
+      within(scoreDialog).getByRole('button', { name: '下段 +1' }),
     );
     fireEvent.click(within(scoreDialog).getByRole('button', { name: '保存' }));
 

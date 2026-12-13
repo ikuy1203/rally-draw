@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type RefObject, useState } from 'react';
 import {
   ArrowLeft,
   Clock,
@@ -19,6 +19,7 @@ export interface MatchMenuSheetProps {
   readonly timerEnabled: boolean;
   readonly totalRounds: number;
   readonly canReshuffle?: boolean;
+  readonly returnFocusRef?: RefObject<HTMLElement | null>;
   readonly onOpenAnalytics: (tab: AnalyticsTab) => void;
   readonly onOpenShare: () => void;
   readonly onToggleTimer: () => void;
@@ -34,6 +35,7 @@ export function MatchMenuSheet({
   timerEnabled,
   totalRounds,
   canReshuffle = true,
+  returnFocusRef,
   onOpenAnalytics,
   onOpenShare,
   onToggleTimer,
@@ -54,7 +56,12 @@ export function MatchMenuSheet({
   };
 
   return (
-    <BottomSheet open={open} onOpenChange={handleOpenChange} title="メニュー">
+    <BottomSheet
+      open={open}
+      onOpenChange={handleOpenChange}
+      returnFocusRef={returnFocusRef}
+      title="メニュー"
+    >
       <div className="flex flex-col gap-2.5">
         <div className="border-border-subtle divide-border-subtle bg-surface-card flex flex-col divide-y overflow-hidden rounded-2xl border">
           <button

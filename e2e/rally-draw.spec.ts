@@ -80,7 +80,9 @@ async function recordCourtScore(
 ): Promise<void> {
   const courtName = formatCourtName(courtId);
   const trigger = page.getByRole('button', {
-    name: new RegExp(`^${courtName} スコア(入力|編集)$`),
+    name: new RegExp(
+      `^(?:${courtName} スコア入力|\\d+ - \\d+（${courtName} スコア編集）)$`,
+    ),
   });
 
   await trigger.click();
@@ -89,10 +91,10 @@ async function recordCourtScore(
 
   await expect(dialog).toBeVisible();
   await dialog
-    .getByRole('spinbutton', { name: 'チームA' })
+    .getByRole('spinbutton', { name: '上段' })
     .fill(String(teamAScore));
   await dialog
-    .getByRole('spinbutton', { name: 'チームB' })
+    .getByRole('spinbutton', { name: '下段' })
     .fill(String(teamBScore));
   await dialog.getByRole('button', { name: '保存' }).click();
   await expect(dialog).toHaveCount(0);
@@ -203,12 +205,20 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       page.getByRole('button', { name: '第1コート スコア入力' }),
     );
 
-    // Narrow 320px viewport check for header, sheets, and setup rows
+    // Narrow 320px viewport check for header, sheets (including inner scroll containers), and setup rows
     await page.setViewportSize({ width: 320, height: 667 });
     await assertNoHorizontalOverflow(page);
     await page.getByRole('button', { name: 'メンバー', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await assertNoHorizontalOverflow(page);
+    const rosterScrollOverflow = await page
+      .getByRole('dialog')
+      .evaluate((dialog) => {
+        const scroller = dialog.querySelector<HTMLElement>('.overflow-y-auto');
+
+        return scroller ? scroller.scrollWidth > scroller.clientWidth : false;
+      });
+    expect(rosterScrollOverflow).toBe(false);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -219,6 +229,14 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       .click();
     await expect(page.getByTestId('fairness-health-pill')).toBeVisible();
     await assertNoHorizontalOverflow(page);
+    const analyticsScrollOverflow = await page
+      .getByRole('dialog')
+      .evaluate((dialog) => {
+        const scroller = dialog.querySelector<HTMLElement>('.overflow-y-auto');
+
+        return scroller ? scroller.scrollWidth > scroller.clientWidth : false;
+      });
+    expect(analyticsScrollOverflow).toBe(false);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 

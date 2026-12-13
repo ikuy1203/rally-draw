@@ -21,6 +21,7 @@ export function RoundStrip({
   onExtendRounds,
 }: RoundStripProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerToggleRef = useRef<HTMLButtonElement | null>(null);
   const tabRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const totalRounds = rounds.length;
@@ -32,6 +33,14 @@ export function RoundStrip({
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
   ) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setPickerOpen(false);
+      pickerToggleRef.current?.focus();
+
+      return;
+    }
+
     if (rounds.length === 0) {
       return;
     }
@@ -78,6 +87,7 @@ export function RoundStrip({
 
         <h1 className="min-w-0 flex-1">
           <button
+            ref={pickerToggleRef}
             type="button"
             onClick={() => setPickerOpen((prev) => !prev)}
             aria-expanded={pickerOpen}
@@ -183,6 +193,7 @@ export function RoundStrip({
                 onClick={() => {
                   onSelectRound(round.roundIndex);
                   setPickerOpen(false);
+                  pickerToggleRef.current?.focus();
                 }}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
                 className={cn(

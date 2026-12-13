@@ -1638,7 +1638,7 @@ describe('sessionStore', () => {
     );
     expect(useSessionStore.getState().previousSessionBackup).not.toBeNull();
 
-    useSessionStore.getState().updatePlayer('p1', { name: 'Player 1' });
+    useSessionStore.getState().updatePlayer('p1', { name: 'メンバー 1' });
     useSessionStore.getState().updatePlayer('p1', { tier: 'B' });
     useSessionStore.getState().updatePlayer('p1', { name: '   ' });
     useSessionStore.getState().resetPlayerNames();
