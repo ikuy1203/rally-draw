@@ -1,7 +1,6 @@
 export {
   ALL_COURT_IDS,
   clampRound,
-  getDefaultTargetRounds,
   getEffectiveCourts,
   getExpectedMaxConsecutiveSitOuts,
   getMaxPlayableCourts,

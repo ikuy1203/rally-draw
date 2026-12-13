@@ -1,4 +1,5 @@
 export {
+  type AppCopy,
   COPY,
   formatCourtName,
   formatDefaultPlayerName,
@@ -7,8 +8,7 @@ export {
   isDefaultPlayerLabel,
   isDefaultPlayerName,
   resolvePlayerById,
-  type Translations,
-} from './i18n';
+} from './labels';
 export {
   createDefaultPlayers,
   createInitialSessionState,
@@ -29,7 +29,7 @@ export {
   encodeSessionShare,
   extractScoresFromRounds,
   MAX_SHARE_ENCODED_LENGTH,
-  SHARE_PAYLOAD_VERSION,
+  SHARE_WIRE_VERSION,
   type SharedPlayerSnapshot,
   type SharedScoreEntry,
   type SharedSessionSnapshot,

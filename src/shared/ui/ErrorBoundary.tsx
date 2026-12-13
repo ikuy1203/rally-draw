@@ -64,7 +64,6 @@ export class ErrorBoundary extends Component<
       return this.props.children;
     }
 
-    const t = COPY;
     const isInline = this.props.inline ?? false;
 
     const card = (
@@ -78,11 +77,11 @@ export class ErrorBoundary extends Component<
         </div>
 
         <h1 className="text-ink-primary text-xl font-bold tracking-tight">
-          {t.errorBoundary.title}
+          {COPY.errorBoundary.title}
         </h1>
 
         <p className="text-ink-secondary mt-2 text-sm leading-relaxed">
-          {t.errorBoundary.description}
+          {COPY.errorBoundary.description}
         </p>
 
         {this.state.errorMessage ? (
@@ -98,7 +97,7 @@ export class ErrorBoundary extends Component<
             className="transition-fast bg-primary text-surface-card focus-visible:outline-primary inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            <span>{t.errorBoundary.resetCta}</span>
+            <span>{COPY.errorBoundary.resetCta}</span>
           </button>
 
           <button
@@ -107,7 +106,7 @@ export class ErrorBoundary extends Component<
             className="transition-fast border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/50 focus-visible:outline-primary inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            <span>{t.errorBoundary.reloadCta}</span>
+            <span>{COPY.errorBoundary.reloadCta}</span>
           </button>
         </div>
       </div>

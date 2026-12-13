@@ -17,7 +17,7 @@ import {
   type Player,
   type Round,
 } from '@/domain';
-import { AnalyticsSheet, type AnalyticsTab } from '@/features/history';
+import { AnalyticsSheet, type AnalyticsTab } from '@/features/analytics';
 import { RosterSheet } from '@/features/players';
 import { cn } from '@/shared/lib/cn';
 import { ScoreEntryModal, ShareSessionDialog } from '@/shared/ui';

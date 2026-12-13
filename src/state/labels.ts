@@ -65,7 +65,7 @@ export function resolvePlayerById(
   );
 }
 
-export interface Translations {
+export interface AppCopy {
   readonly errorBoundary: {
     readonly title: string;
     readonly description: string;
@@ -93,7 +93,7 @@ export interface Translations {
   };
 }
 
-export const COPY: Translations = {
+export const COPY: AppCopy = {
   errorBoundary: {
     title: 'エラーが発生しました',
     description:

@@ -10,7 +10,7 @@ import {
   type SkillTier,
   sortCourtIds,
 } from '@/domain';
-import { formatDefaultPlayerName, isDefaultPlayerName } from './i18n';
+import { formatDefaultPlayerName, isDefaultPlayerName } from './labels';
 import {
   arraysEqual,
   clampInt,
@@ -28,8 +28,9 @@ import {
   stripUnsafeNameChars,
 } from './playerValidation';
 
-export const SHARE_PAYLOAD_VERSION = 2 as const;
+export const SHARE_WIRE_VERSION = 1 as const;
 export const MAX_SHARE_ENCODED_LENGTH = 16_384;
+const ALLOWED_WIRE_KEYS = new Set(['w', 'c', 'p', 'i', 'r', 's']);
 const MAX_BASE36_COMPACT_PLAYERS = 36;
 const MAX_TARGET_ROUNDS = 40;
 const MAX_TIMER_SECONDS = 7_200;
@@ -55,7 +56,6 @@ export interface SharedScoreEntry {
 }
 
 export interface SharedSessionSnapshot {
-  readonly v: 2;
   readonly config: SessionConfig;
   readonly players: readonly SharedPlayerSnapshot[];
   readonly currentRoundIndex: number;
@@ -289,14 +289,12 @@ function normalizeSnapshotForEncode(
   );
 
   const result: {
-    v: 2;
     config: SessionConfig;
     players: readonly SharedPlayerSnapshot[];
     currentRoundIndex: number;
     rounds?: readonly Round[];
     scores?: Record<string, SharedScoreEntry>;
   } = {
-    v: SHARE_PAYLOAD_VERSION,
     config,
     players,
     currentRoundIndex,
@@ -480,15 +478,15 @@ function encodeCompactRounds(
 }
 
 /**
- * Normalizes and clamps snapshot fields into the compact v2 base64url wire
- * format (`w: 2`).
+ * Normalizes and clamps snapshot fields into the compact base64url wire
+ * format (`w: 1`).
  *
  * Throws an `Error` if the encoded string exceeds `MAX_SHARE_ENCODED_LENGTH`.
  */
 export function encodeSessionShare(snapshot: SharedSessionSnapshot): string {
   const normalized = normalizeSnapshotForEncode(snapshot);
   const wire: Record<string, unknown> = {
-    w: SHARE_PAYLOAD_VERSION,
+    w: SHARE_WIRE_VERSION,
     c: [
       normalized.config.mode === 'singles' ? 1 : 0,
       normalized.config.courtIds.map((courtId) => Number(courtId.slice(1))),
@@ -581,9 +579,7 @@ function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
   if (
     !isFiniteNumber(rawTargetRounds) ||
     !isFiniteNumber(rawTimerSeconds) ||
-    (rawBalanceBit !== 0 &&
-      rawBalanceBit !== 1 &&
-      typeof rawBalanceBit !== 'boolean') ||
+    (rawBalanceBit !== 0 && rawBalanceBit !== 1) ||
     !isFiniteNumber(rawSeed)
   ) {
     return null;
@@ -594,7 +590,7 @@ function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
     courtIds: sortedCourts,
     targetRounds: clampInt(rawTargetRounds, 0, MAX_TARGET_ROUNDS),
     timerSeconds: clampInt(rawTimerSeconds, 0, MAX_TIMER_SECONDS),
-    balanceTiers: Boolean(rawBalanceBit),
+    balanceTiers: rawBalanceBit === 1,
     seed: clampInt(rawSeed, 0, MAX_SEED),
   };
 }
@@ -647,7 +643,7 @@ function validateCompactPlayers(
         active: true,
       };
     } else if (Array.isArray(item)) {
-      if (item.length < 4 || item.length > 7) {
+      if (item.length < 5 || item.length > 7) {
         return null;
       }
 
@@ -655,7 +651,7 @@ function validateCompactPlayers(
       const rawNumber: unknown = item[1];
       const rawName: unknown = item[2];
       const rawTier: unknown = item[3];
-      const rawActive: unknown = item.length >= 5 ? item[4] : 1;
+      const rawActive: unknown = item[4];
       const rawJoinedAt: unknown = item.length >= 6 ? item[5] : null;
       const rawGamesOffset: unknown = item.length >= 7 ? item[6] : null;
 
@@ -689,11 +685,7 @@ function validateCompactPlayers(
         return null;
       }
 
-      if (
-        rawActive !== 0 &&
-        rawActive !== 1 &&
-        typeof rawActive !== 'boolean'
-      ) {
+      if (rawActive !== 0 && rawActive !== 1) {
         return null;
       }
 
@@ -725,7 +717,7 @@ function validateCompactPlayers(
         id,
         number: num,
         name,
-        active: Boolean(rawActive),
+        active: rawActive === 1,
       };
 
       if (rawTier !== '') {
@@ -1172,38 +1164,20 @@ function validateCompactScores(
   const scores: Record<string, SharedScoreEntry> = {};
 
   for (const [matchId, value] of entries) {
-    if (!MATCH_ID_PATTERN.test(matchId)) {
+    if (
+      !MATCH_ID_PATTERN.test(matchId) ||
+      !Array.isArray(value) ||
+      value.length !== 2 ||
+      !isFiniteNumber(value[0]) ||
+      !isFiniteNumber(value[1])
+    ) {
       return null;
     }
 
-    if (Array.isArray(value)) {
-      if (
-        value.length !== 2 ||
-        !isFiniteNumber(value[0]) ||
-        !isFiniteNumber(value[1])
-      ) {
-        return null;
-      }
-
-      scores[matchId] = {
-        a: clampInt(value[0], 0, MAX_SCORE_VALUE),
-        b: clampInt(value[1], 0, MAX_SCORE_VALUE),
-      };
-    } else if (isRecord(value) && !hasForbiddenObjectKey(value)) {
-      const rawA = value['a'];
-      const rawB = value['b'];
-
-      if (!isFiniteNumber(rawA) || !isFiniteNumber(rawB)) {
-        return null;
-      }
-
-      scores[matchId] = {
-        a: clampInt(rawA, 0, MAX_SCORE_VALUE),
-        b: clampInt(rawB, 0, MAX_SCORE_VALUE),
-      };
-    } else {
-      return null;
-    }
+    scores[matchId] = {
+      a: clampInt(value[0], 0, MAX_SCORE_VALUE),
+      b: clampInt(value[1], 0, MAX_SCORE_VALUE),
+    };
   }
 
   return scores;
@@ -1217,14 +1191,12 @@ function buildDecodedSnapshot(
   scores: Record<string, SharedScoreEntry> | undefined,
 ): SharedSessionSnapshot {
   const result: {
-    v: 2;
     config: SessionConfig;
     players: readonly SharedPlayerSnapshot[];
     currentRoundIndex: number;
     rounds?: readonly Round[];
     scores?: Record<string, SharedScoreEntry>;
   } = {
-    v: SHARE_PAYLOAD_VERSION,
     config,
     players,
     currentRoundIndex,
@@ -1242,7 +1214,7 @@ function buildDecodedSnapshot(
 }
 
 /**
- * Decodes compact (`w: 2`) share payloads, rejecting malformed, duplicate, or
+ * Decodes compact (`w: 1`) share payloads, rejecting malformed, duplicate, or
  * prototype-pollution inputs.
  *
  * Never throws; returns `null` when the input is invalid.
@@ -1273,7 +1245,10 @@ export function decodeSessionShare(
     return null;
   }
 
-  if (parsed['w'] !== SHARE_PAYLOAD_VERSION || parsed['v'] !== undefined) {
+  if (
+    parsed['w'] !== SHARE_WIRE_VERSION ||
+    Object.keys(parsed).some((key) => !ALLOWED_WIRE_KEYS.has(key))
+  ) {
     return null;
   }
 

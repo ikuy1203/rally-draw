@@ -9,7 +9,7 @@ import {
   Shuffle,
   Trophy,
 } from 'lucide-react';
-import type { AnalyticsTab } from '@/features/history';
+import type { AnalyticsTab } from '@/features/analytics';
 import { BottomSheet } from '@/shared/ui';
 import { MAX_TARGET_ROUNDS } from '@/state';
 

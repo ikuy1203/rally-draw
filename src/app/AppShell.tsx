@@ -99,8 +99,6 @@ export function AppShell() {
   const shareBannerStatus = getShareBannerStatus(location.state);
   const pendingShareToken = getPendingShareToken(location.state);
 
-  const t = COPY;
-
   // Keep timer reconciliation and Wake Lock at the shell level so route
   // navigation does not interrupt active countdowns.
   useEffect(() => {
@@ -417,10 +415,10 @@ export function AppShell() {
           >
             <span>
               {shareBannerStatus === 'imported'
-                ? t.share.importedBanner
+                ? COPY.share.importedBanner
                 : shareBannerStatus === 'restored'
-                  ? t.share.restoredBanner
-                  : t.share.invalidShareBanner}
+                  ? COPY.share.restoredBanner
+                  : COPY.share.invalidShareBanner}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
               {shareBannerStatus === 'imported' &&
@@ -430,13 +428,13 @@ export function AppShell() {
                   onClick={handleUndoImport}
                   className="transition-fast inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-white/30 bg-white/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
-                  {t.share.undoImportCta}
+                  {COPY.share.undoImportCta}
                 </button>
               ) : null}
               <button
                 type="button"
                 onClick={handleDismissShareBanner}
-                aria-label={t.share.dismiss}
+                aria-label={COPY.share.dismiss}
                 className="transition-fast inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -465,12 +463,12 @@ export function AppShell() {
           <Dialog.Content className="border-border-subtle bg-surface-card text-ink-primary fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border p-5 shadow-2xl focus:outline-none">
             <div className="flex items-start justify-between gap-3">
               <Dialog.Title className="text-ink-primary text-lg font-bold tracking-tight">
-                {t.share.confirmImportTitle}
+                {COPY.share.confirmImportTitle}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
                   type="button"
-                  aria-label={t.share.closeButton}
+                  aria-label={COPY.share.closeButton}
                   className="transition-fast border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/50 focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
@@ -479,7 +477,7 @@ export function AppShell() {
             </div>
 
             <Dialog.Description className="text-ink-secondary mt-3 text-sm leading-relaxed">
-              {t.share.confirmImportDescription}
+              {COPY.share.confirmImportDescription}
             </Dialog.Description>
 
             <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:justify-end">
@@ -488,7 +486,7 @@ export function AppShell() {
                   type="button"
                   className="transition-fast border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/50 focus-visible:outline-primary inline-flex min-h-[44px] items-center justify-center rounded-xl border px-4 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
-                  {t.share.cancelImportCta}
+                  {COPY.share.cancelImportCta}
                 </button>
               </Dialog.Close>
 
@@ -497,7 +495,7 @@ export function AppShell() {
                 onClick={handleConfirmImport}
                 className="transition-fast bg-primary text-surface-card focus-visible:outline-primary inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-sm font-bold hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2"
               >
-                {t.share.confirmImportCta}
+                {COPY.share.confirmImportCta}
               </button>
             </div>
           </Dialog.Content>

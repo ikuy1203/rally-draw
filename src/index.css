@@ -85,26 +85,10 @@
     padding-right: env(safe-area-inset-right);
   }
 
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-
   .transition-fast {
     transition-property:
       transform, opacity, background-color, border-color, color;
     transition-duration: 150ms;
-    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  }
-
-  .transition-normal {
-    transition-property:
-      transform, opacity, background-color, border-color, color;
-    transition-duration: 220ms;
     transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   }
 }

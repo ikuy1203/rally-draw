@@ -24,7 +24,7 @@ import {
   type SkillTier,
   sortCourtIds,
 } from '@/domain';
-import { formatDefaultPlayerName, isDefaultPlayerName } from './i18n';
+import { formatDefaultPlayerName, isDefaultPlayerName } from './labels';
 import {
   arraysEqual,
   clampInt,
@@ -45,7 +45,7 @@ import {
   type SharedSessionSnapshot,
 } from './urlCodec';
 
-export const SESSION_STORAGE_KEY = 'rally-draw-session-v2';
+export const SESSION_STORAGE_KEY = 'rally-draw-session';
 export const MAX_TARGET_ROUNDS = 40;
 const MAX_TIMER_SECONDS = 7_200;
 
@@ -56,7 +56,6 @@ export interface SetupPatch {
   readonly targetRounds?: number;
   readonly timerSeconds?: number;
   readonly balanceTiers?: boolean;
-  readonly resetSeed?: boolean;
 }
 
 export interface SessionBackupSnapshot {
@@ -1053,11 +1052,6 @@ export const useSessionStore = create<SessionStore>()(
           const balanceTiersChanged =
             nextBalanceTiers !== state.config.balanceTiers;
 
-          const nextSeed = partial.resetSeed
-            ? state.config.seed + 1
-            : state.config.seed;
-          const seedChanged = nextSeed !== state.config.seed;
-
           let nextPlayers = state.players;
           let nextPlayerSeq = Math.max(
             state.nextPlayerSeq,
@@ -1262,14 +1256,13 @@ export const useSessionStore = create<SessionStore>()(
             targetRounds: nextTargetRounds,
             timerSeconds: nextTimerSeconds,
             balanceTiers: nextBalanceTiers,
-            seed: nextSeed,
+            seed: state.config.seed,
           };
 
           const hasRosterOrRuleChange =
             modeChanged ||
             courtsChanged ||
             balanceTiersChanged ||
-            seedChanged ||
             playersChanged;
 
           let nextRounds: Round[];
@@ -2292,10 +2285,8 @@ export const useSessionStore = create<SessionStore>()(
     }),
     {
       name: SESSION_STORAGE_KEY,
-      version: 2,
       storage: createSafePersistStorage(),
       partialize: (state): PersistedSessionState => toPersistedState(state),
-      migrate: (persistedState) => sanitizePersistedState(persistedState),
       merge: (persistedState, currentState) => ({
         ...currentState,
         ...sanitizePersistedState(persistedState),

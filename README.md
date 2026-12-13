@@ -19,7 +19,7 @@ Built around the unified **Clean Court Light** design system (`#f6f8f6` soft sag
 - **Optional Slim Countdown Timer**
   - Hidden by default to keep the Match Board calm; when enabled via `詳細オプション` or the `⋯` menu, renders a compact single-line `tabular-nums` countdown bar with Screen Wake Lock support.
 - **Local Persistence & QR / URL Snapshot Sharing**
-  - Automatically persists session state to `localStorage` (`rally-draw-session-v2`). Supports session snapshot sharing via QR code or `/match?share=` URL, complete with an overwrite confirmation dialog when an active session exists and one-click Undo after import.
+  - Automatically persists session state to `localStorage` (`rally-draw-session`). Supports session snapshot sharing via QR code or `/match?share=` URL, complete with an overwrite confirmation dialog when an active session exists and one-click Undo after import.
 - **Offline-First PWA**
   - Uses `vite-plugin-pwa` and a Workbox Service Worker to cache the app shell and assets for reliable offline operation in gymnasiums.
 
@@ -43,11 +43,10 @@ The codebase uses a feature-based layout centered on separation of concerns and 
 src/
 ├── app/         # App shell and 2-screen routing (/ -> SetupPage, /match -> MatchPage)
 ├── domain/      # UI-agnostic pure TypeScript domain layer (types, invariants, PRNG, dynamic scheduler, fairness metrics)
-├── state/       # Persisted Zustand store (sessionStore.ts), Japanese UI copy & helpers (i18n.ts), ?share= snapshot codec (urlCodec.ts)
-├── features/    # Feature UI modules (setup / match / players RosterSheet / history AnalyticsSheet)
-├── shared/      # Shared UI primitives (BottomSheet, ScoreEntryModal, ShareSessionDialog, ErrorBoundary) and utilities (cn, timerAudio)
+├── state/       # Persisted Zustand store (sessionStore.ts), Japanese UI copy & label helpers (labels.ts), ?share= snapshot codec (urlCodec.ts)
+├── features/    # Feature UI modules (setup / match / players RosterSheet / analytics AnalyticsSheet)
+├── shared/      # Shared UI primitives (BottomSheet, ScoreEntryModal, ShareSessionDialog, ErrorBoundary) and utilities (cn, timerAudio, basePath)
 ├── styles/      # Tailwind v4 design tokens exported from Google Stitch (stitch-tokens.css)
-├── assets/      # Lightweight vector brand icon (icon.svg)
 └── test/        # Vitest setup and test helpers
 ```
 

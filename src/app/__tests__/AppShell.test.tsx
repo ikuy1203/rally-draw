@@ -23,7 +23,6 @@ import {
   createInitialSessionState,
   decodeSessionShare,
   encodeSessionShare,
-  SHARE_PAYLOAD_VERSION,
   useSessionStore,
 } from '@/state';
 
@@ -47,8 +46,6 @@ function LocationDisplay() {
 }
 
 describe('AppShell, AppRoutes & Shared UI', () => {
-  const t = COPY;
-
   beforeEach(() => {
     localStorage.clear();
     useSessionStore.setState({
@@ -122,7 +119,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     expect(dialog).toBeVisible();
 
-    const qrTitle = within(dialog).getByText(t.share.modalTitle, {
+    const qrTitle = within(dialog).getByText(COPY.share.modalTitle, {
       selector: 'title',
     });
     const qrSvg = qrTitle.closest('svg');
@@ -132,7 +129,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(qrSvg?.innerHTML).toContain('#0f5132');
 
     const urlInput = within(dialog).getByRole('textbox', {
-      name: t.share.modalTitle,
+      name: COPY.share.modalTitle,
     });
 
     expect(urlInput).toHaveAttribute('readonly');
@@ -151,31 +148,31 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     await act(async () => {
       fireEvent.click(
-        within(dialog).getByRole('button', { name: t.share.copyUrlButton }),
+        within(dialog).getByRole('button', { name: COPY.share.copyUrlButton }),
       );
       await Promise.resolve();
     });
 
     expect(writeTextMock).toHaveBeenCalledWith(shareUrlValue);
     expect(within(dialog).getByRole('status')).toHaveTextContent(
-      t.share.copiedToast,
+      COPY.share.copiedToast,
     );
 
     writeTextMock.mockRejectedValueOnce(new Error('Clipboard blocked'));
 
     await act(async () => {
       fireEvent.click(
-        within(dialog).getByRole('button', { name: t.share.copyUrlButton }),
+        within(dialog).getByRole('button', { name: COPY.share.copyUrlButton }),
       );
       await Promise.resolve();
     });
 
     expect(within(dialog).getByRole('status')).toHaveTextContent(
-      t.share.copyFailedToast,
+      COPY.share.copyFailedToast,
     );
 
     const closeButtons = within(dialog).getAllByRole('button', {
-      name: t.share.closeButton,
+      name: COPY.share.closeButton,
     });
 
     expect(closeButtons.length).toBeGreaterThanOrEqual(1);
@@ -201,14 +198,14 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     const defaultDialog = screen.getByRole('dialog');
 
     expect(
-      within(defaultDialog).getByText(t.share.modalTitle, {
+      within(defaultDialog).getByText(COPY.share.modalTitle, {
         selector: 'title',
       }),
     ).toBeInTheDocument();
     expect(
-      within(defaultDialog).queryByText(t.share.qrTooLongNotice),
+      within(defaultDialog).queryByText(COPY.share.qrTooLongNotice),
     ).toBeNull();
-    expect(screen.queryByText(t.errorBoundary.title)).toBeNull();
+    expect(screen.queryByText(COPY.errorBoundary.title)).toBeNull();
 
     firstRender.unmount();
 
@@ -230,7 +227,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     const overflowInput = within(overflowDialog).getByRole<HTMLInputElement>(
       'textbox',
       {
-        name: t.share.modalTitle,
+        name: COPY.share.modalTitle,
       },
     );
 
@@ -238,14 +235,14 @@ describe('AppShell, AppRoutes & Shared UI', () => {
       new TextEncoder().encode(overflowInput.value).length,
     ).toBeGreaterThan(2850);
     expect(
-      within(overflowDialog).getByText(t.share.qrTooLongNotice),
+      within(overflowDialog).getByText(COPY.share.qrTooLongNotice),
     ).toBeVisible();
     expect(
-      within(overflowDialog).queryByText(t.share.modalTitle, {
+      within(overflowDialog).queryByText(COPY.share.modalTitle, {
         selector: 'title',
       }),
     ).toBeNull();
-    expect(screen.queryByText(t.errorBoundary.title)).toBeNull();
+    expect(screen.queryByText(COPY.errorBoundary.title)).toBeNull();
   });
 
   it('renders BottomSheet (with visible and sr-only headers) and unified ScoreEntryModal', () => {
@@ -345,7 +342,6 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
   it('imports valid ?share= param on untouched session under StrictMode, strips query from URL, and handles invalid share tokens', () => {
     const encoded = encodeSessionShare({
-      v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
         courtIds: ['C1'],
@@ -383,11 +379,11 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(
-      t.share.importedBanner,
+      COPY.share.importedBanner,
     );
     expect(useSessionStore.getState().previousSessionBackup).toBeNull();
     expect(
-      screen.queryByRole('button', { name: t.share.undoImportCta }),
+      screen.queryByRole('button', { name: COPY.share.undoImportCta }),
     ).toBeNull();
     expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
     expect(screen.getByTestId('location-display').textContent).not.toContain(
@@ -422,11 +418,11 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      t.share.invalidShareBanner,
+      COPY.share.invalidShareBanner,
     );
     expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
 
-    fireEvent.click(screen.getByRole('button', { name: t.share.dismiss }));
+    fireEvent.click(screen.getByRole('button', { name: COPY.share.dismiss }));
 
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -437,7 +433,6 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     useSessionStore.getState().recordMatchScore(0, firstMatchId, 21, 15);
 
     const encoded = encodeSessionShare({
-      v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
         courtIds: ['C1'],
@@ -476,7 +471,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     const confirmDialog = screen.getByRole('dialog');
 
     expect(
-      within(confirmDialog).getByText(t.share.confirmImportTitle),
+      within(confirmDialog).getByText(COPY.share.confirmImportTitle),
     ).toBeVisible();
     expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
     expect(screen.getByTestId('location-display').textContent).not.toContain(
@@ -492,7 +487,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     fireEvent.click(
       within(confirmDialog).getByRole('button', {
-        name: t.share.cancelImportCta,
+        name: COPY.share.cancelImportCta,
       }),
     );
 
@@ -523,7 +518,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     fireEvent.click(
       within(secondDialog).getByRole('button', {
-        name: t.share.confirmImportCta,
+        name: COPY.share.confirmImportCta,
       }),
     );
 
@@ -536,19 +531,19 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     const importedBanner = screen.getByRole('status');
 
-    expect(importedBanner).toHaveTextContent(t.share.importedBanner);
+    expect(importedBanner).toHaveTextContent(COPY.share.importedBanner);
 
     fireEvent.click(
       within(importedBanner).getByRole('button', {
-        name: t.share.undoImportCta,
+        name: COPY.share.undoImportCta,
       }),
     );
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      t.share.restoredBanner,
+      COPY.share.restoredBanner,
     );
     expect(
-      screen.queryByRole('button', { name: t.share.undoImportCta }),
+      screen.queryByRole('button', { name: COPY.share.undoImportCta }),
     ).toBeNull();
     expect(useSessionStore.getState().config.mode).toBe('doubles');
     expect(useSessionStore.getState().players).toHaveLength(8);
@@ -566,7 +561,6 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     useSessionStore.getState().recordMatchScore(0, firstMatchId, 21, 15);
 
     const encoded = encodeSessionShare({
-      v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
         courtIds: ['C1'],
@@ -601,7 +595,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
       const confirmDialog = screen.getByRole('dialog');
       const confirmButton = within(confirmDialog).getByRole('button', {
-        name: t.share.confirmImportCta,
+        name: COPY.share.confirmImportCta,
       });
 
       act(() => {
@@ -620,12 +614,12 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
       fireEvent.click(
         within(importedBanner).getByRole('button', {
-          name: t.share.undoImportCta,
+          name: COPY.share.undoImportCta,
         }),
       );
 
       expect(screen.getByRole('status')).toHaveTextContent(
-        t.share.restoredBanner,
+        COPY.share.restoredBanner,
       );
       expect(useSessionStore.getState().config.mode).toBe('doubles');
       expect(useSessionStore.getState().players).toHaveLength(8);
@@ -642,7 +636,6 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
   it('clears previousSessionBackup when dismissing the imported banner or recording a score post-import', () => {
     const encoded = encodeSessionShare({
-      v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
         courtIds: ['C1'],
@@ -676,20 +669,20 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', {
-        name: t.share.confirmImportCta,
+        name: COPY.share.confirmImportCta,
       }),
     );
 
     expect(useSessionStore.getState().previousSessionBackup).not.toBeNull();
     expect(
-      screen.getByRole('button', { name: t.share.undoImportCta }),
+      screen.getByRole('button', { name: COPY.share.undoImportCta }),
     ).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: t.share.dismiss }));
+    fireEvent.click(screen.getByRole('button', { name: COPY.share.dismiss }));
 
     expect(screen.queryByRole('status')).toBeNull();
     expect(
-      screen.queryByRole('button', { name: t.share.undoImportCta }),
+      screen.queryByRole('button', { name: COPY.share.undoImportCta }),
     ).toBeNull();
     expect(useSessionStore.getState().previousSessionBackup).toBeNull();
 
@@ -716,13 +709,13 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', {
-        name: t.share.confirmImportCta,
+        name: COPY.share.confirmImportCta,
       }),
     );
 
     expect(useSessionStore.getState().previousSessionBackup).not.toBeNull();
     expect(
-      screen.getByRole('button', { name: t.share.undoImportCta }),
+      screen.getByRole('button', { name: COPY.share.undoImportCta }),
     ).toBeVisible();
 
     const importedMatchId =
@@ -734,16 +727,15 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     expect(useSessionStore.getState().previousSessionBackup).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(
-      t.share.importedBanner,
+      COPY.share.importedBanner,
     );
     expect(
-      screen.queryByRole('button', { name: t.share.undoImportCta }),
+      screen.queryByRole('button', { name: COPY.share.undoImportCta }),
     ).toBeNull();
   });
 
   it('redirects unknown routes with ?share= cleanly to /match under StrictMode while preserving banner and confirm dialog state', () => {
     const encoded = encodeSessionShare({
-      v: SHARE_PAYLOAD_VERSION,
       config: {
         mode: 'singles',
         courtIds: ['C1'],
@@ -775,7 +767,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(screen.getByTestId('mock-match-page')).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(
-      t.share.importedBanner,
+      COPY.share.importedBanner,
     );
     expect(useSessionStore.getState().config.mode).toBe('singles');
     expect(useSessionStore.getState().players.map((p) => p.name)).toEqual([
@@ -810,7 +802,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     const confirmDialog = screen.getByRole('dialog');
 
     expect(
-      within(confirmDialog).getByText(t.share.confirmImportTitle),
+      within(confirmDialog).getByText(COPY.share.confirmImportTitle),
     ).toBeVisible();
     expect(useSessionStore.getState().config.mode).toBe('doubles');
   });
@@ -1019,13 +1011,13 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(screen.getByRole('alert').parentElement?.className).toContain(
       'min-h-dvh',
     );
-    expect(screen.getByText(t.errorBoundary.title)).toBeVisible();
+    expect(screen.getByText(COPY.errorBoundary.title)).toBeVisible();
     expect(screen.getByText('Boom render error')).toBeVisible();
 
     shouldThrow = false;
 
     fireEvent.click(
-      screen.getByRole('button', { name: t.errorBoundary.resetCta }),
+      screen.getByRole('button', { name: COPY.errorBoundary.resetCta }),
     );
 
     expect(useSessionStore.getState().players).toHaveLength(8);
@@ -1050,7 +1042,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     );
 
     expect(screen.getByRole('alert')).toBeVisible();
-    expect(screen.getByText(t.errorBoundary.title)).toBeVisible();
+    expect(screen.getByText(COPY.errorBoundary.title)).toBeVisible();
     expect(screen.queryByText('string failure')).toBeNull();
     expect(consoleErrorSpy).toHaveBeenCalled();
   });
@@ -1084,7 +1076,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(alert).toBeVisible();
     expect(alert.parentElement?.className).toContain('py-4');
     expect(alert.parentElement?.className).not.toContain('min-h-dvh');
-    expect(screen.getByText(t.errorBoundary.title)).toBeVisible();
+    expect(screen.getByText(COPY.errorBoundary.title)).toBeVisible();
     expect(screen.getByText('Route crashed')).toBeVisible();
 
     fireEvent.click(screen.getByRole('link', { name: 'Back to Setup' }));

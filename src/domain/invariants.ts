@@ -70,39 +70,6 @@ export function clampRound(roundIndex: number, totalRounds: number): number {
   return Math.min(Math.max(0, Math.floor(roundIndex)), maxIndex);
 }
 
-export function getDefaultTargetRounds(
-  activeCount: number,
-  courtCount: number,
-  mode: MatchMode,
-): number {
-  const safeActive = Number.isFinite(activeCount)
-    ? Math.max(0, Math.floor(activeCount))
-    : 0;
-  const safeCourts = Number.isFinite(courtCount)
-    ? Math.max(0, Math.min(ALL_COURT_IDS.length, Math.floor(courtCount)))
-    : 0;
-  const playableCourts = Math.min(
-    safeCourts,
-    getMaxPlayableCourts(safeActive, mode),
-  );
-
-  if (safeActive < playersPerCourt(mode) || playableCourts <= 0) {
-    return 0;
-  }
-
-  if (safeActive === 4 && mode === 'doubles' && playableCourts >= 1) {
-    return 3;
-  }
-
-  const perRoundTeamsPerCourt = mode === 'doubles' ? 2 : 1;
-  const estimated =
-    Math.ceil(
-      (safeActive * 3) / Math.max(1, playableCourts * perRoundTeamsPerCourt),
-    ) * 2;
-
-  return Math.max(6, Math.min(20, estimated));
-}
-
 export function getExpectedMaxConsecutiveSitOuts(
   activeCount: number,
   playableCourts: number,

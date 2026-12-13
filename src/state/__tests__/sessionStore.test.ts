@@ -9,7 +9,7 @@ import {
   isDefaultPlayerLabel,
   isDefaultPlayerName,
   resolvePlayerById,
-} from '../i18n';
+} from '../labels';
 import {
   createDefaultPlayers,
   createInitialSessionState,
@@ -415,7 +415,6 @@ describe('sessionStore', () => {
 
     const source = useSessionStore.getState();
     const encoded = encodeSessionShare({
-      v: 2,
       config: source.config,
       players: source.players,
       currentRoundIndex: source.currentRoundIndex,
@@ -480,7 +479,7 @@ describe('sessionStore', () => {
     const rawStored = localStorage.getItem(SESSION_STORAGE_KEY);
 
     expect(rawStored).not.toBeNull();
-    expect(rawStored).toContain('"version":2');
+    expect(rawStored).toContain('"version":0');
     expect(rawStored).toContain('"timerEnabled":true');
 
     useSessionStore.setState({
@@ -511,7 +510,7 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 2,
+        version: 0,
         state: {
           config: {
             mode: 'doubles',
@@ -658,7 +657,6 @@ describe('sessionStore', () => {
     ];
 
     const sharedEncoded = encodeSessionShare({
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1'],
@@ -763,7 +761,6 @@ describe('sessionStore', () => {
     ];
 
     const reducedCourtsOk = useSessionStore.getState().importSharedSession({
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1'],
@@ -833,7 +830,7 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 2,
+        version: 0,
         state: {
           players: [
             {
@@ -1131,7 +1128,6 @@ describe('sessionStore', () => {
   it('locks rounds 0..currentRoundIndex-1 when importing an unscored shared session', () => {
     const source = useSessionStore.getState();
     const encoded = encodeSessionShare({
-      v: 2,
       config: source.config,
       players: source.players,
       currentRoundIndex: 3,
@@ -1188,7 +1184,7 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 2,
+        version: 0,
         state: {
           players: [
             { id: 'p1', number: 1, name: 'Dup A', tier: 'B', active: true },
@@ -1242,7 +1238,7 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 2,
+        version: 0,
         state: {
           players: rehydrated.players.slice(0, 4),
           config: {
@@ -1368,7 +1364,7 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 2,
+        version: 0,
         state: {
           players: validPlayers,
           config: {
@@ -1406,7 +1402,6 @@ describe('sessionStore', () => {
 
   it('clears previousSessionBackup on clearSessionBackup and post-import mutations while preserving it on view actions', () => {
     const sharedEncoded = encodeSessionShare({
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1'],
@@ -1525,7 +1520,7 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 2,
+        version: 0,
         state: {
           players: [
             { id: 'p1', number: 1, name: 'A', tier: 'B', active: true },
@@ -1556,7 +1551,7 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 2,
+        version: 0,
         state: {
           players: [
             {
@@ -1633,7 +1628,6 @@ describe('sessionStore', () => {
 
   it('preserves previousSessionBackup on no-op updatePlayer, clearMatchScore, and resetPlayerNames calls', () => {
     const sharedEncoded = encodeSessionShare({
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1'],
@@ -1679,7 +1673,7 @@ describe('sessionStore', () => {
     localStorage.setItem(
       SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 2,
+        version: 0,
         state: {
           players: [
             {

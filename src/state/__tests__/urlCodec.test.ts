@@ -6,7 +6,7 @@ import {
   encodeSessionShare,
   extractScoresFromRounds,
   MAX_SHARE_ENCODED_LENGTH,
-  SHARE_PAYLOAD_VERSION,
+  SHARE_WIRE_VERSION,
   type SharedPlayerSnapshot,
   type SharedSessionSnapshot,
 } from '../urlCodec';
@@ -28,7 +28,6 @@ function encodeRawObject(payload: unknown): string {
 describe('urlCodec', () => {
   it('round-trips Japanese UTF-8 nicknames, court IDs, offsets, and scores safely', () => {
     const snapshot: SharedSessionSnapshot = {
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C2', 'C1'],
@@ -83,7 +82,6 @@ describe('urlCodec', () => {
     const decoded = decodeSessionShare(encoded);
 
     expect(decoded).toEqual({
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1', 'C2'],
@@ -133,7 +131,6 @@ describe('urlCodec', () => {
 
   it('omits empty scores cleanly when encoding', () => {
     const encoded = encodeSessionShare({
-      v: 2,
       config: {
         mode: 'singles',
         courtIds: ['C1'],
@@ -201,17 +198,23 @@ describe('urlCodec', () => {
 
   it('rejects invalid versions, non-prefix courtIds, player shapes, and tampered score keys', () => {
     const base = {
-      w: 2,
+      w: SHARE_WIRE_VERSION,
       c: [0, [1], 6, 600, 0, 1],
       p: [1, 2],
       i: 0,
     };
 
-    expect(decodeSessionShare(encodeRawObject({ ...base, w: 1 }))).toBeNull();
+    expect(decodeSessionShare(encodeRawObject({ ...base, w: 2 }))).toBeNull();
 
     expect(
       decodeSessionShare(
         encodeRawObject({ ...base, c: [2, [1], 6, 600, 0, 1] }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({ ...base, c: [0, [1], 6, 600, true, 1] }),
       ),
     ).toBeNull();
 
@@ -241,6 +244,24 @@ describe('urlCodec', () => {
             ['p1', 1, 'A', 'B', 1],
             ['p1', 2, 'B', 'B', 1],
           ],
+        }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({
+          ...base,
+          p: [['p1', 1, 'A', 'B']],
+        }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({
+          ...base,
+          p: [['p1', 1, 'A', 'B', true]],
         }),
       ),
     ).toBeNull();
@@ -285,6 +306,15 @@ describe('urlCodec', () => {
       decodeSessionShare(
         encodeRawObject({
           ...base,
+          s: { 'r0-C1': { a: 21, b: 10 } },
+        }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({
+          ...base,
           s: { 'r0-C1': ['21', 10] },
         }),
       ),
@@ -293,7 +323,7 @@ describe('urlCodec', () => {
 
   it('clamps out-of-range numeric values cleanly', () => {
     const raw = {
-      w: 2,
+      w: SHARE_WIRE_VERSION,
       c: [0, [2, 1, 1], 999, -10, 0, -5],
       p: [['p1', 1, 'メンバー 1', '', 1, null, 500]],
       i: 99,
@@ -305,7 +335,6 @@ describe('urlCodec', () => {
     const decoded = decodeSessionShare(encodeRawObject(raw));
 
     expect(decoded).toEqual({
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1', 'C2'],
@@ -350,7 +379,6 @@ describe('urlCodec', () => {
     }
 
     const encoded = encodeSessionShare({
-      v: 2,
       config,
       players,
       currentRoundIndex: 4,
@@ -364,7 +392,6 @@ describe('urlCodec', () => {
     const decoded = decodeSessionShare(encoded);
 
     expect(decoded).toEqual({
-      v: 2,
       config,
       players,
       currentRoundIndex: 4,
@@ -403,7 +430,6 @@ describe('urlCodec', () => {
 
     // Note: p3 was deleted from players after round 0, and restingPlayerIds has custom order ['p6', 'p5']
     const doublesSnapshot: SharedSessionSnapshot = {
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1'],
@@ -453,7 +479,6 @@ describe('urlCodec', () => {
       },
     ];
     const singlesSnapshot: SharedSessionSnapshot = {
-      v: 2,
       config: {
         mode: 'singles',
         courtIds: ['C1'],
@@ -516,7 +541,6 @@ describe('urlCodec', () => {
     }
 
     const encoded24 = encodeSessionShare({
-      v: SHARE_PAYLOAD_VERSION,
       config: config24,
       players: defaultPlayers24,
       currentRoundIndex: 3,
@@ -535,7 +559,7 @@ describe('urlCodec', () => {
   });
 
   const validCompactBase = {
-    w: 2,
+    w: SHARE_WIRE_VERSION,
     c: [0, [1], 2, 600, 0, 1],
     p: [1, 2, 3, 4],
     i: 0,
@@ -545,14 +569,10 @@ describe('urlCodec', () => {
 
   it.each<readonly [string, unknown]>([
     ['compact: unsupported wire version', { ...validCompactBase, w: 3 }],
+    ['compact: unknown top-level key', { ...validCompactBase, extra: 1 }],
     [
-      'compact: conflicting w and v version keys',
-      { ...validCompactBase, v: 2 },
-    ],
-    [
-      'raw v:2 payload without compact w:2 envelope',
+      'uncompressed object payload without compact envelope',
       {
-        v: 2,
         config: {
           mode: 'doubles',
           courtIds: ['C1'],
@@ -565,7 +585,10 @@ describe('urlCodec', () => {
         currentRoundIndex: 0,
       },
     ],
-    ['compact: missing players field', { w: 2, c: validCompactBase.c, i: 0 }],
+    [
+      'compact: missing players field',
+      { w: SHARE_WIRE_VERSION, c: validCompactBase.c, i: 0 },
+    ],
     [
       'compact: duplicate intra-round player in match string',
       { ...validCompactBase, r: ['10012'] },
@@ -650,7 +673,7 @@ describe('urlCodec', () => {
   it('rejects prototype-pollution keys in compact share payloads', () => {
     // Encode raw JSON so __proto__ remains an own key on the parsed object.
     const protoBytes = new TextEncoder().encode(
-      '{"w":2,"c":[0,[1],2,600,0,1],"p":[1,2,3,4],"i":0,"s":{"__proto__":[21,15]}}',
+      '{"w":1,"c":[0,[1],2,600,0,1],"p":[1,2,3,4],"i":0,"s":{"__proto__":[21,15]}}',
     );
     let protoBin = '';
 
@@ -668,7 +691,6 @@ describe('urlCodec', () => {
 
   it('strips bidi and control characters from player names while preserving Japanese text and emoji', () => {
     const encoded = encodeSessionShare({
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1'],
@@ -748,7 +770,6 @@ describe('urlCodec', () => {
     };
 
     const encoded = encodeSessionShare({
-      v: 2,
       config,
       players,
       currentRoundIndex: 2,
@@ -764,7 +785,6 @@ describe('urlCodec', () => {
 
   it('round-trips player numbers above 999 up to 999_999 and rejects numbers above the ceiling', () => {
     const encoded = encodeSessionShare({
-      v: 2,
       config: {
         mode: 'doubles',
         courtIds: ['C1'],

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { formatCourtName } from '../src/state/i18n';
 import type { CourtId } from '../src/domain/types';
+import { formatCourtName } from '../src/state/labels';
 
 async function clearAppStorage(page: Page): Promise<void> {
   await page.goto('/');

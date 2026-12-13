@@ -4,8 +4,8 @@ import {
   type CourtId,
   evaluateFairness,
   generateSchedule,
-  getDefaultTargetRounds,
   getEffectiveCourts,
+  getMaxPlayableCourts,
   type MatchMode,
   type Player,
   regenerateRemainingRounds,
@@ -25,10 +25,30 @@ function makePlayers(
   return Array.from({ length: count }, (_, idx) => ({
     id: `p${idx + 1}`,
     number: idx + 1,
-    name: `Player ${idx + 1}`,
+    name: `メンバー ${idx + 1}`,
     tier: options?.tierFn ? options.tierFn(idx) : 'B',
     active: !inactiveSet.has(idx),
   }));
+}
+
+function computeMatrixRounds(
+  activeCount: number,
+  courtCount: number,
+  mode: MatchMode,
+): number {
+  const playableCourts = Math.min(
+    courtCount,
+    getMaxPlayableCourts(activeCount, mode),
+  );
+  const perRoundTeamsPerCourt = mode === 'doubles' ? 2 : 1;
+  const estimated =
+    Math.ceil(
+      (activeCount * 3) / Math.max(1, playableCourts * perRoundTeamsPerCourt),
+    ) * 2;
+
+  return activeCount === 4 && mode === 'doubles'
+    ? 4
+    : Math.max(6, Math.min(20, estimated));
 }
 
 function makeConfig(overrides?: Partial<SessionConfig>): SessionConfig {
@@ -49,10 +69,7 @@ describe('scheduler', () => {
       for (let c = 1; c <= 6; c += 1) {
         const players = makePlayers(n);
         const courtIds = ALL_COURT_IDS.slice(0, c);
-        const targetRounds = Math.max(
-          4,
-          getDefaultTargetRounds(n, c, 'doubles'),
-        );
+        const targetRounds = computeMatrixRounds(n, c, 'doubles');
         const config = makeConfig({
           mode: 'doubles',
           courtIds,
@@ -88,10 +105,7 @@ describe('scheduler', () => {
       for (let c = 1; c <= 6; c += 1) {
         const players = makePlayers(n);
         const courtIds = ALL_COURT_IDS.slice(0, c);
-        const targetRounds = Math.max(
-          4,
-          getDefaultTargetRounds(n, c, 'singles'),
-        );
+        const targetRounds = computeMatrixRounds(n, c, 'singles');
         const config = makeConfig({
           mode: 'singles',
           courtIds,
@@ -377,7 +391,7 @@ describe('scheduler', () => {
     const latePlayer: Player = {
       id: 'p9',
       number: 9,
-      name: 'Player 9',
+      name: 'メンバー 9',
       tier: 'B',
       active: true,
       joinedAtRound: 4,

@@ -16,7 +16,6 @@ import {
   COPY,
   encodeSessionShare,
   extractScoresFromRounds,
-  SHARE_PAYLOAD_VERSION,
   type SharedPlayerSnapshot,
   useSessionStore,
 } from '@/state';
@@ -84,8 +83,6 @@ export function ShareSessionDialog({
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
   const feedbackTimerRef = useRef<number | null>(null);
   const capturedOpenerRef = useRef<HTMLElement | null>(null);
-
-  const t = COPY;
 
   useLayoutEffect(() => {
     if (!open) {
@@ -163,7 +160,6 @@ export function ShareSessionDialog({
 
     try {
       const encoded = encodeSessionShare({
-        v: SHARE_PAYLOAD_VERSION,
         config,
         players: snapshotPlayers,
         currentRoundIndex,
@@ -227,7 +223,7 @@ export function ShareSessionDialog({
 
   const qrTooLongNotice = (
     <div className="text-ink-secondary flex h-[192px] w-[192px] items-center justify-center p-2 text-center text-xs font-medium">
-      {t.share.qrTooLongNotice}
+      {COPY.share.qrTooLongNotice}
     </div>
   );
 
@@ -263,7 +259,7 @@ export function ShareSessionDialog({
               </span>
               <div>
                 <Dialog.Title className="text-ink-primary text-lg font-bold tracking-tight">
-                  {t.share.modalTitle}
+                  {COPY.share.modalTitle}
                 </Dialog.Title>
               </div>
             </div>
@@ -271,7 +267,7 @@ export function ShareSessionDialog({
             <Dialog.Close asChild>
               <button
                 type="button"
-                aria-label={t.share.closeButton}
+                aria-label={COPY.share.closeButton}
                 className="transition-fast border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/50 focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -280,14 +276,14 @@ export function ShareSessionDialog({
           </div>
 
           <Dialog.Description className="text-ink-secondary mt-3 text-sm leading-relaxed">
-            {t.share.modalDescription}
+            {COPY.share.modalDescription}
           </Dialog.Description>
 
           <div className="mt-5 flex justify-center">
             <div className="border-border-subtle inline-flex rounded-2xl border bg-white p-4 shadow-xs">
               {!shareUrl ? (
                 <div className="text-ink-secondary flex h-[192px] w-[192px] items-center justify-center p-2 text-center text-xs font-medium">
-                  {t.share.encodeFailedNotice}
+                  {COPY.share.encodeFailedNotice}
                 </div>
               ) : shareUrlByteLength > MAX_QR_BYTES ? (
                 qrTooLongNotice
@@ -300,7 +296,7 @@ export function ShareSessionDialog({
                     marginSize={1}
                     bgColor="#ffffff"
                     fgColor="#0f5132"
-                    title={t.share.modalTitle}
+                    title={COPY.share.modalTitle}
                   />
                 </QrErrorBoundary>
               )}
@@ -312,7 +308,7 @@ export function ShareSessionDialog({
               type="text"
               readOnly
               value={shareUrl}
-              aria-label={t.share.modalTitle}
+              aria-label={COPY.share.modalTitle}
               onFocus={(event) => event.currentTarget.select()}
               className="border-border-subtle bg-surface text-ink-primary focus:border-primary w-full rounded-xl border px-3 py-2.5 font-mono text-xs select-all focus:outline-none"
             />
@@ -331,10 +327,10 @@ export function ShareSessionDialog({
               {copyStatus === 'copied' ? (
                 <>
                   <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t.share.copiedToast}</span>
+                  <span>{COPY.share.copiedToast}</span>
                 </>
               ) : (
-                <span>{t.share.copyFailedToast}</span>
+                <span>{COPY.share.copyFailedToast}</span>
               )}
             </div>
           ) : null}
@@ -348,7 +344,7 @@ export function ShareSessionDialog({
               className="transition-fast bg-primary text-surface-card focus-visible:outline-primary inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <Copy className="h-4 w-4" aria-hidden="true" />
-              <span>{t.share.copyUrlButton}</span>
+              <span>{COPY.share.copyUrlButton}</span>
             </button>
 
             <Dialog.Close asChild>
@@ -356,7 +352,7 @@ export function ShareSessionDialog({
                 type="button"
                 className="transition-fast border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/50 focus-visible:outline-primary inline-flex min-h-[44px] items-center justify-center rounded-xl border px-4 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
               >
-                {t.share.closeButton}
+                {COPY.share.closeButton}
               </button>
             </Dialog.Close>
           </div>
