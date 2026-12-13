@@ -1,18 +1,22 @@
-import { Coffee, Users } from 'lucide-react';
 import type { Player } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import type { Translations } from '@/state';
+import {
+  formatPlayerAccessibleLabel,
+  formatPlayerLabel,
+  resolvePlayerById,
+} from '@/state';
 
-interface WaitingQueueCardProps {
+export interface WaitingQueueCardProps {
   readonly restingPlayerIds: readonly string[];
   readonly players: readonly Player[];
   readonly playerById: ReadonlyMap<string, Player>;
   readonly consecutiveRestByPlayerId: ReadonlyMap<string, number>;
   readonly gamesCountByPlayerId: ReadonlyMap<string, number>;
   readonly allowedConsecutiveRests?: number;
+  readonly balanceTiers: boolean;
   readonly highlightedPlayerId: string | null;
   readonly onToggleHighlight: (playerId: string) => void;
-  readonly t: Translations['match'];
+  readonly onOpenRoster: () => void;
 }
 
 export function WaitingQueueCard({
@@ -22,59 +26,68 @@ export function WaitingQueueCard({
   consecutiveRestByPlayerId,
   gamesCountByPlayerId,
   allowedConsecutiveRests,
+  balanceTiers,
   highlightedPlayerId,
   onToggleHighlight,
-  t,
+  onOpenRoster,
 }: WaitingQueueCardProps) {
   const restingIdSet = new Set(restingPlayerIds);
 
-  const restingPlayers: Player[] = restingPlayerIds.map(
-    (id) =>
-      playerById.get(id) ?? {
-        id,
-        number: 0,
-        name: id,
-        active: false,
-      },
+  const restingPlayers: Player[] = restingPlayerIds.map((id) =>
+    resolvePlayerById(playerById, id),
   );
 
   const pausedPlayers = players.filter(
     (player) => !player.active && !restingIdSet.has(player.id),
   );
 
+  const allowedLimit = Math.max(1, allowedConsecutiveRests ?? 1);
+  const isCompactEmpty =
+    restingPlayers.length === 0 && pausedPlayers.length === 0;
+
   return (
     <section
       aria-labelledby="waiting-queue-heading"
-      className="bg-resting-bg text-resting-ink dark:border-dark-border dark:bg-dark-card flex flex-col gap-3 rounded-lg border border-amber-300 p-4 dark:text-amber-200"
+      className={cn(
+        'border-border-subtle bg-surface-subtle/80 flex flex-col gap-2.5 rounded-2xl border px-3.5',
+        isCompactEmpty ? 'py-2' : 'py-3',
+      )}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <h2
-            id="waiting-queue-heading"
-            className="text-label-lg text-resting-ink font-bold dark:text-amber-200"
-          >
-            {t.waitingQueueTitle}
-          </h2>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="waiting-queue-heading"
+          className="text-ink-primary text-sm font-bold whitespace-nowrap tabular-nums"
+        >
+          待機中・{restingPlayers.length}名
+        </h2>
 
-        <span className="bg-surface-card text-resting-ink text-mono-badge dark:bg-dark-surface-elevated inline-flex items-center rounded-full px-2.5 py-0.5 font-mono font-bold tabular-nums dark:text-amber-200">
-          {t.formatWaitingCount(restingPlayers.length)}
-        </span>
-      </header>
+        <button
+          type="button"
+          onClick={onOpenRoster}
+          className="text-primary hover:bg-primary-subtle/60 inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition-colors duration-150 sm:text-sm"
+        >
+          + 途中参加・休憩調整
+        </button>
+      </div>
 
       {restingPlayers.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {restingPlayers.map((player) => {
             const isHighlighted = highlightedPlayerId === player.id;
             const streak = consecutiveRestByPlayerId.get(player.id) ?? 1;
             const gamesCount = gamesCountByPlayerId.get(player.id) ?? 0;
+            const playerLabel = formatPlayerLabel(player);
+            const accessiblePlayer = formatPlayerAccessibleLabel(player);
+            const showTier = balanceTiers && player.tier !== undefined;
+            const exceedsAllowed = streak > allowedLimit;
+            const showStreakBadge = streak >= 2 || exceedsAllowed;
+
             const labelParts = [
-              player.name,
-              player.tier !== undefined ? `(${player.tier})` : null,
-              t.formatConsecutiveRests(streak),
-              t.formatGamesPlayed(gamesCount),
-              !player.active ? t.pausedBadge : null,
+              accessiblePlayer,
+              showTier ? `(${player.tier})` : null,
+              `${gamesCount}試合`,
+              showStreakBadge ? `${streak}連続休` : null,
+              !player.active ? '休憩中' : null,
             ].filter((part): part is string => part !== null);
 
             return (
@@ -86,23 +99,23 @@ export function WaitingQueueCard({
                 aria-label={labelParts.join(' ')}
                 data-highlighted={isHighlighted ? 'true' : 'false'}
                 className={cn(
-                  'inline-flex min-h-[44px] flex-wrap items-center gap-2 rounded-full border px-3.5 py-2 text-left transition-all duration-150 motion-reduce:transition-none',
+                  'inline-flex min-h-[44px] min-w-[44px] flex-wrap items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none',
                   isHighlighted
-                    ? 'border-secondary bg-primary text-secondary ring-secondary dark:bg-dark-bg dark:text-secondary ring-3'
-                    : 'bg-surface-card text-ink-primary dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink dark:hover:bg-dark-border border-amber-200 hover:bg-amber-50',
+                    ? 'border-primary bg-primary text-surface-card ring-primary ring-2'
+                    : 'border-border-subtle bg-surface-card text-ink-primary hover:bg-surface',
                 )}
               >
-                <span className="text-label-md font-semibold">
-                  {player.name}
+                <span className="font-semibold tabular-nums">
+                  {playerLabel}
                 </span>
 
-                {player.tier !== undefined ? (
+                {showTier ? (
                   <span
                     className={cn(
                       'rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold',
                       isHighlighted
-                        ? 'bg-dark-surface-elevated text-dark-ink'
-                        : 'bg-surface-subtle text-ink-primary dark:bg-dark-card dark:text-dark-ink',
+                        ? 'bg-surface-card/20 text-surface-card'
+                        : 'bg-surface-subtle text-ink-secondary',
                     )}
                   >
                     {player.tier}
@@ -111,53 +124,50 @@ export function WaitingQueueCard({
 
                 <span
                   className={cn(
-                    'rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
-                    streak > Math.max(1, allowedConsecutiveRests ?? 1)
-                      ? 'bg-danger text-white'
-                      : isHighlighted
-                        ? 'bg-dark-surface-elevated text-amber-200'
-                        : 'text-resting-ink bg-amber-100 dark:bg-amber-900/60 dark:text-amber-200',
+                    'text-xs tabular-nums',
+                    isHighlighted
+                      ? 'text-surface-card/85'
+                      : 'text-ink-secondary',
                   )}
                 >
-                  {t.formatConsecutiveRests(streak)}
+                  ({gamesCount}試合)
                 </span>
 
-                <span
-                  className={cn(
-                    'font-mono text-[11px] font-bold tabular-nums',
-                    isHighlighted
-                      ? 'text-dark-ink'
-                      : 'text-ink-secondary dark:text-dark-ink-muted',
-                  )}
-                >
-                  {t.formatGamesPlayed(gamesCount)}
-                </span>
+                {showStreakBadge ? (
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
+                      exceedsAllowed
+                        ? 'bg-danger text-white'
+                        : 'bg-resting-bg text-resting-ink',
+                    )}
+                  >
+                    {streak}連続休
+                  </span>
+                ) : null}
 
                 {!player.active ? (
-                  <span className="bg-ink-secondary rounded-full px-2 py-0.5 text-[11px] font-semibold text-white">
-                    {t.pausedBadge}
+                  <span className="bg-resting-bg text-resting-ink rounded-full px-2 py-0.5 text-[11px] font-bold">
+                    休憩中
                   </span>
                 ) : null}
               </button>
             );
           })}
         </div>
-      ) : (
-        <p className="text-label-md text-resting-ink font-medium dark:text-amber-200/90">
-          {t.noWaitingPlayers}
-        </p>
-      )}
+      ) : null}
 
       {pausedPlayers.length > 0 ? (
-        <div className="dark:border-dark-border flex flex-wrap items-center gap-2 border-t border-amber-300/80 pt-2.5">
-          <span className="text-body-sm text-resting-ink dark:text-dark-ink-muted inline-flex items-center gap-1 font-semibold">
-            <Coffee className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{t.pausedBadge}:</span>
+        <div className="border-border-subtle flex flex-wrap items-center gap-2 border-t pt-2.5">
+          <span className="bg-resting-bg text-resting-ink inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold">
+            休憩中
           </span>
 
           {pausedPlayers.map((player) => {
             const isHighlighted = highlightedPlayerId === player.id;
             const gamesCount = gamesCountByPlayerId.get(player.id) ?? 0;
+            const playerLabel = formatPlayerLabel(player);
+            const accessiblePlayer = formatPlayerAccessibleLabel(player);
 
             return (
               <button
@@ -165,28 +175,25 @@ export function WaitingQueueCard({
                 type="button"
                 onClick={() => onToggleHighlight(player.id)}
                 aria-pressed={isHighlighted}
-                aria-label={`${player.name} ${t.pausedBadge} ${t.formatGamesPlayed(gamesCount)}`}
+                aria-label={`${accessiblePlayer} 休憩中 ${gamesCount}試合`}
                 data-highlighted={isHighlighted ? 'true' : 'false'}
                 className={cn(
-                  'inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3 py-1.5 text-left transition-all duration-150 motion-reduce:transition-none',
+                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none',
                   isHighlighted
-                    ? 'border-secondary bg-primary text-secondary ring-secondary dark:bg-dark-bg ring-3'
-                    : 'border-border-subtle bg-surface-card/90 text-ink-secondary hover:bg-surface-card dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink-muted dark:hover:bg-dark-border',
+                    ? 'border-primary bg-primary text-surface-card ring-primary ring-2'
+                    : 'border-border-subtle bg-surface-card/90 text-ink-secondary hover:bg-surface-card',
                 )}
               >
-                <span className="text-label-md font-medium">{player.name}</span>
+                <span className="font-medium tabular-nums">{playerLabel}</span>
                 <span
                   className={cn(
-                    'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                    'text-xs tabular-nums',
                     isHighlighted
-                      ? 'bg-dark-surface-elevated text-dark-ink'
-                      : 'bg-surface-subtle text-ink-secondary dark:bg-dark-card dark:text-dark-ink-muted',
+                      ? 'text-surface-card/85'
+                      : 'text-ink-secondary',
                   )}
                 >
-                  {t.pausedBadge}
-                </span>
-                <span className="font-mono text-[11px] font-bold tabular-nums">
-                  {t.formatGamesPlayed(gamesCount)}
+                  ({gamesCount}試合)
                 </span>
               </button>
             );

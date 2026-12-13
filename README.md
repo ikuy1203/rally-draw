@@ -1,34 +1,34 @@
 # Rally Draw
 
-**Rally Draw** is an offline-first Progressive Web App (PWA) for badminton and racket-sports club sessions. It dynamically generates fair doubles and singles rotations across **1–6 courts** (`C1`–`C6`) and up to **24 players** (**4–24 for doubles / 2–24 for singles**), minimizing match-count variance, consecutive sit-outs, and repeated partner/opponent pairings. It is designed for offline gymnasium use, one-handed smartphone operation, and high-contrast Gymnasium Dark Mode.
+**Rally Draw** is an offline-first Progressive Web App (PWA) for badminton and racket-sports club sessions. It dynamically generates fair doubles and singles rotations across **1–6 courts** (`第1コート`–`第6コート`) and up to **24 players** (**4–24 for doubles / 2–24 for singles**), minimizing match-count variance, consecutive sit-outs, and repeated partner/opponent pairings.
+
+Built around the unified **Clean Court Light** design system (`#f6f8f6` soft sage-stone canvas, `#ffffff` elevated cards, and `#0f5132` BWF Forest Green accents) and a concise **Japanese UI**, the app focuses on a direct two-screen flow (**`/` 条件設定 (Setup)** -> **`/match` 対戦表 (Match Board)**) with secondary tools tucked cleanly into on-demand bottom sheets.
 
 ---
 
 ## Key Features
 
+- **Direct Two-Screen Flow (No Bottom Tab Clutter)**
+  - **Screen 1 (`/` — 条件設定):** Select Doubles / Singles, player count (`− / +` steppers + quick chips), court count (`1面`–`6面`), and target rounds, then jump straight into the Match Board (`対戦表を作成`). Optional pre-session member edits, skill-tier balancing, and match timer live inside a collapsed `詳細オプション` section.
+  - **Screen 2 (`/match` — 対戦表):** Displays a slim header, single-row round navigator, clean white court cards (`第1コート`–`第6コート`) with dashed net dividers and inline score pills, and a compact `待機中` queue.
 - **Dynamic Fair Pairing (1–6 Courts / 4–24 Doubles, 2–24 Singles)**
-  - Supports both doubles and singles. Dynamically generates per-round matchups based on active court IDs (`C1`–`C6`) and player count, minimizing match-count variance, consecutive sit-outs, and partner/opponent repeats.
-- **Live Court Board & Waiting/Break Queue**
-  - Renders active matches on court-line cards labeled with actual court numbers (`C1`–`C6`), alongside the current round's waiting and on-break queue with cumulative game-count badges.
-- **Mid-Session Roster Management**
-  - Supports custom nicknames, skill tiers (`A` / `B` / `C`), and Active / On Break toggles. Applies a fair `gamesOffset` for late joiners and returning players so remaining rounds are safely recalculated while preserving locked rounds.
-- **Scorekeeping, Leaderboard & Fairness Audit**
-  - Supports match score entry and editing, win-loss and point-differential standings, and a fairness summary tracking match-count spread and maximum consecutive sit-outs across all players.
-- **Countdown Round Timer**
-  - Provides a start / pause / reset countdown timer aligned with court progression, styled with `tabular-nums` for legibility.
+  - Dynamically generates per-round matchups minimizing match-count variance, consecutive sit-outs, and partner/opponent repeats.
+- **On-Demand Bottom Sheets (`メンバー調整` / `公平性チェック` / `戦績・履歴`)**
+  - **Roster Sheet (`メンバー調整`):** Add late joiners, edit nicknames (defaulting to `メンバー 1`..), and toggle `参加中` / `休憩中` with fair `gamesOffset` catch-up while preserving locked rounds. Skill tiers (`A` / `B` / `C`) appear only when tier balancing (`レベルバランス考慮`) is enabled.
+  - **Analytics Sheet (`公平性チェック` & `戦績・履歴`):** Accessible via the `⋯` overflow menu to audit match-count spread, consecutive sit-outs, pair coverage, win-loss standings, and completed match scores.
+- **Optional Slim Countdown Timer**
+  - Hidden by default to keep the Match Board calm; when enabled via `詳細オプション` or the `⋯` menu, renders a compact single-line `tabular-nums` countdown bar with Screen Wake Lock support.
 - **Local Persistence & QR / URL Snapshot Sharing**
-  - Automatically persists session state to `localStorage` so progress survives reloads. Supports one-time session snapshot sharing via QR code or `?share=` URL, with an overwrite confirmation dialog when an active session exists and one-click Undo after import.
-- **Daylight Hall & Gymnasium Dark Mode + Bilingual UI (JP / EN)**
-  - Switches between a light theme (**Daylight Hall**) for bright daytime halls and a glare-free, high-contrast dark theme (**Gymnasium Dark**) for dimly lit evening gyms. Defaults to Japanese UI with an instant English toggle.
+  - Automatically persists session state to `localStorage` (`rally-draw-session-v2`). Supports session snapshot sharing via QR code or `/match?share=` URL, complete with an overwrite confirmation dialog when an active session exists and one-click Undo after import.
 - **Offline-First PWA**
-  - Uses `vite-plugin-pwa` and a Workbox Service Worker to cache the app shell and assets for reliable offline operation in gyms with limited connectivity.
+  - Uses `vite-plugin-pwa` and a Workbox Service Worker to cache the app shell and assets for reliable offline operation in gymnasiums.
 
 ---
 
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript (`~5.9`), React Router v7
-- **Styling & UI:** Tailwind CSS v4, Radix UI Primitives, Lucide React, Google Stitch Design System (`@google/design.md`)
+- **Styling & UI:** Tailwind CSS v4, Radix UI Primitives (`@radix-ui/react-dialog`, `@radix-ui/react-switch`), Lucide React, Google Stitch Design System (`@google/design.md`)
 - **State & Sharing:** Zustand (`persist` middleware), `qrcode.react`
 - **PWA:** `vite-plugin-pwa` / Workbox
 - **Testing & Quality:** Vitest, Testing Library, Playwright (mobile Chromium / WebKit), ESLint, Prettier, Lefthook
@@ -41,11 +41,11 @@ The codebase uses a feature-based layout centered on separation of concerns and 
 
 ```text
 src/
-├── app/         # App shell and routing (AppShell, router)
+├── app/         # App shell and 2-screen routing (/ -> SetupPage, /match -> MatchPage, legacy redirects)
 ├── domain/      # UI-agnostic pure TypeScript domain layer (types, invariants, PRNG, dynamic scheduler, fairness metrics)
-├── state/       # Persisted Zustand store (sessionStore.ts), bilingual dictionary (i18n.ts), ?share= snapshot codec (urlCodec.ts)
-├── features/    # Feature UI modules (setup / match / players / history)
-├── shared/      # Shared UI and utilities (ui: ErrorBoundary / ShareSessionDialog, lib: cn / timerAudio)
+├── state/       # Persisted Zustand store (sessionStore.ts), Japanese UI copy & helpers (i18n.ts), ?share= snapshot codec (urlCodec.ts)
+├── features/    # Feature UI modules (setup / match / players RosterSheet / history AnalyticsSheet)
+├── shared/      # Shared UI primitives (BottomSheet, ScoreEntryModal, ShareSessionDialog, ErrorBoundary) and utilities (cn, timerAudio)
 ├── styles/      # Tailwind v4 design tokens exported from Google Stitch (stitch-tokens.css)
 ├── assets/      # Lightweight vector brand icon (icon.svg)
 └── test/        # Vitest setup and test helpers
@@ -55,14 +55,14 @@ src/
 
 ## Google Stitch Design Workflow
 
-`.stitch/DESIGN.md` serves as the Single Source of Truth for UI tokens and screen design.
+`.stitch/DESIGN.md` (**Rally Draw Clean Court**) serves as the Single Source of Truth for UI tokens and screen design.
 
-- **Design Specification:** [`.stitch/DESIGN.md`](.stitch/DESIGN.md) (defines colors, typography, radii, motion, WCAG AA contrast pairs, and copy rules)
+- **Design Specification:** [`.stitch/DESIGN.md`](.stitch/DESIGN.md) (defines WCAG AA Clean Court Light colors, typography, radii, motion, and Japanese copy rules)
 - **Token Validation & Tailwind v4 Export:**
-  - `pnpm design:lint` — validates `.stitch/DESIGN.md` against the `@google/design.md` schema (maintaining 0 errors and 0 warnings)
+  - `pnpm design:lint` — validates `.stitch/DESIGN.md` against the `@google/design.md` schema (0 errors, 0 warnings)
   - `pnpm design:export` — exports Tailwind v4 `@theme` tokens from `.stitch/DESIGN.md` to `src/styles/stitch-tokens.css`
 - **Stitch MCP Sync Script (`.stitch/sync-stitch.mjs`):**
-  - Run `STITCH_API_KEY=... node .stitch/sync-stitch.mjs` to upload `DESIGN.md`, generate and fetch the primary screens (`setup`, `match`, `players`, `history`), and save artifacts to `.stitch/designs/` and `.stitch/metadata.json`. Never commit or print API keys.
+  - Run `STITCH_API_KEY=... node .stitch/sync-stitch.mjs` to upload `DESIGN.md`, generate/fetch and bundle (`canvas_render`) the 4 reference screens (`setup`, `match`, `roster`, `fairness`), and save artifacts to `.stitch/designs/` and `.stitch/metadata.json`. Never commit or print API keys.
 
 ---
 

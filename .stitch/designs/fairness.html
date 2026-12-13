@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Rally Draw — 公平性チェック</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script
+      id="tailwind-config"
+      data-stitch-original-src="e936a7825d69f8f4===../../tailwind.config.js"
+    >
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              surface: '#f6f8f6',
+              'surface-card': '#ffffff',
+              'surface-subtle': '#edf1ee',
+              'ink-primary': '#141c18',
+              'ink-secondary': '#4b5b53',
+              'border-subtle': '#d5ded9',
+              primary: '#0f5132',
+              'primary-subtle': '#e3efe8',
+              'resting-bg': '#fef3c7',
+              'resting-ink': '#78350f',
+              danger: '#b91c1c',
+              success: '#15803d',
+            },
+            borderRadius: {
+              sm: '8px',
+              md: '12px',
+              lg: '16px',
+              xl: '20px',
+              '2xl': '24px',
+              full: '9999px',
+            },
+            spacing: {
+              'space-xs': '4px',
+              'space-sm': '8px',
+              'space-md': '16px',
+              'space-lg': '24px',
+              'space-xl': '32px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Noto Sans JP"', 'sans-serif'],
+              body: ['"Noto Sans JP"', 'sans-serif'],
+              label: ['"Noto Sans JP"', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
+            },
+            fontSize: {
+              display: [
+                '26px',
+                {
+                  lineHeight: '1.2',
+                  letterSpacing: '-0.02em',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '20px',
+                {
+                  lineHeight: '1.3',
+                  letterSpacing: '-0.01em',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-md': [
+                '16px',
+                { lineHeight: '1.35', fontWeight: '700' },
+              ],
+              'body-lg': ['16px', { lineHeight: '1.45', fontWeight: '600' }],
+              'body-md': ['14px', { lineHeight: '1.5', fontWeight: '400' }],
+              'body-sm': ['12px', { lineHeight: '1.45', fontWeight: '400' }],
+              'label-lg': ['15px', { lineHeight: '1.2', fontWeight: '700' }],
+              'label-md': ['13px', { lineHeight: '1.2', fontWeight: '600' }],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '1.2',
+                  letterSpacing: '0.01em',
+                  fontWeight: '600',
+                },
+              ],
+              'mono-score': [
+                '22px',
+                { lineHeight: '1.1', letterSpacing: '0em', fontWeight: '700' },
+              ],
+              'mono-timer': [
+                '18px',
+                {
+                  lineHeight: '1.1',
+                  letterSpacing: '0.02em',
+                  fontWeight: '700',
+                },
+              ],
+              'mono-badge': [
+                '12px',
+                {
+                  lineHeight: '1.0',
+                  letterSpacing: '0.02em',
+                  fontWeight: '700',
+                },
+              ],
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&amp;family=Noto+Sans+JP:wght@400;600;700&amp;family=Plus+Jakarta+Sans:wght@700&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-surface text-ink-primary font-body selection:bg-primary-subtle selection:text-primary antialiased"
+  >
+    <div
+      class="relative mx-auto flex min-h-screen w-full max-w-[520px] flex-col justify-between overflow-hidden"
+    >
+      <!-- 1. Dimmed peek of the Match Board header & 第1コート card -->
+      <div
+        aria-hidden="true"
+        class="px-space-md pt-space-xs gap-space-sm bg-surface flex w-full flex-col"
+      >
+        <div
+          class="bg-surface-card border-border-subtle -mx-space-md px-space-md py-space-xs gap-space-xs flex min-h-[44px] items-center justify-between border-b"
+        >
+          <span
+            class="font-label text-label-md text-ink-secondary"
+            data-design-text-token="label-md"
+            >← 条件設定</span
+          >
+          <span
+            class="px-space-sm py-space-xs bg-surface-subtle text-ink-secondary text-mono-badge rounded-full font-mono tabular-nums"
+            data-design-text-token="mono-badge"
+            >8名・2面</span
+          >
+          <div class="gap-space-xs flex items-center">
+            <span
+              class="px-space-sm py-space-xs bg-surface-subtle text-ink-primary font-label text-label-md rounded-full"
+              data-design-text-token="label-md"
+              >メンバー</span
+            >
+            <span
+              class="bg-surface-subtle text-ink-primary flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              <span class="material-symbols-outlined text-headline-lg"
+                >more_horiz</span
+              >
+            </span>
+          </div>
+        </div>
+
+        <div
+          class="bg-surface-card border-border-subtle p-space-md flex items-center justify-between rounded-2xl border"
+        >
+          <span
+            class="px-space-sm py-space-xs bg-primary text-surface-card font-label text-label-sm rounded-sm"
+            data-design-text-token="label-sm"
+            >第1コート</span
+          >
+          <span
+            class="px-space-sm py-space-xs bg-primary-subtle text-primary text-mono-badge rounded-full font-mono tabular-nums"
+            data-design-text-token="mono-badge"
+            >21 - 18</span
+          >
+        </div>
+      </div>
+
+      <!-- Soft dark scrim -->
+      <div
+        class="bg-ink-primary/40 fixed inset-0 z-10 mx-auto max-w-[520px]"
+        aria-hidden="true"
+      ></div>
+
+      <!-- 2. Bottom 78% crisp white Bottom Sheet -->
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label="公平性チェック"
+        class="mt-space-lg bg-surface-card relative z-20 flex flex-1 flex-col justify-between rounded-t-2xl shadow-2xl"
+      >
+        <div class="flex flex-col">
+          <!-- Grab handle bar at top -->
+          <div
+            class="pt-space-sm pb-space-xs flex justify-center"
+            aria-hidden="true"
+          >
+            <div class="bg-border-subtle h-1 w-10 rounded-full"></div>
+          </div>
+
+          <!-- Segmented sheet switcher + close button -->
+          <header
+            class="px-space-md pt-space-xs pb-space-md border-border-subtle gap-space-sm flex items-center justify-between border-b"
+          >
+            <div
+              role="tablist"
+              aria-label="サブメニュー切替"
+              class="gap-space-xs p-space-xs bg-surface-subtle grid flex-1 grid-cols-2 rounded-lg"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                data-tab="fairness"
+                class="sheet-tab px-space-sm bg-primary text-surface-card font-label text-label-md flex min-h-[40px] items-center justify-center rounded-md whitespace-nowrap transition-colors duration-150"
+              >
+                <span data-design-text-token="label-md">公平性チェック</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                data-tab="history"
+                class="sheet-tab px-space-sm text-ink-secondary font-label text-label-md flex min-h-[40px] items-center justify-center rounded-md bg-transparent whitespace-nowrap transition-colors duration-150"
+              >
+                <span data-design-text-token="label-md">戦績・履歴</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              aria-label="閉じる"
+              class="bg-surface-subtle text-ink-primary flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-full"
+            >
+              <span
+                class="material-symbols-outlined text-headline-lg"
+                aria-hidden="true"
+                >close</span
+              >
+            </button>
+          </header>
+
+          <!-- Fairness Tab Content -->
+          <div
+            id="panel-fairness"
+            class="px-space-md py-space-md gap-space-md flex flex-col"
+          >
+            <!-- 3-column compact metric summary row -->
+            <div class="gap-space-sm grid grid-cols-3">
+              <div
+                class="bg-surface-subtle p-space-sm gap-space-xs flex flex-col rounded-lg"
+              >
+                <span
+                  class="font-label text-label-sm text-ink-secondary"
+                  data-design-text-token="label-sm"
+                  >試合数差</span
+                >
+                <span
+                  class="text-headline-lg text-ink-primary font-mono tabular-nums"
+                  data-design-text-token="headline-lg"
+                  >0</span
+                >
+                <span
+                  class="text-label-sm text-ink-secondary font-mono tabular-nums"
+                  data-design-text-token="label-sm"
+                  >4〜4試合</span
+                >
+              </div>
+              <div
+                class="bg-surface-subtle p-space-sm gap-space-xs flex flex-col rounded-lg"
+              >
+                <span
+                  class="font-label text-label-sm text-ink-secondary"
+                  data-design-text-token="label-sm"
+                  >最大連続休憩</span
+                >
+                <span
+                  class="text-headline-lg text-ink-primary font-mono tabular-nums"
+                  data-design-text-token="headline-lg"
+                  >1回</span
+                >
+                <span
+                  class="font-body text-body-sm text-ink-secondary"
+                  data-design-text-token="body-sm"
+                  >偏りなし</span
+                >
+              </div>
+              <div
+                class="bg-surface-subtle p-space-sm gap-space-xs flex flex-col rounded-lg"
+              >
+                <span
+                  class="font-label text-label-sm text-ink-secondary"
+                  data-design-text-token="label-sm"
+                  >ペア網羅率</span
+                >
+                <span
+                  class="text-headline-lg text-primary font-mono tabular-nums"
+                  data-design-text-token="headline-lg"
+                  >86%</span
+                >
+                <span
+                  class="font-body text-body-sm text-ink-secondary"
+                  data-design-text-token="body-sm"
+                  >重複最小</span
+                >
+              </div>
+            </div>
+
+            <!-- Section header with health badge -->
+            <div
+              class="gap-space-sm pt-space-xs flex items-center justify-between"
+            >
+              <h2
+                class="font-headline text-headline-md text-ink-primary"
+                data-design-text-token="headline-md"
+              >
+                出場・休憩バランス
+              </h2>
+              <span
+                class="px-space-sm py-space-xs bg-primary-subtle text-primary font-label text-label-sm gap-space-xs flex shrink-0 items-center rounded-full"
+                data-design-text-token="label-sm"
+              >
+                <span
+                  class="material-symbols-outlined text-body-md"
+                  aria-hidden="true"
+                  >check_circle</span
+                >
+                <span>バランス良好</span>
+              </span>
+            </div>
+
+            <!-- Player game/rest distribution list -->
+            <div class="divide-border-subtle flex flex-col divide-y">
+              <div
+                class="py-space-sm gap-space-sm flex items-center justify-between"
+              >
+                <div class="gap-space-xs flex w-24 shrink-0 items-center">
+                  <span
+                    class="text-mono-badge text-ink-secondary font-mono tabular-nums"
+                    data-design-text-token="mono-badge"
+                    >#1</span
+                  >
+                  <span
+                    class="font-body text-body-md text-ink-primary truncate"
+                    data-design-text-token="body-md"
+                    >佐藤</span
+                  >
+                </div>
+                <div
+                  class="bg-surface-subtle gap-space-xs flex h-2.5 flex-1 overflow-hidden rounded-full"
+                  aria-hidden="true"
+                >
+                  <div class="bg-primary h-full w-4/5 rounded-full"></div>
+                  <div
+                    class="bg-resting-ink/40 h-full w-1/5 rounded-full"
+                  ></div>
+                </div>
+                <span
+                  class="text-label-sm text-ink-secondary w-20 shrink-0 text-right font-mono tabular-nums"
+                  data-design-text-token="label-sm"
+                  >4試合 / 1休</span
+                >
+              </div>
+
+              <div
+                class="py-space-sm gap-space-sm flex items-center justify-between"
+              >
+                <div class="gap-space-xs flex w-24 shrink-0 items-center">
+                  <span
+                    class="text-mono-badge text-ink-secondary font-mono tabular-nums"
+                    data-design-text-token="mono-badge"
+                    >#2</span
+                  >
+                  <span
+                    class="font-body text-body-md text-ink-primary truncate"
+                    data-design-text-token="body-md"
+                    >鈴木</span
+                  >
+                </div>
+                <div
+                  class="bg-surface-subtle gap-space-xs flex h-2.5 flex-1 overflow-hidden rounded-full"
+                  aria-hidden="true"
+                >
+                  <div class="bg-primary h-full w-4/5 rounded-full"></div>
+                  <div
+                    class="bg-resting-ink/40 h-full w-1/5 rounded-full"
+                  ></div>
+                </div>
+                <span
+                  class="text-label-sm text-ink-secondary w-20 shrink-0 text-right font-mono tabular-nums"
+                  data-design-text-token="label-sm"
+                  >4試合 / 1休</span
+                >
+              </div>
+
+              <div
+                class="py-space-sm gap-space-sm flex items-center justify-between"
+              >
+                <div class="gap-space-xs flex w-24 shrink-0 items-center">
+                  <span
+                    class="text-mono-badge text-ink-secondary font-mono tabular-nums"
+                    data-design-text-token="mono-badge"
+                    >#3</span
+                  >
+                  <span
+                    class="font-body text-body-md text-ink-primary truncate"
+                    data-design-text-token="body-md"
+                    >田中</span
+                  >
+                </div>
+                <div
+                  class="bg-surface-subtle gap-space-xs flex h-2.5 flex-1 overflow-hidden rounded-full"
+                  aria-hidden="true"
+                >
+                  <div class="bg-primary h-full w-4/5 rounded-full"></div>
+                  <div
+                    class="bg-resting-ink/40 h-full w-1/5 rounded-full"
+                  ></div>
+                </div>
+                <span
+                  class="text-label-sm text-ink-secondary w-20 shrink-0 text-right font-mono tabular-nums"
+                  data-design-text-token="label-sm"
+                  >4試合 / 1休</span
+                >
+              </div>
+
+              <div
+                class="py-space-sm gap-space-sm flex items-center justify-between"
+              >
+                <div class="gap-space-xs flex w-24 shrink-0 items-center">
+                  <span
+                    class="text-mono-badge text-ink-secondary font-mono tabular-nums"
+                    data-design-text-token="mono-badge"
+                    >#4</span
+                  >
+                  <span
+                    class="font-body text-body-md text-ink-primary truncate"
+                    data-design-text-token="body-md"
+                    >高橋</span
+                  >
+                </div>
+                <div
+                  class="bg-surface-subtle gap-space-xs flex h-2.5 flex-1 overflow-hidden rounded-full"
+                  aria-hidden="true"
+                >
+                  <div class="bg-primary h-full w-4/5 rounded-full"></div>
+                  <div
+                    class="bg-resting-ink/40 h-full w-1/5 rounded-full"
+                  ></div>
+                </div>
+                <span
+                  class="text-label-sm text-ink-secondary w-20 shrink-0 text-right font-mono tabular-nums"
+                  data-design-text-token="label-sm"
+                  >4試合 / 1休</span
+                >
+              </div>
+
+              <div
+                class="py-space-sm gap-space-sm flex items-center justify-between"
+              >
+                <div class="gap-space-xs flex w-24 shrink-0 items-center">
+                  <span
+                    class="text-mono-badge text-ink-secondary font-mono tabular-nums"
+                    data-design-text-token="mono-badge"
+                    >#5</span
+                  >
+                  <span
+                    class="font-body text-body-md text-ink-primary truncate"
+                    data-design-text-token="body-md"
+                    >渡辺</span
+                  >
+                </div>
+                <div
+                  class="bg-surface-subtle gap-space-xs flex h-2.5 flex-1 overflow-hidden rounded-full"
+                  aria-hidden="true"
+                >
+                  <div class="bg-primary h-full w-4/5 rounded-full"></div>
+                  <div
+                    class="bg-resting-ink/40 h-full w-1/5 rounded-full"
+                  ></div>
+                </div>
+                <span
+                  class="text-label-sm text-ink-secondary w-20 shrink-0 text-right font-mono tabular-nums"
+                  data-design-text-token="label-sm"
+                  >4試合 / 1休</span
+                >
+              </div>
+
+              <div
+                class="py-space-sm gap-space-sm flex items-center justify-between"
+              >
+                <div class="gap-space-xs flex w-24 shrink-0 items-center">
+                  <span
+                    class="text-mono-badge text-ink-secondary font-mono tabular-nums"
+                    data-design-text-token="mono-badge"
+                    >#6</span
+                  >
+                  <span
+                    class="font-body text-body-md text-ink-primary truncate"
+                    data-design-text-token="body-md"
+                    >伊藤</span
+                  >
+                </div>
+                <div
+                  class="bg-surface-subtle gap-space-xs flex h-2.5 flex-1 overflow-hidden rounded-full"
+                  aria-hidden="true"
+                >
+                  <div class="bg-primary h-full w-4/5 rounded-full"></div>
+                  <div
+                    class="bg-resting-ink/40 h-full w-1/5 rounded-full"
+                  ></div>
+                </div>
+                <span
+                  class="text-label-sm text-ink-secondary w-20 shrink-0 text-right font-mono tabular-nums"
+                  data-design-text-token="label-sm"
+                  >4試合 / 1休</span
+                >
+              </div>
+            </div>
+          </div>
+
+          <!-- History Tab Content (hidden by default) -->
+          <div
+            id="panel-history"
+            hidden
+            class="px-space-md py-space-md gap-space-sm flex flex-col"
+          >
+            <div
+              class="p-space-md bg-surface-subtle flex items-center justify-between rounded-lg"
+            >
+              <span
+                class="font-label text-label-md text-ink-primary"
+                data-design-text-token="label-md"
+                >第1試合 ・ 第1コート</span
+              >
+              <span
+                class="text-mono-badge text-primary font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >佐藤・高橋 21 - 18 鈴木・伊藤</span
+              >
+            </div>
+            <div
+              class="p-space-md bg-surface-subtle flex items-center justify-between rounded-lg"
+            >
+              <span
+                class="font-label text-label-md text-ink-primary"
+                data-design-text-token="label-md"
+                >第1試合 ・ 第2コート</span
+              >
+              <span
+                class="font-body text-body-sm text-ink-secondary"
+                data-design-text-token="body-sm"
+                >スコア未入力</span
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle footer action row inside sheet -->
+        <footer
+          class="px-space-md pt-space-sm pb-space-lg border-border-subtle gap-space-sm grid grid-cols-2 border-t"
+        >
+          <button
+            type="button"
+            class="px-space-sm bg-surface-subtle text-ink-primary font-label text-label-md gap-space-xs flex min-h-[44px] items-center justify-center rounded-md whitespace-nowrap"
+          >
+            <span
+              class="material-symbols-outlined text-body-lg text-ink-secondary"
+              aria-hidden="true"
+              >qr_code_2</span
+            >
+            <span data-design-text-token="label-md">QRコードで共有</span>
+          </button>
+          <button
+            type="button"
+            class="px-space-sm bg-primary-subtle text-primary font-label text-label-md gap-space-xs flex min-h-[44px] items-center justify-center rounded-md whitespace-nowrap"
+          >
+            <span
+              class="material-symbols-outlined text-body-lg"
+              aria-hidden="true"
+              >shuffle</span
+            >
+            <span data-design-text-token="label-md"
+              >残り試合を再シャッフル</span
+            >
+          </button>
+        </footer>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        const tabs = document.querySelectorAll('.sheet-tab');
+        const panelFairness = document.getElementById('panel-fairness');
+        const panelHistory = document.getElementById('panel-history');
+
+        tabs.forEach((tab) => {
+          tab.addEventListener('click', () => {
+            const target = tab.dataset.tab;
+            tabs.forEach((t) => {
+              const active = t.dataset.tab === target;
+              t.setAttribute('aria-selected', String(active));
+              t.classList.toggle('bg-primary', active);
+              t.classList.toggle('text-surface-card', active);
+              t.classList.toggle('bg-transparent', !active);
+              t.classList.toggle('text-ink-secondary', !active);
+            });
+            panelFairness.hidden = target !== 'fairness';
+            panelHistory.hidden = target !== 'history';
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

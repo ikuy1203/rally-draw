@@ -1,48 +1,48 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
-import { Play } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { Minus, Plus } from 'lucide-react';
 import {
-  ALL_COURT_IDS,
-  type CourtId,
   getEffectiveCourts,
   getMaxPlayableCourts,
   type MatchMode,
   MAX_PLAYERS,
   MIN_PLAYERS_BY_MODE,
-  sortCourtIds,
 } from '@/domain';
+import { RosterSheet } from '@/features/players';
 import {
   getLockedRoundsCount,
-  getTranslations,
+  hasActiveSessionData,
   MAX_TARGET_ROUNDS,
   useSessionStore,
 } from '@/state';
-import { CourtSelectorGrid } from './CourtSelectorGrid';
+import { CourtCountSelector } from './CourtCountSelector';
 import { PlayerCountSection } from './PlayerCountSection';
 import { SessionOptionsSection } from './SessionOptionsSection';
 
-const MIN_TARGET_ROUNDS = 3;
+const MIN_TARGET_ROUNDS = 1;
 
 export function SetupPage() {
   const navigate = useNavigate();
-  const locale = useSessionStore((state) => state.locale);
   const players = useSessionStore((state) => state.players);
   const config = useSessionStore((state) => state.config);
   const rounds = useSessionStore((state) => state.rounds);
+  const currentRoundIndex = useSessionStore((state) => state.currentRoundIndex);
   const playedRoundIndices = useSessionStore(
     (state) => state.playedRoundIndices,
   );
+  const timerEnabled = useSessionStore((state) => state.timerEnabled);
   const updateSetup = useSessionStore((state) => state.updateSetup);
+  const setTimerEnabled = useSessionStore((state) => state.setTimerEnabled);
   const resetSession = useSessionStore((state) => state.resetSession);
+
   const [pendingModeChange, setPendingModeChange] = useState<MatchMode | null>(
     null,
   );
-
-  const t = getTranslations(locale);
+  const [rosterOpen, setRosterOpen] = useState(false);
 
   const activeCount = players.filter((player) => player.active).length;
-  const minPlayers = MIN_PLAYERS_BY_MODE.singles;
   const minRequiredPlayers = MIN_PLAYERS_BY_MODE[config.mode];
+  const maxPlayableCourts = getMaxPlayableCourts(activeCount, config.mode);
   const effectiveCourts = getEffectiveCourts(
     config.courtIds,
     activeCount,
@@ -50,10 +50,14 @@ export function SetupPage() {
   );
   const canStart =
     effectiveCourts.length > 0 && activeCount >= minRequiredPlayers;
-  const minTargetRounds = Math.max(
-    MIN_TARGET_ROUNDS,
-    getLockedRoundsCount(rounds, playedRoundIndices),
-  );
+  const lockedRoundsCount = getLockedRoundsCount(rounds, playedRoundIndices);
+  const minTargetRounds = Math.max(MIN_TARGET_ROUNDS, lockedRoundsCount);
+  const isSessionActive = hasActiveSessionData({
+    rounds,
+    currentRoundIndex,
+    playedRoundIndices,
+    players,
+  });
   const hasRecordedScores = rounds.some((round) =>
     round.matches.some((match) => match.score !== undefined),
   );
@@ -81,169 +85,221 @@ export function SetupPage() {
     setPendingModeChange(targetMode);
   };
 
-  const handleToggleCourt = (courtId: CourtId) => {
-    const exists = config.courtIds.includes(courtId);
-    const nextCourts = exists
-      ? config.courtIds.filter((id) => id !== courtId)
-      : sortCourtIds([...config.courtIds, courtId]);
-
-    updateSetup({ courtIds: nextCourts });
-  };
-
-  const handleSelectRecommendedCourts = () => {
-    const recommendedCount = Math.max(
-      1,
-      getMaxPlayableCourts(activeCount, config.mode),
-    );
-
-    updateSetup({ courtIds: ALL_COURT_IDS.slice(0, recommendedCount) });
-  };
-
   return (
-    <div className="flex flex-col gap-4 pb-2">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-ink-primary dark:text-dark-ink text-2xl font-bold tracking-tight">
-          {t.setup.title}
-        </h1>
-        <span className="border-border-subtle bg-surface-card text-ink-primary dark:border-dark-border dark:bg-dark-card dark:text-dark-ink rounded-full border px-3 py-1 font-mono text-xs font-bold tabular-nums">
-          {t.header.formatActiveSummary(activeCount, effectiveCourts.length)}
-        </span>
-      </div>
+    <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col justify-between gap-6 px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+      <div className="flex flex-col gap-4">
+        <header className="flex items-center justify-between gap-2">
+          <div className="flex shrink-0 items-center gap-2.5">
+            <span
+              className="bg-primary-subtle text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+              aria-hidden="true"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path
+                  d="M12 18a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"
+                  fill="currentColor"
+                  stroke="none"
+                />
+                <path d="M9.5 16.5 6 4l6 3 6-3-3.5 12.5" />
+                <path d="M8 10.5h8" />
+              </svg>
+            </span>
+            <h1 className="text-ink-primary text-xl font-bold tracking-tight whitespace-nowrap">
+              Rally Draw
+            </h1>
+          </div>
 
-      <section
-        aria-labelledby="setup-format-heading"
-        className="flex flex-col gap-2"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2
-            id="setup-format-heading"
-            className="text-ink-secondary dark:text-dark-ink-muted text-sm font-semibold"
-          >
-            {t.setup.formatTitle}
-          </h2>
-          <span className="text-ink-secondary dark:text-dark-ink-muted text-xs font-medium tabular-nums">
-            {config.mode === 'doubles'
-              ? t.setup.formatHintDoubles
-              : t.setup.formatHintSingles}
-          </span>
-        </div>
-
-        <div
-          role="group"
-          aria-labelledby="setup-format-heading"
-          className="border-border-subtle bg-surface-subtle dark:border-dark-border dark:bg-dark-card grid grid-cols-2 gap-1.5 rounded-xl border p-1"
-        >
-          <button
-            type="button"
-            aria-pressed={config.mode === 'doubles'}
-            onClick={() => handleSelectMode('doubles')}
-            className={
-              config.mode === 'doubles'
-                ? 'bg-primary text-secondary dark:bg-secondary dark:text-primary min-h-[44px] rounded-lg px-4 py-2 text-sm font-bold transition-colors motion-reduce:transition-none'
-                : 'text-ink-secondary hover:text-ink-primary dark:text-dark-ink-muted dark:hover:text-dark-ink min-h-[44px] rounded-lg px-4 py-2 text-sm font-semibold transition-colors motion-reduce:transition-none'
-            }
-          >
-            {t.setup.doubles}
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={config.mode === 'singles'}
-            onClick={() => handleSelectMode('singles')}
-            className={
-              config.mode === 'singles'
-                ? 'bg-primary text-secondary dark:bg-secondary dark:text-primary min-h-[44px] rounded-lg px-4 py-2 text-sm font-bold transition-colors motion-reduce:transition-none'
-                : 'text-ink-secondary hover:text-ink-primary dark:text-dark-ink-muted dark:hover:text-dark-ink min-h-[44px] rounded-lg px-4 py-2 text-sm font-semibold transition-colors motion-reduce:transition-none'
-            }
-          >
-            {t.setup.singles}
-          </button>
-        </div>
-
-        {activePendingModeChange !== null ? (
-          <div
-            role="region"
-            aria-label={t.setup.confirmModeChangeCta}
-            className="border-danger/40 flex flex-col gap-3 rounded-xl border bg-red-50 p-3 dark:border-red-500/50 dark:bg-red-950/40"
-          >
-            <p className="text-danger text-xs font-semibold dark:text-red-200">
-              {t.setup.confirmModeChange}
+          {isSessionActive ? (
+            <Link
+              to="/match"
+              className="bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-colors motion-reduce:transition-none"
+            >
+              対戦表へ戻る →
+            </Link>
+          ) : (
+            <p className="text-ink-secondary max-w-[104px] text-right text-[11px] leading-snug min-[360px]:max-w-none sm:text-xs">
+              人数とコートを選んで即作成
             </p>
-            <div className="grid grid-cols-2 gap-2">
+          )}
+        </header>
+
+        <div className="flex flex-col gap-2">
+          <div
+            role="group"
+            aria-label="試合形式"
+            className="bg-surface-subtle grid grid-cols-2 gap-1 rounded-xl p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={config.mode === 'doubles'}
+              onClick={() => handleSelectMode('doubles')}
+              className={
+                config.mode === 'doubles'
+                  ? 'bg-primary text-surface-card min-h-[44px] min-w-[44px] rounded-lg px-4 py-2 text-sm font-bold transition-colors motion-reduce:transition-none'
+                  : 'text-ink-secondary hover:text-ink-primary min-h-[44px] min-w-[44px] rounded-lg px-4 py-2 text-sm font-semibold transition-colors motion-reduce:transition-none'
+              }
+            >
+              ダブルス
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={config.mode === 'singles'}
+              onClick={() => handleSelectMode('singles')}
+              className={
+                config.mode === 'singles'
+                  ? 'bg-primary text-surface-card min-h-[44px] min-w-[44px] rounded-lg px-4 py-2 text-sm font-bold transition-colors motion-reduce:transition-none'
+                  : 'text-ink-secondary hover:text-ink-primary min-h-[44px] min-w-[44px] rounded-lg px-4 py-2 text-sm font-semibold transition-colors motion-reduce:transition-none'
+              }
+            >
+              シングルス
+            </button>
+          </div>
+
+          {activePendingModeChange !== null ? (
+            <div
+              role="region"
+              aria-label="変更して再作成"
+              className="border-danger/30 bg-danger/10 flex flex-col gap-3 rounded-xl border p-3"
+            >
+              <p className="text-danger text-xs font-semibold">
+                試合形式を変更すると、記録済みのスコアがリセットされ対戦表が再作成されます。よろしいですか？
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingModeChange(null)}
+                  className="border-border-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle min-h-[44px] min-w-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors motion-reduce:transition-none"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateSetup({ mode: activePendingModeChange });
+                    setPendingModeChange(null);
+                  }}
+                  className="bg-danger min-h-[44px] min-w-[44px] rounded-xl px-3 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90 motion-reduce:transition-none"
+                >
+                  変更して再作成
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <section
+          aria-label="基本設定"
+          className="border-border-subtle bg-surface-card divide-border-subtle divide-y rounded-2xl border"
+        >
+          <PlayerCountSection
+            playerCount={players.length}
+            activeCount={activeCount}
+            minRequiredPlayers={minRequiredPlayers}
+            maxPlayers={MAX_PLAYERS}
+            onChangeCount={(playerCount) => updateSetup({ playerCount })}
+          />
+
+          <CourtCountSelector
+            courtIds={config.courtIds}
+            effectiveCourts={effectiveCourts}
+            activeCount={activeCount}
+            minRequiredPlayers={minRequiredPlayers}
+            maxPlayableCourts={maxPlayableCourts}
+            onSelectCourtCount={(courtCount) => updateSetup({ courtCount })}
+          />
+
+          <div className="flex items-center justify-between gap-2 p-4">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-ink-primary text-base font-bold whitespace-nowrap">
+                試合数
+              </span>
+              {lockedRoundsCount > 0 ? (
+                <span className="text-ink-secondary text-xs tabular-nums">
+                  {`第${lockedRoundsCount}試合まで進行・記録済`}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
-                onClick={() => setPendingModeChange(null)}
-                className="border-border-subtle bg-surface-card text-ink-primary hover:border-primary/40 dark:border-dark-border dark:bg-dark-card dark:text-dark-ink min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors motion-reduce:transition-none"
+                aria-label="試合数を減らす"
+                disabled={config.targetRounds <= minTargetRounds}
+                onClick={() =>
+                  updateSetup({
+                    targetRounds: Math.max(
+                      minTargetRounds,
+                      config.targetRounds - 1,
+                    ),
+                  })
+                }
+                className="bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-transform active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100"
               >
-                {t.match.scoreCancel}
+                <Minus className="h-5 w-5" aria-hidden="true" />
               </button>
+
+              <span className="text-ink-primary min-w-[64px] text-center font-mono text-lg font-bold whitespace-nowrap tabular-nums sm:text-xl">
+                {`${config.targetRounds}試合`}
+              </span>
+
               <button
                 type="button"
-                onClick={() => {
-                  updateSetup({ mode: activePendingModeChange });
-                  setPendingModeChange(null);
-                }}
-                className="bg-danger min-h-[44px] rounded-xl px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-red-800 motion-reduce:transition-none dark:bg-red-700 dark:hover:bg-red-600"
+                aria-label="試合数を増やす"
+                disabled={config.targetRounds >= MAX_TARGET_ROUNDS}
+                onClick={() =>
+                  updateSetup({
+                    targetRounds: Math.min(
+                      MAX_TARGET_ROUNDS,
+                      Math.max(minTargetRounds, config.targetRounds + 1),
+                    ),
+                  })
+                }
+                className="bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-transform active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100"
               >
-                {t.setup.confirmModeChangeCta}
+                <Plus className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
           </div>
-        ) : null}
-      </section>
+        </section>
 
-      <PlayerCountSection
-        playerCount={players.length}
-        activeCount={activeCount}
-        minPlayers={minPlayers}
-        maxPlayers={MAX_PLAYERS}
-        t={t.setup}
-        activeSummaryText={t.players.formatSummary(activeCount, players.length)}
-        onChangeCount={(playerCount) => updateSetup({ playerCount })}
-      />
+        <SessionOptionsSection
+          players={players}
+          balanceTiers={config.balanceTiers}
+          timerEnabled={timerEnabled}
+          timerSeconds={config.timerSeconds}
+          onOpenRoster={() => setRosterOpen(true)}
+          onToggleBalanceTiers={(balanceTiers) => updateSetup({ balanceTiers })}
+          onToggleTimerEnabled={(enabled) => setTimerEnabled(enabled)}
+          onChangeTimerSeconds={(timerSeconds) => updateSetup({ timerSeconds })}
+          onResetSession={() => {
+            setPendingModeChange(null);
+            resetSession();
+          }}
+        />
+      </div>
 
-      <CourtSelectorGrid
-        courtIds={config.courtIds}
-        effectiveCourts={effectiveCourts}
-        activeCount={activeCount}
-        minRequiredPlayers={minRequiredPlayers}
-        t={t.setup}
-        onToggleCourt={handleToggleCourt}
-        onSelectAll={() => updateSetup({ courtIds: [...ALL_COURT_IDS] })}
-        onSelectRecommended={handleSelectRecommendedCourts}
-        onClear={() => updateSetup({ courtIds: [] })}
-      />
-
-      <SessionOptionsSection
-        targetRounds={config.targetRounds}
-        minTargetRounds={minTargetRounds}
-        maxTargetRounds={MAX_TARGET_ROUNDS}
-        timerSeconds={config.timerSeconds}
-        balanceTiers={config.balanceTiers}
-        t={t.setup}
-        resetConfirmLabel={t.errorBoundary.resetCta}
-        cancelLabel={t.match.scoreCancel}
-        onChangeRounds={(targetRounds) => updateSetup({ targetRounds })}
-        onChangeTimer={(timerSeconds) => updateSetup({ timerSeconds })}
-        onToggleBalanceTiers={(balanceTiers) => updateSetup({ balanceTiers })}
-        onResetSession={() => {
-          setPendingModeChange(null);
-          resetSession();
-        }}
-      />
-
-      {/* Sticky only at md+ to avoid overlapping courts on short viewports */}
-      <div className="border-border-subtle bg-surface-card/95 dark:border-dark-border dark:bg-dark-card/95 z-20 rounded-2xl border p-3 shadow-sm backdrop-blur-sm md:sticky md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))]">
+      <footer className="pt-1">
         <button
           type="button"
           disabled={!canStart}
           onClick={() => void navigate('/match')}
-          className="bg-primary text-secondary hover:bg-primary/90 dark:bg-secondary dark:text-primary dark:hover:bg-secondary/90 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-base font-bold transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:scale-100"
+          className="bg-primary text-surface-card inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-base font-bold transition-transform hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:scale-100"
         >
-          <Play className="h-5 w-5 fill-current" aria-hidden="true" />
-          <span>{t.setup.startCta}</span>
+          <span>対戦表を作成 →</span>
         </button>
-      </div>
+      </footer>
+
+      <RosterSheet open={rosterOpen} onOpenChange={setRosterOpen} />
     </div>
   );
 }

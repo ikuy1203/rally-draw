@@ -1,5 +1,5 @@
-import { StrictMode } from 'react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { StrictMode, useState } from 'react';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import {
   act,
   cleanup,
@@ -11,12 +11,18 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/app/AppShell';
 import { AppRoutes } from '@/app/router';
-import { ErrorBoundary } from '@/shared/ui/ErrorBoundary';
+import type { CourtMatch, Player } from '@/domain';
 import {
+  BottomSheet,
+  ErrorBoundary,
+  ScoreEntryModal,
+  ShareSessionDialog,
+} from '@/shared/ui';
+import {
+  COPY,
   createInitialSessionState,
   decodeSessionShare,
   encodeSessionShare,
-  getTranslations,
   SHARE_PAYLOAD_VERSION,
   useSessionStore,
 } from '@/state';
@@ -27,14 +33,6 @@ vi.mock('@/features/setup', () => ({
 
 vi.mock('@/features/match', () => ({
   MatchPage: () => <div data-testid="mock-match-page">Match Page</div>,
-}));
-
-vi.mock('@/features/players', () => ({
-  PlayersPage: () => <div data-testid="mock-players-page">Players Page</div>,
-}));
-
-vi.mock('@/features/history', () => ({
-  HistoryPage: () => <div data-testid="mock-history-page">History Page</div>,
 }));
 
 function LocationDisplay() {
@@ -48,17 +46,16 @@ function LocationDisplay() {
   );
 }
 
-describe('AppShell & AppRoutes', () => {
-  const tJa = getTranslations('ja');
-  const tEn = getTranslations('en');
+describe('AppShell, AppRoutes & Shared UI', () => {
+  const t = COPY;
 
   beforeEach(() => {
     localStorage.clear();
     useSessionStore.setState({
       ...createInitialSessionState(),
     });
-    document.documentElement.classList.remove('dark');
-    document.documentElement.lang = 'ja';
+    document.documentElement.classList.add('dark');
+    document.documentElement.lang = 'en';
   });
 
   afterEach(() => {
@@ -67,170 +64,85 @@ describe('AppShell & AppRoutes', () => {
     vi.restoreAllMocks();
   });
 
-  it('highlights the matching bottom nav tab using route prefix matching and avoids h1 in header', () => {
+  it('renders 2-screen layout without bottom nav or theme/locale toggles and enforces Clean Court Light document metadata', () => {
     render(
-      <MemoryRouter initialEntries={['/match/round-2']}>
-        <Routes>
-          <Route path="/" element={<AppShell />}>
-            <Route path="match/*" element={<div>Match Subroute</div>} />
-            <Route path="players/*" element={<div>Players Subroute</div>} />
-            <Route path="history/*" element={<div>History Subroute</div>} />
-            <Route path="settings/*" element={<div>Settings Subroute</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    const header = screen.getByRole('banner');
-
-    expect(within(header).queryByRole('heading', { level: 1 })).toBeNull();
-    expect(
-      within(header).getByTestId('header-active-summary'),
-    ).toHaveTextContent('8名・2面');
-
-    const nav = screen.getByRole('navigation', { name: tJa.nav.ariaLabel });
-    const matchLink = within(nav).getByRole('link', { name: tJa.nav.matches });
-    const playersLink = within(nav).getByRole('link', {
-      name: tJa.nav.players,
-    });
-    const historyLink = within(nav).getByRole('link', {
-      name: tJa.nav.history,
-    });
-    const setupLink = within(nav).getByRole('link', { name: tJa.nav.setup });
-
-    expect(matchLink).toHaveAttribute('aria-current', 'page');
-    expect(matchLink.className).toContain('bg-primary');
-    expect(matchLink.className).toContain('text-secondary');
-    expect(playersLink).not.toHaveAttribute('aria-current');
-    expect(historyLink).not.toHaveAttribute('aria-current');
-    expect(setupLink).not.toHaveAttribute('aria-current');
-
-    fireEvent.click(playersLink);
-
-    expect(playersLink).toHaveAttribute('aria-current', 'page');
-    expect(matchLink).not.toHaveAttribute('aria-current');
-
-    fireEvent.click(historyLink);
-
-    expect(historyLink).toHaveAttribute('aria-current', 'page');
-    expect(playersLink).not.toHaveAttribute('aria-current');
-
-    fireEvent.click(setupLink);
-
-    expect(setupLink).toHaveAttribute('aria-current', 'page');
-    expect(historyLink).not.toHaveAttribute('aria-current');
-  });
-
-  it('toggles dark class on documentElement and updates theme-color meta tag', () => {
-    render(
-      <MemoryRouter initialEntries={['/settings']}>
+      <MemoryRouter initialEntries={['/']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    const themeButton = screen.getByRole('button', {
-      name: tJa.header.toggleTheme,
-    });
+    expect(screen.getByTestId('mock-setup-page')).toBeVisible();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /ダークモード|ライトモード/ }),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /言語|JP|EN/ })).toBeNull();
 
     expect(document.documentElement.classList.contains('dark')).toBe(false);
-    expect(themeButton).toHaveAttribute('aria-pressed', 'false');
-    expect(
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.getAttribute('content'),
-    ).toBe('#00113a');
-
-    fireEvent.click(themeButton);
-
-    expect(useSessionStore.getState().themeMode).toBe('dark');
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(themeButton).toHaveAttribute('aria-pressed', 'true');
-    expect(
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.getAttribute('content'),
-    ).toBe('#081020');
-
-    fireEvent.click(themeButton);
-
-    expect(useSessionStore.getState().themeMode).toBe('light');
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-    expect(
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.getAttribute('content'),
-    ).toBe('#00113a');
-  });
-
-  it('switches locale between JP and EN and updates document lang, nav labels, and header summary', () => {
-    render(
-      <MemoryRouter initialEntries={['/settings']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
     expect(document.documentElement.lang).toBe('ja');
-    expect(screen.getByTestId('header-active-summary')).toHaveTextContent(
-      '8名・2面',
-    );
-
-    fireEvent.click(
-      screen.getByRole('button', { name: tJa.header.toggleLocale }),
-    );
-
-    expect(useSessionStore.getState().locale).toBe('en');
-    expect(document.documentElement.lang).toBe('en');
-    expect(screen.getByTestId('header-active-summary')).toHaveTextContent(
-      '8 players · 2 courts',
-    );
-
-    const nav = screen.getByRole('navigation', { name: tEn.nav.ariaLabel });
-
     expect(
-      within(nav).getByRole('link', { name: tEn.nav.matches }),
-    ).toBeVisible();
-    expect(
-      within(nav).getByRole('link', { name: tEn.nav.players }),
-    ).toBeVisible();
-    expect(
-      within(nav).getByRole('link', { name: tEn.nav.history }),
-    ).toBeVisible();
-    expect(
-      within(nav).getByRole('link', { name: tEn.nav.setup }),
-    ).toBeVisible();
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.getAttribute('content'),
+    ).toBe('#0f5132');
   });
 
-  it('opens Share QR dialog with white quiet-zone wrapper and copies/handles clipboard failure', async () => {
+  it('routes / to SetupPage, /match to MatchPage, /settings and * to /, and /players & /history to /match', () => {
+    const cases: readonly (readonly [string, string, string])[] = [
+      ['/', '/', 'mock-setup-page'],
+      ['/match', '/match', 'mock-match-page'],
+      ['/settings', '/', 'mock-setup-page'],
+      ['/players', '/match', 'mock-match-page'],
+      ['/history', '/match', 'mock-match-page'],
+      ['/non-existent-route', '/', 'mock-setup-page'],
+    ];
+
+    for (const [initialEntry, expectedPath, expectedTestId] of cases) {
+      const view = render(
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <AppRoutes />
+          <LocationDisplay />
+        </MemoryRouter>,
+      );
+
+      expect(screen.getByTestId(expectedTestId)).toBeVisible();
+      expect(screen.getByTestId('location-display')).toHaveTextContent(
+        expectedPath,
+      );
+      view.unmount();
+    }
+  });
+
+  it('renders ShareSessionDialog with #0f5132 QR code inside white quiet-zone wrapper and handles copy/clipboard failure', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: writeTextMock },
     });
 
-    render(
-      <MemoryRouter initialEntries={['/match']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
+    function ShareHarness() {
+      const [open, setOpen] = useState(true);
 
-    fireEvent.click(
-      screen.getByRole('button', { name: tJa.header.shareSession }),
-    );
+      return <ShareSessionDialog open={open} onOpenChange={setOpen} />;
+    }
+
+    render(<ShareHarness />);
 
     const dialog = screen.getByRole('dialog');
 
     expect(dialog).toBeVisible();
 
-    const qrTitle = within(dialog).getByText(tJa.share.modalTitle, {
+    const qrTitle = within(dialog).getByText(t.share.modalTitle, {
       selector: 'title',
     });
     const qrSvg = qrTitle.closest('svg');
 
     expect(qrSvg).not.toBeNull();
     expect(qrSvg?.parentElement?.className).toContain('bg-white');
+    expect(qrSvg?.innerHTML).toContain('#0f5132');
 
     const urlInput = within(dialog).getByRole('textbox', {
-      name: tJa.share.modalTitle,
+      name: t.share.modalTitle,
     });
 
     expect(urlInput).toHaveAttribute('readonly');
@@ -249,31 +161,31 @@ describe('AppShell & AppRoutes', () => {
 
     await act(async () => {
       fireEvent.click(
-        within(dialog).getByRole('button', { name: tJa.share.copyUrlButton }),
+        within(dialog).getByRole('button', { name: t.share.copyUrlButton }),
       );
       await Promise.resolve();
     });
 
     expect(writeTextMock).toHaveBeenCalledWith(shareUrlValue);
     expect(within(dialog).getByRole('status')).toHaveTextContent(
-      tJa.share.copiedToast,
+      t.share.copiedToast,
     );
 
     writeTextMock.mockRejectedValueOnce(new Error('Clipboard blocked'));
 
     await act(async () => {
       fireEvent.click(
-        within(dialog).getByRole('button', { name: tJa.share.copyUrlButton }),
+        within(dialog).getByRole('button', { name: t.share.copyUrlButton }),
       );
       await Promise.resolve();
     });
 
     expect(within(dialog).getByRole('status')).toHaveTextContent(
-      tJa.share.copyFailedToast,
+      t.share.copyFailedToast,
     );
 
     const closeButtons = within(dialog).getAllByRole('button', {
-      name: tJa.share.closeButton,
+      name: t.share.closeButton,
     });
 
     expect(closeButtons.length).toBeGreaterThanOrEqual(1);
@@ -286,33 +198,27 @@ describe('AppShell & AppRoutes', () => {
   it('renders QR SVG for 24 default players and degrades gracefully to qrTooLongNotice when share URL exceeds 2850 bytes', () => {
     useSessionStore.getState().updateSetup({
       playerCount: 24,
-      courtIds: ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'],
+      courtCount: 6,
       targetRounds: 15,
     });
 
     const firstRender = render(
       <ErrorBoundary>
-        <MemoryRouter initialEntries={['/match']}>
-          <AppRoutes />
-        </MemoryRouter>
+        <ShareSessionDialog open={true} onOpenChange={() => undefined} />
       </ErrorBoundary>,
-    );
-
-    fireEvent.click(
-      screen.getByRole('button', { name: tJa.header.shareSession }),
     );
 
     const defaultDialog = screen.getByRole('dialog');
 
     expect(
-      within(defaultDialog).getByText(tJa.share.modalTitle, {
+      within(defaultDialog).getByText(t.share.modalTitle, {
         selector: 'title',
       }),
     ).toBeInTheDocument();
     expect(
-      within(defaultDialog).queryByText(tJa.share.qrTooLongNotice),
+      within(defaultDialog).queryByText(t.share.qrTooLongNotice),
     ).toBeNull();
-    expect(screen.queryByText(tJa.errorBoundary.title)).toBeNull();
+    expect(screen.queryByText(t.errorBoundary.title)).toBeNull();
 
     firstRender.unmount();
 
@@ -326,21 +232,15 @@ describe('AppShell & AppRoutes', () => {
 
     render(
       <ErrorBoundary>
-        <MemoryRouter initialEntries={['/match']}>
-          <AppRoutes />
-        </MemoryRouter>
+        <ShareSessionDialog open={true} onOpenChange={() => undefined} />
       </ErrorBoundary>,
-    );
-
-    fireEvent.click(
-      screen.getByRole('button', { name: tJa.header.shareSession }),
     );
 
     const overflowDialog = screen.getByRole('dialog');
     const overflowInput = within(overflowDialog).getByRole<HTMLInputElement>(
       'textbox',
       {
-        name: tJa.share.modalTitle,
+        name: t.share.modalTitle,
       },
     );
 
@@ -348,14 +248,109 @@ describe('AppShell & AppRoutes', () => {
       new TextEncoder().encode(overflowInput.value).length,
     ).toBeGreaterThan(2850);
     expect(
-      within(overflowDialog).getByText(tJa.share.qrTooLongNotice),
+      within(overflowDialog).getByText(t.share.qrTooLongNotice),
     ).toBeVisible();
     expect(
-      within(overflowDialog).queryByText(tJa.share.modalTitle, {
+      within(overflowDialog).queryByText(t.share.modalTitle, {
         selector: 'title',
       }),
     ).toBeNull();
-    expect(screen.queryByText(tJa.errorBoundary.title)).toBeNull();
+    expect(screen.queryByText(t.errorBoundary.title)).toBeNull();
+  });
+
+  it('renders BottomSheet (with visible and sr-only headers) and unified ScoreEntryModal', () => {
+    const onOpenChange = vi.fn();
+    const sheetView = render(
+      <BottomSheet
+        open={true}
+        onOpenChange={onOpenChange}
+        title="メンバー調整"
+        headerRight={<span>参加中 8名</span>}
+      >
+        <div>Sheet Body</div>
+      </BottomSheet>,
+    );
+
+    const sheetDialog = screen.getByRole('dialog', { name: 'メンバー調整' });
+
+    expect(sheetDialog).toBeVisible();
+    expect(within(sheetDialog).getByText('参加中 8名')).toBeVisible();
+    expect(within(sheetDialog).getByText('Sheet Body')).toBeVisible();
+    fireEvent.click(
+      within(sheetDialog).getByRole('button', { name: '閉じる' }),
+    );
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    sheetView.rerender(
+      <BottomSheet
+        open={true}
+        onOpenChange={onOpenChange}
+        title="公平性チェック"
+        hideHeader={true}
+      >
+        <div>Hidden Header Body</div>
+      </BottomSheet>,
+    );
+
+    expect(
+      screen.getByRole('dialog', { name: '公平性チェック' }),
+    ).toBeVisible();
+    sheetView.unmount();
+
+    const playerById = new Map<string, Player>([
+      ['p1', { id: 'p1', number: 1, name: '佐藤', tier: 'A', active: true }],
+      ['p2', { id: 'p2', number: 2, name: '鈴木', tier: 'B', active: true }],
+      ['p3', { id: 'p3', number: 3, name: '高橋', tier: 'B', active: true }],
+      ['p4', { id: 'p4', number: 4, name: '田中', tier: 'C', active: true }],
+    ]);
+    const match: CourtMatch = {
+      matchId: 'r0-C1',
+      courtId: 'C1',
+      teamA: { playerIds: ['p1', 'p2'] },
+      teamB: { playerIds: ['p3', 'p4'] },
+      score: { teamAScore: 19, teamBScore: 17, updatedAt: 1 },
+    };
+    const onSave = vi.fn();
+    const onClear = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <ScoreEntryModal
+        open={true}
+        match={match}
+        roundIndex={0}
+        playerById={playerById}
+        onSave={onSave}
+        onClear={onClear}
+        onClose={onClose}
+      />,
+    );
+
+    const scoreDialog = screen.getByRole('dialog');
+
+    expect(within(scoreDialog).getByText('第1コート スコア入力')).toBeVisible();
+    expect(
+      within(scoreDialog).getByRole('spinbutton', { name: 'チームA' }),
+    ).toHaveValue(19);
+    expect(
+      within(scoreDialog).getByRole('spinbutton', { name: 'チームB' }),
+    ).toHaveValue(17);
+
+    fireEvent.click(
+      within(scoreDialog).getByRole('button', { name: 'チームA 21' }),
+    );
+    fireEvent.click(
+      within(scoreDialog).getByRole('button', { name: 'チームB +1' }),
+    );
+    fireEvent.click(within(scoreDialog).getByRole('button', { name: '保存' }));
+
+    expect(onSave).toHaveBeenCalledWith(0, 'r0-C1', 21, 18);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(
+      within(scoreDialog).getByRole('button', { name: 'スコア削除' }),
+    );
+    expect(onClear).toHaveBeenCalledWith(0, 'r0-C1');
   });
 
   it('imports valid ?share= param on untouched session under StrictMode, strips query from URL, and handles invalid share tokens', () => {
@@ -398,11 +393,11 @@ describe('AppShell & AppRoutes', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(
-      tJa.share.importedBanner,
+      t.share.importedBanner,
     );
     expect(useSessionStore.getState().previousSessionBackup).toBeNull();
     expect(
-      screen.queryByRole('button', { name: tJa.share.undoImportCta }),
+      screen.queryByRole('button', { name: t.share.undoImportCta }),
     ).toBeNull();
     expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
     expect(screen.getByTestId('location-display').textContent).not.toContain(
@@ -437,11 +432,11 @@ describe('AppShell & AppRoutes', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      tJa.share.invalidShareBanner,
+      t.share.invalidShareBanner,
     );
     expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
 
-    fireEvent.click(screen.getByRole('button', { name: tJa.share.dismiss }));
+    fireEvent.click(screen.getByRole('button', { name: t.share.dismiss }));
 
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -491,7 +486,7 @@ describe('AppShell & AppRoutes', () => {
     const confirmDialog = screen.getByRole('dialog');
 
     expect(
-      within(confirmDialog).getByText(tJa.share.confirmImportTitle),
+      within(confirmDialog).getByText(t.share.confirmImportTitle),
     ).toBeVisible();
     expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
     expect(screen.getByTestId('location-display').textContent).not.toContain(
@@ -507,7 +502,7 @@ describe('AppShell & AppRoutes', () => {
 
     fireEvent.click(
       within(confirmDialog).getByRole('button', {
-        name: tJa.share.cancelImportCta,
+        name: t.share.cancelImportCta,
       }),
     );
 
@@ -538,7 +533,7 @@ describe('AppShell & AppRoutes', () => {
 
     fireEvent.click(
       within(secondDialog).getByRole('button', {
-        name: tJa.share.confirmImportCta,
+        name: t.share.confirmImportCta,
       }),
     );
 
@@ -551,19 +546,19 @@ describe('AppShell & AppRoutes', () => {
 
     const importedBanner = screen.getByRole('status');
 
-    expect(importedBanner).toHaveTextContent(tJa.share.importedBanner);
+    expect(importedBanner).toHaveTextContent(t.share.importedBanner);
 
     fireEvent.click(
       within(importedBanner).getByRole('button', {
-        name: tJa.share.undoImportCta,
+        name: t.share.undoImportCta,
       }),
     );
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      tJa.share.restoredBanner,
+      t.share.restoredBanner,
     );
     expect(
-      screen.queryByRole('button', { name: tJa.share.undoImportCta }),
+      screen.queryByRole('button', { name: t.share.undoImportCta }),
     ).toBeNull();
     expect(useSessionStore.getState().config.mode).toBe('doubles');
     expect(useSessionStore.getState().players).toHaveLength(8);
@@ -616,11 +611,9 @@ describe('AppShell & AppRoutes', () => {
 
       const confirmDialog = screen.getByRole('dialog');
       const confirmButton = within(confirmDialog).getByRole('button', {
-        name: tJa.share.confirmImportCta,
+        name: t.share.confirmImportCta,
       });
 
-      // Dispatch both clicks in a single act() so the second click fires before
-      // React Router commits the transition closing the dialog.
       act(() => {
         confirmButton.click();
         confirmButton.click();
@@ -637,12 +630,12 @@ describe('AppShell & AppRoutes', () => {
 
       fireEvent.click(
         within(importedBanner).getByRole('button', {
-          name: tJa.share.undoImportCta,
+          name: t.share.undoImportCta,
         }),
       );
 
       expect(screen.getByRole('status')).toHaveTextContent(
-        tJa.share.restoredBanner,
+        t.share.restoredBanner,
       );
       expect(useSessionStore.getState().config.mode).toBe('doubles');
       expect(useSessionStore.getState().players).toHaveLength(8);
@@ -693,20 +686,20 @@ describe('AppShell & AppRoutes', () => {
 
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', {
-        name: tJa.share.confirmImportCta,
+        name: t.share.confirmImportCta,
       }),
     );
 
     expect(useSessionStore.getState().previousSessionBackup).not.toBeNull();
     expect(
-      screen.getByRole('button', { name: tJa.share.undoImportCta }),
+      screen.getByRole('button', { name: t.share.undoImportCta }),
     ).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: tJa.share.dismiss }));
+    fireEvent.click(screen.getByRole('button', { name: t.share.dismiss }));
 
     expect(screen.queryByRole('status')).toBeNull();
     expect(
-      screen.queryByRole('button', { name: tJa.share.undoImportCta }),
+      screen.queryByRole('button', { name: t.share.undoImportCta }),
     ).toBeNull();
     expect(useSessionStore.getState().previousSessionBackup).toBeNull();
 
@@ -733,13 +726,13 @@ describe('AppShell & AppRoutes', () => {
 
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', {
-        name: tJa.share.confirmImportCta,
+        name: t.share.confirmImportCta,
       }),
     );
 
     expect(useSessionStore.getState().previousSessionBackup).not.toBeNull();
     expect(
-      screen.getByRole('button', { name: tJa.share.undoImportCta }),
+      screen.getByRole('button', { name: t.share.undoImportCta }),
     ).toBeVisible();
 
     const importedMatchId =
@@ -751,14 +744,14 @@ describe('AppShell & AppRoutes', () => {
 
     expect(useSessionStore.getState().previousSessionBackup).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(
-      tJa.share.importedBanner,
+      t.share.importedBanner,
     );
     expect(
-      screen.queryByRole('button', { name: tJa.share.undoImportCta }),
+      screen.queryByRole('button', { name: t.share.undoImportCta }),
     ).toBeNull();
   });
 
-  it('redirects /?share= cleanly to /settings under StrictMode while preserving imported banner and confirm dialog state', () => {
+  it('defaults legacy /settings?share= and unknown routes with ?share= cleanly to /match under StrictMode while preserving banner and confirm dialog state', () => {
     const encoded = encodeSessionShare({
       v: SHARE_PAYLOAD_VERSION,
       config: {
@@ -778,23 +771,21 @@ describe('AppShell & AppRoutes', () => {
 
     const untouchedRender = render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/settings?share=${encoded}`]}>
           <AppRoutes />
           <LocationDisplay />
         </MemoryRouter>
       </StrictMode>,
     );
 
-    expect(screen.getByTestId('location-display')).toHaveTextContent(
-      '/settings',
-    );
+    expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
     expect(screen.getByTestId('location-display').textContent).not.toContain(
       'share=',
     );
-    expect(screen.getByTestId('mock-setup-page')).toBeVisible();
+    expect(screen.getByTestId('mock-match-page')).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(
-      tJa.share.importedBanner,
+      t.share.importedBanner,
     );
     expect(useSessionStore.getState().config.mode).toBe('singles');
     expect(useSessionStore.getState().players.map((p) => p.name)).toEqual([
@@ -813,25 +804,23 @@ describe('AppShell & AppRoutes', () => {
 
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/unknown-path?share=${encoded}`]}>
           <AppRoutes />
           <LocationDisplay />
         </MemoryRouter>
       </StrictMode>,
     );
 
-    expect(screen.getByTestId('location-display')).toHaveTextContent(
-      '/settings',
-    );
+    expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
     expect(screen.getByTestId('location-display').textContent).not.toContain(
       'share=',
     );
-    expect(screen.getByTestId('mock-setup-page')).toBeVisible();
+    expect(screen.getByTestId('mock-match-page')).toBeVisible();
 
     const confirmDialog = screen.getByRole('dialog');
 
     expect(
-      within(confirmDialog).getByText(tJa.share.confirmImportTitle),
+      within(confirmDialog).getByText(t.share.confirmImportTitle),
     ).toBeVisible();
     expect(useSessionStore.getState().config.mode).toBe('doubles');
   });
@@ -972,14 +961,12 @@ describe('AppShell & AppRoutes', () => {
 
       expect(syncSpy).toHaveBeenCalledTimes(1);
 
-      // Simulate browser/OS releasing WakeLock while hidden
       firstSentinel.released = true;
 
       for (const listener of releaseListeners) {
         listener();
       }
 
-      // Advance wall clock without interval ticks, then return to visible
       vi.setSystemTime(Date.now() + 2000);
       visibilityStateValue = 'visible';
 
@@ -992,7 +979,6 @@ describe('AppShell & AppRoutes', () => {
       expect(useSessionStore.getState().timerRunning).toBe(true);
       expect(requestWakeLockMock).toHaveBeenCalledTimes(2);
 
-      // Advance wall clock past remaining 3s and fire visibilitychange -> visible
       vi.setSystemTime(Date.now() + 4000);
 
       await act(async () => {
@@ -1014,34 +1000,6 @@ describe('AppShell & AppRoutes', () => {
         Reflect.deleteProperty(document, 'visibilityState');
       }
     }
-  });
-
-  it('redirects unknown (*) routes and root index (/) to /settings', () => {
-    const unknownRender = render(
-      <MemoryRouter initialEntries={['/non-existent-route']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    expect(screen.getByTestId('mock-setup-page')).toBeVisible();
-
-    const navUnknown = screen.getByRole('navigation', {
-      name: tJa.nav.ariaLabel,
-    });
-
-    expect(
-      within(navUnknown).getByRole('link', { name: tJa.nav.setup }),
-    ).toHaveAttribute('aria-current', 'page');
-
-    unknownRender.unmount();
-
-    render(
-      <MemoryRouter initialEntries={['/']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
-
-    expect(screen.getByTestId('mock-setup-page')).toBeVisible();
   });
 
   it('renders ErrorBoundary fallback and resets session on recovery action', () => {
@@ -1071,13 +1029,13 @@ describe('AppShell & AppRoutes', () => {
     expect(screen.getByRole('alert').parentElement?.className).toContain(
       'min-h-dvh',
     );
-    expect(screen.getByText(tJa.errorBoundary.title)).toBeVisible();
+    expect(screen.getByText(t.errorBoundary.title)).toBeVisible();
     expect(screen.getByText('Boom render error')).toBeVisible();
 
     shouldThrow = false;
 
     fireEvent.click(
-      screen.getByRole('button', { name: tJa.errorBoundary.resetCta }),
+      screen.getByRole('button', { name: t.errorBoundary.resetCta }),
     );
 
     expect(useSessionStore.getState().players).toHaveLength(8);
@@ -1102,12 +1060,12 @@ describe('AppShell & AppRoutes', () => {
     );
 
     expect(screen.getByRole('alert')).toBeVisible();
-    expect(screen.getByText(tJa.errorBoundary.title)).toBeVisible();
+    expect(screen.getByText(t.errorBoundary.title)).toBeVisible();
     expect(screen.queryByText('string failure')).toBeNull();
     expect(consoleErrorSpy).toHaveBeenCalled();
   });
 
-  it('keeps header and bottom nav usable when a route throws inside AppShell and recovers on navigation', () => {
+  it('contains route crashes inside inline ErrorBoundary in AppShell and recovers on route navigation', () => {
     const consoleErrorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -1118,41 +1076,31 @@ describe('AppShell & AppRoutes', () => {
 
     render(
       <MemoryRouter initialEntries={['/match']}>
+        <Link to="/">Back to Setup</Link>
         <Routes>
           <Route path="/" element={<AppShell />}>
-            <Route path="match" element={<CrashingMatchRoute />} />
             <Route
-              path="players"
-              element={<div data-testid="recovered-players">Players OK</div>}
+              index
+              element={<div data-testid="recovered-setup">Setup OK</div>}
             />
+            <Route path="match" element={<CrashingMatchRoute />} />
           </Route>
         </Routes>
       </MemoryRouter>,
     );
-
-    expect(screen.getByRole('banner')).toBeVisible();
 
     const alert = screen.getByRole('alert');
 
     expect(alert).toBeVisible();
     expect(alert.parentElement?.className).toContain('py-4');
     expect(alert.parentElement?.className).not.toContain('min-h-dvh');
-    expect(screen.getByText(tJa.errorBoundary.title)).toBeVisible();
+    expect(screen.getByText(t.errorBoundary.title)).toBeVisible();
     expect(screen.getByText('Route crashed')).toBeVisible();
 
-    const nav = screen.getByRole('navigation', { name: tJa.nav.ariaLabel });
+    fireEvent.click(screen.getByRole('link', { name: 'Back to Setup' }));
 
-    expect(nav).toBeVisible();
-
-    const playersLink = within(nav).getByRole('link', {
-      name: tJa.nav.players,
-    });
-
-    fireEvent.click(playersLink);
-
-    expect(screen.getByTestId('recovered-players')).toBeVisible();
+    expect(screen.getByTestId('recovered-setup')).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(playersLink).toHaveAttribute('aria-current', 'page');
     expect(consoleErrorSpy).toHaveBeenCalled();
   });
 });

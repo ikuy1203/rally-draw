@@ -1,43 +1,25 @@
-import { type FormEvent, useRef, useState } from 'react';
-import { AlertCircle, Info, UserPlus } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { AlertCircle } from 'lucide-react';
 import type { SkillTier } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import type { Translations } from '@/state';
 
 const SKILL_TIERS: readonly SkillTier[] = ['A', 'B', 'C'];
 
 export interface AddPlayerBarProps {
   readonly playerCount: number;
   readonly maxPlayers: number;
-  readonly t: Translations;
+  readonly balanceTiers: boolean;
   readonly onAddPlayer: (name: string, tier?: SkillTier) => void;
-}
-
-function getTierButtonClasses(tier: SkillTier, selected: boolean): string {
-  if (!selected) {
-    return 'border-border-subtle bg-surface-subtle text-ink-secondary hover:bg-slate-200 hover:text-ink-primary dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink-muted dark:hover:bg-dark-border dark:hover:text-dark-ink';
-  }
-
-  if (tier === 'A') {
-    return 'border-primary bg-primary text-secondary dark:border-secondary dark:bg-secondary dark:text-dark-bg';
-  }
-
-  if (tier === 'B') {
-    return 'border-court-surface bg-court-surface text-white dark:border-emerald-400/60 dark:bg-court-surface dark:text-white';
-  }
-
-  return 'border-slate-700 bg-slate-700 text-white dark:border-dark-ink-muted dark:bg-dark-ink-muted dark:text-dark-bg';
 }
 
 export function AddPlayerBar({
   playerCount,
   maxPlayers,
-  t,
+  balanceTiers,
   onAddPlayer,
 }: AddPlayerBarProps) {
   const [name, setName] = useState('');
   const [selectedTier, setSelectedTier] = useState<SkillTier>('B');
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const isAtMax = playerCount >= maxPlayers;
 
@@ -48,97 +30,79 @@ export function AddPlayerBar({
       return;
     }
 
-    const trimmed = name.trim();
-
-    if (trimmed.length === 0) {
-      inputRef.current?.focus();
-
-      return;
-    }
-
-    onAddPlayer(trimmed, selectedTier);
+    onAddPlayer(name.trim(), balanceTiers ? selectedTier : undefined);
     setName('');
     setSelectedTier('B');
   };
 
   return (
-    <section
-      aria-label={t.players.addPlaceholder}
-      className="border-border-subtle bg-surface-card dark:border-dark-border dark:bg-dark-card rounded-2xl border p-4"
-    >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <input
-            ref={inputRef}
-            type="text"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t.players.addPlaceholder}
-            aria-label={t.players.addInputLabel}
-            maxLength={64}
-            disabled={isAtMax}
-            className={cn(
-              'border-border-subtle bg-surface text-ink-primary placeholder:text-ink-secondary focus:border-primary focus:ring-primary/15 dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink dark:placeholder:text-dark-ink-muted dark:focus:border-secondary dark:focus:ring-secondary/20 min-h-[44px] flex-1 rounded-xl border px-3.5 text-base font-medium focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60',
-            )}
-          />
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2.5">
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="途中参加の名前（空欄で自動追加）"
+          aria-label="途中参加の名前"
+          maxLength={64}
+          disabled={isAtMax}
+          className="border-border-subtle bg-surface-subtle text-ink-primary placeholder:text-ink-secondary focus:border-primary focus:bg-surface-card min-h-[44px] min-w-0 flex-1 rounded-xl border px-3.5 text-base font-medium transition-colors duration-150 placeholder:text-xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm sm:placeholder:text-sm"
+        />
 
-          <div className="flex items-center justify-between gap-2 sm:justify-start">
-            <div
-              role="group"
-              aria-label={t.players.tierLabel}
-              className="flex items-center gap-1"
-            >
-              <span className="text-ink-secondary dark:text-dark-ink-muted mr-1 text-xs font-semibold">
-                {t.players.tierLabel}
-              </span>
-              {SKILL_TIERS.map((tier) => {
-                const isSelected = selectedTier === tier;
+        <button
+          type="submit"
+          disabled={isAtMax}
+          className="bg-primary text-surface-card hover:bg-primary/90 inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl px-4 text-sm font-bold whitespace-nowrap transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          + 追加
+        </button>
+      </div>
 
-                return (
-                  <button
-                    key={tier}
-                    type="button"
-                    disabled={isAtMax}
-                    aria-pressed={isSelected}
-                    aria-label={`${t.players.tierLabel} ${tier}`}
-                    onClick={() => setSelectedTier(tier)}
-                    className={cn(
-                      'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border font-mono text-xs font-bold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',
-                      getTierButtonClasses(tier, isSelected),
-                    )}
-                  >
-                    {tier}
-                  </button>
-                );
-              })}
-            </div>
+      {balanceTiers ? (
+        <div
+          role="group"
+          aria-label="レベル"
+          className="flex items-center gap-1.5"
+        >
+          <span className="text-ink-secondary mr-1 text-xs font-semibold">
+            ランク
+          </span>
+          {SKILL_TIERS.map((tier) => {
+            const isSelected = selectedTier === tier;
 
-            <button
-              type="submit"
-              disabled={isAtMax}
-              className="bg-primary hover:bg-primary/90 dark:bg-secondary dark:text-dark-bg dark:hover:bg-secondary/90 inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold text-white transition-transform duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              <span>{t.players.addButton}</span>
-            </button>
-          </div>
+            return (
+              <button
+                key={tier}
+                type="button"
+                disabled={isAtMax}
+                aria-pressed={isSelected}
+                aria-label={`レベル ${tier}`}
+                onClick={() => setSelectedTier(tier)}
+                className={cn(
+                  'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border font-mono text-xs font-bold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',
+                  isSelected
+                    ? 'border-primary bg-primary text-surface-card'
+                    : 'border-border-subtle bg-surface-subtle text-ink-secondary hover:text-ink-primary',
+                )}
+              >
+                {tier}
+              </button>
+            );
+          })}
         </div>
+      ) : null}
 
-        {isAtMax ? (
-          <p
-            role="status"
-            className="bg-danger flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white dark:bg-red-950/90 dark:text-red-100"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.players.maxPlayersReached}</span>
-          </p>
-        ) : (
-          <p className="text-ink-secondary dark:text-dark-ink-muted flex items-start gap-1.5 text-xs leading-relaxed">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{t.players.lateJoinHint}</span>
-          </p>
-        )}
-      </form>
-    </section>
+      {isAtMax ? (
+        <p
+          role="status"
+          className="bg-danger flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-white"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="tabular-nums">
+            最大人数（{maxPlayers}名）に達しています
+          </span>
+        </p>
+      ) : null}
+    </form>
   );
 }

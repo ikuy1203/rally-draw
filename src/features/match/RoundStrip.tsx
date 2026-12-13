@@ -1,18 +1,15 @@
-import { type KeyboardEvent, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Shuffle } from 'lucide-react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import type { Round } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { MAX_TARGET_ROUNDS, type Translations } from '@/state';
+import { MAX_TARGET_ROUNDS } from '@/state';
 
-interface RoundStripProps {
+export interface RoundStripProps {
   readonly rounds: readonly Round[];
   readonly currentRoundIndex: number;
   readonly onSelectRound: (index: number) => void;
   readonly onPrevRound: () => void;
   readonly onNextRound: () => void;
   readonly onExtendRounds: () => void;
-  readonly onReshuffle: () => void;
-  readonly t: Translations['match'];
 }
 
 export function RoundStrip({
@@ -22,10 +19,10 @@ export function RoundStrip({
   onPrevRound,
   onNextRound,
   onExtendRounds,
-  onReshuffle,
-  t,
 }: RoundStripProps) {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const tabRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+
   const totalRounds = rounds.length;
   const isFirstRound = currentRoundIndex <= 0;
   const isFinalRound = totalRounds > 0 && currentRoundIndex >= totalRounds - 1;
@@ -67,131 +64,149 @@ export function RoundStrip({
   };
 
   return (
-    <section
-      aria-label={t.title}
-      className="border-border-subtle bg-surface-card dark:border-dark-border dark:bg-dark-card flex flex-col gap-3 rounded-lg border p-3"
-    >
-      <div
-        role="tablist"
-        aria-label={t.title}
-        className="flex items-center gap-2 overflow-x-auto py-1"
-      >
-        {rounds.map((round, index) => {
-          const isSelected = round.roundIndex === currentRoundIndex;
-          const hasRecordedScore = round.matches.some(
-            (match) => match.score !== undefined,
-          );
+    <section aria-label="試合ラウンド切替" className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onPrevRound}
+          disabled={isFirstRound}
+          aria-label="前の試合"
+          className="border-border-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle inline-flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl border text-sm font-bold transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100"
+        >
+          ◀
+        </button>
 
-          return (
-            <button
-              key={round.roundIndex}
-              ref={(node) => {
-                if (node) {
-                  tabRefs.current.set(round.roundIndex, node);
-                } else {
-                  tabRefs.current.delete(round.roundIndex);
-                }
-              }}
-              id={`round-tab-${round.roundIndex}`}
-              type="button"
-              role="tab"
-              aria-controls="round-tabpanel"
-              aria-selected={isSelected}
-              tabIndex={isSelected ? 0 : -1}
-              onClick={() => onSelectRound(round.roundIndex)}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
-              className={cn(
-                'text-label-md inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 py-2 font-semibold transition-colors duration-150 motion-reduce:transition-none',
-                isSelected
-                  ? 'border-primary bg-primary text-secondary dark:border-secondary dark:bg-secondary dark:text-dark-bg'
-                  : 'border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink dark:hover:bg-dark-border',
-              )}
-            >
-              <span className="tabular-nums">
-                {t.formatRoundTab(round.roundIndex + 1)}
-              </span>
-              {hasRecordedScore ? (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    'h-2 w-2 rounded-full',
-                    isSelected
-                      ? 'bg-secondary dark:bg-dark-bg'
-                      : 'bg-success dark:bg-emerald-400',
-                  )}
-                />
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-label-md text-ink-primary dark:text-dark-ink font-mono font-bold tabular-nums">
-            {t.formatRoundStatus(currentRoundIndex + 1, totalRounds)}
-          </span>
-          {isFinalRound ? (
-            <span
-              role="status"
-              className="bg-resting-bg text-resting-ink text-label-sm inline-flex items-center rounded-full border border-amber-300 px-2.5 py-0.5 font-semibold dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-200"
-            >
-              {t.finalRoundReached}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+        <h1 className="min-w-0 flex-1">
           <button
             type="button"
-            onClick={onPrevRound}
-            disabled={isFirstRound}
-            aria-label={t.prevRound}
-            className="border-border-subtle bg-surface-subtle text-ink-primary text-label-md hover:bg-border-subtle/60 dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink dark:hover:bg-dark-border inline-flex min-h-[44px] items-center gap-1 rounded-md border px-3 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+            onClick={() => setPickerOpen((prev) => !prev)}
+            aria-expanded={pickerOpen}
+            aria-controls={pickerOpen ? 'round-number-picker' : undefined}
+            className="hover:bg-surface-subtle/70 mx-auto flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-colors duration-150 motion-reduce:transition-none"
           >
-            <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.prevRound}</span>
-          </button>
+            <span className="flex flex-wrap items-baseline justify-center gap-1.5">
+              <span className="text-ink-primary text-xl font-bold whitespace-nowrap tabular-nums">
+                第 {currentRoundIndex + 1} 試合
+              </span>
+              <span className="text-ink-secondary text-xs font-normal whitespace-nowrap tabular-nums">
+                / 全{totalRounds}試合
+              </span>
+              {isFinalRound ? (
+                <span
+                  role="status"
+                  className="bg-resting-bg text-resting-ink inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap"
+                >
+                  最終試合
+                </span>
+              ) : null}
+            </span>
 
+            <span
+              className="flex max-w-[180px] flex-wrap items-center justify-center gap-1"
+              aria-hidden="true"
+            >
+              {rounds.map((round) => {
+                const isActive = round.roundIndex === currentRoundIndex;
+                const isScored = round.matches.some(
+                  (match) => match.score !== undefined,
+                );
+
+                return (
+                  <span
+                    key={round.roundIndex}
+                    className={cn(
+                      'h-1.5 w-1.5 rounded-full transition-colors duration-150',
+                      isActive
+                        ? 'bg-primary'
+                        : isScored
+                          ? 'bg-success/65'
+                          : 'bg-border-subtle',
+                    )}
+                  />
+                );
+              })}
+            </span>
+          </button>
+        </h1>
+
+        {isFinalRound && canExtend ? (
+          <button
+            type="button"
+            onClick={onExtendRounds}
+            aria-label="+5試合追加"
+            className="bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-3 text-sm font-bold whitespace-nowrap tabular-nums transition-transform duration-150 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
+          >
+            +5試合追加
+          </button>
+        ) : (
           <button
             type="button"
             onClick={onNextRound}
             disabled={isFinalRound}
-            aria-label={t.nextRound}
-            className="border-primary bg-primary text-secondary text-label-md hover:bg-primary/90 dark:border-secondary dark:bg-secondary dark:text-dark-bg dark:hover:bg-secondary/90 inline-flex min-h-[44px] items-center gap-1 rounded-md border px-3 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+            aria-label="次の試合"
+            className="bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-3.5 text-sm font-bold whitespace-nowrap transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100"
           >
-            <span>{t.nextRound}</span>
-            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            次の試合 ▶
           </button>
-        </div>
+        )}
       </div>
 
-      <div className="border-border-subtle dark:border-dark-border flex flex-col gap-1.5 border-t pt-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onExtendRounds}
-            disabled={!canExtend}
-            className="border-border-subtle bg-surface-card text-ink-primary text-label-md hover:bg-surface-subtle dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink dark:hover:bg-dark-border inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3.5 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
-          >
-            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.extendRounds}</span>
-          </button>
+      {pickerOpen ? (
+        <div
+          id="round-number-picker"
+          role="tablist"
+          aria-label="試合番号一覧"
+          className="border-border-subtle bg-surface-card flex items-center gap-1.5 overflow-x-auto rounded-2xl border p-2"
+        >
+          {rounds.map((round, index) => {
+            const isSelected = round.roundIndex === currentRoundIndex;
+            const hasRecordedScore = round.matches.some(
+              (match) => match.score !== undefined,
+            );
 
-          <button
-            type="button"
-            onClick={onReshuffle}
-            title={t.reshuffleHint}
-            className="border-border-subtle bg-surface-card text-ink-primary text-label-md hover:bg-surface-subtle dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink dark:hover:bg-dark-border inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3.5 py-2 font-semibold transition-colors duration-150 motion-reduce:transition-none"
-          >
-            <Shuffle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.reshuffle}</span>
-          </button>
+            return (
+              <button
+                key={round.roundIndex}
+                ref={(node) => {
+                  if (node) {
+                    tabRefs.current.set(round.roundIndex, node);
+                  } else {
+                    tabRefs.current.delete(round.roundIndex);
+                  }
+                }}
+                id={`round-tab-${round.roundIndex}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                aria-label={`第${round.roundIndex + 1}試合`}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={() => {
+                  onSelectRound(round.roundIndex);
+                  setPickerOpen(false);
+                }}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                className={cn(
+                  'relative inline-flex h-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border px-3 font-mono text-sm font-bold tabular-nums transition-colors duration-150 motion-reduce:transition-none',
+                  isSelected
+                    ? 'border-primary bg-primary text-surface-card'
+                    : 'border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/60',
+                )}
+              >
+                <span>{round.roundIndex + 1}</span>
+                {hasRecordedScore ? (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'ml-1 h-1.5 w-1.5 rounded-full',
+                      isSelected ? 'bg-surface-card' : 'bg-success',
+                    )}
+                  />
+                ) : null}
+              </button>
+            );
+          })}
         </div>
-        <p className="text-body-sm text-ink-secondary dark:text-dark-ink-muted leading-snug">
-          {t.reshuffleHint}
-        </p>
-      </div>
+      ) : null}
     </section>
   );
 }

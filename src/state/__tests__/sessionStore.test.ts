@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { evaluateFairness, MAX_PLAYERS, type Round } from '@/domain';
-import { getTranslations } from '../i18n';
+import {
+  COPY,
+  formatCourtName,
+  formatDefaultPlayerName,
+  formatPlayerAccessibleLabel,
+  formatPlayerDisplayName,
+  formatPlayerLabel,
+  isDefaultPlayerLabel,
+  isDefaultPlayerName,
+  resolvePlayerById,
+} from '../i18n';
 import {
   createDefaultPlayers,
   createInitialSessionState,
@@ -24,21 +34,19 @@ describe('sessionStore', () => {
     vi.restoreAllMocks();
   });
 
-  it('initializes with default 8 players, C1+C2 doubles, 10 rounds, and ja/light settings', () => {
+  it('initializes with default 8 players (メンバー 1..8), C1+C2 doubles, 10 rounds, and timerEnabled=false', () => {
     const state = useSessionStore.getState();
 
-    expect(state.locale).toBe('ja');
-    expect(state.themeMode).toBe('light');
     expect(state.players).toHaveLength(8);
     expect(state.players.map((p) => p.name)).toEqual([
-      'Player 1',
-      'Player 2',
-      'Player 3',
-      'Player 4',
-      'Player 5',
-      'Player 6',
-      'Player 7',
-      'Player 8',
+      'メンバー 1',
+      'メンバー 2',
+      'メンバー 3',
+      'メンバー 4',
+      'メンバー 5',
+      'メンバー 6',
+      'メンバー 7',
+      'メンバー 8',
     ]);
     expect(state.players.every((p) => p.tier === 'B' && p.active)).toBe(true);
     expect(state.config).toEqual({
@@ -56,6 +64,7 @@ describe('sessionStore', () => {
     ]);
     expect(state.currentRoundIndex).toBe(0);
     expect(state.highlightedPlayerId).toBeNull();
+    expect(state.timerEnabled).toBe(false);
     expect(state.timerRemainingSeconds).toBe(600);
     expect(state.timerRunning).toBe(false);
   });
@@ -84,7 +93,32 @@ describe('sessionStore', () => {
     expect(state.currentRoundIndex).toBe(0);
   });
 
-  it('preserves exact selected court IDs like C2 and C4 across setup and schedule', () => {
+  it('supports courtCount (1..6) mapping and preserves exact selected courtIds across setup and schedule', () => {
+    useSessionStore.getState().updateSetup({
+      playerCount: 16,
+      courtCount: 4,
+    });
+
+    expect(useSessionStore.getState().config.courtIds).toEqual([
+      'C1',
+      'C2',
+      'C3',
+      'C4',
+    ]);
+
+    useSessionStore.getState().updateSetup({ courtCount: 0 });
+    expect(useSessionStore.getState().config.courtIds).toEqual(['C1']);
+
+    useSessionStore.getState().updateSetup({ courtCount: 99 });
+    expect(useSessionStore.getState().config.courtIds).toEqual([
+      'C1',
+      'C2',
+      'C3',
+      'C4',
+      'C5',
+      'C6',
+    ]);
+
     useSessionStore.getState().updateSetup({
       playerCount: 8,
       courtIds: ['C4', 'C2'],
@@ -412,9 +446,26 @@ describe('sessionStore', () => {
     ).toBe(false);
   });
 
-  it('persists to localStorage under rally-draw-session-v2 and recovers safely from malformed storage', async () => {
-    useSessionStore.getState().setLocale('en');
-    useSessionStore.getState().setThemeMode('dark');
+  it('persists timerEnabled to localStorage, ignores legacy locale/themeMode keys, and pauses running timer when disabled', async () => {
+    let fakeNow = 50_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => fakeNow);
+
+    useSessionStore.getState().setTimerEnabled(true);
+    useSessionStore.getState().resetTimer(10);
+    useSessionStore.getState().startTimer();
+
+    expect(useSessionStore.getState().timerEnabled).toBe(true);
+    expect(useSessionStore.getState().timerRunning).toBe(true);
+
+    fakeNow = 53_400;
+    useSessionStore.getState().setTimerEnabled(false);
+
+    expect(useSessionStore.getState().timerEnabled).toBe(false);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().timerEndsAt).toBeNull();
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(7);
+
+    useSessionStore.getState().setTimerEnabled(true);
     useSessionStore.getState().updateSetup({
       courtIds: ['C2', 'C4'],
       targetRounds: 6,
@@ -431,6 +482,9 @@ describe('sessionStore', () => {
 
     expect(rawStored).not.toBeNull();
     expect(rawStored).toContain('"version":2');
+    expect(rawStored).toContain('"timerEnabled":true');
+    expect(rawStored).not.toContain('"locale"');
+    expect(rawStored).not.toContain('"themeMode"');
 
     useSessionStore.setState({
       ...createInitialSessionState(),
@@ -441,11 +495,13 @@ describe('sessionStore', () => {
 
     const rehydrated = useSessionStore.getState();
 
-    expect(rehydrated.locale).toBe('en');
-    expect(rehydrated.themeMode).toBe('dark');
+    expect(rehydrated.timerEnabled).toBe(true);
     expect(rehydrated.config.courtIds).toEqual(['C2', 'C4']);
     expect(rehydrated.currentRoundIndex).toBe(3);
     expect(rehydrated.rounds[0]?.matches[0]?.score?.teamAScore).toBe(21);
+
+    useSessionStore.getState().resetSession();
+    expect(useSessionStore.getState().timerEnabled).toBe(false);
 
     useSessionStore.setState({
       ...createInitialSessionState(),
@@ -461,6 +517,7 @@ describe('sessionStore', () => {
         version: 1,
         state: {
           locale: 'en',
+          themeMode: 'dark',
           config: { mode: 'invalid' },
           players: 'broken',
         },
@@ -468,56 +525,86 @@ describe('sessionStore', () => {
     );
     await useSessionStore.persist.rehydrate();
 
-    expect(useSessionStore.getState().locale).toBe('en');
+    expect(useSessionStore.getState().timerEnabled).toBe(false);
     expect(useSessionStore.getState().config.mode).toBe('doubles');
     expect(useSessionStore.getState().players).toHaveLength(8);
   });
 
-  it('provides complete ja and en translations with proper English pluralization', () => {
-    const ja = getTranslations('ja');
-    const en = getTranslations('en');
+  it('provides Japanese COPY, court name formatting, and player label helpers', () => {
+    expect(formatCourtName('C1')).toBe('第1コート');
+    expect(formatCourtName('C2')).toBe('第2コート');
+    expect(formatCourtName('C3')).toBe('第3コート');
+    expect(formatCourtName('C4')).toBe('第4コート');
+    expect(formatCourtName('C5')).toBe('第5コート');
+    expect(formatCourtName('C6')).toBe('第6コート');
 
-    expect(ja.nav.matches).toBe('対戦表');
-    expect(en.nav.matches).toBe('Matches');
-    expect(en.setup.formatRoundsCount(1)).toBe('1 round');
-    expect(en.setup.formatRoundsCount(2)).toBe('2 rounds');
-    expect(en.match.formatGamesPlayed(1)).toBe('1 match');
-    expect(en.match.formatGamesPlayed(3)).toBe('3 matches');
-    expect(ja.share.copiedToast).toBe('URLをコピーしました');
+    expect(formatDefaultPlayerName(1)).toBe('メンバー 1');
+    expect(formatDefaultPlayerName(12)).toBe('メンバー 12');
 
-    expect(ja.setup.confirmModeChangeCta).toBe('形式を変更');
-    expect(en.setup.confirmModeChangeCta).toBe('Switch Format');
-    expect(ja.history.formatGamesSpreadDiff(2)).toBe('差 2');
-    expect(en.history.formatGamesSpreadDiff(2)).toBe('diff 2');
-    expect(ja.history.formatGamesSpreadAdjusted(1)).toBe('補正差 1');
-    expect(en.history.formatGamesSpreadAdjusted(1)).toBe('adj. diff 1');
-    expect(en.history.formatFairnessScope(1)).toBe(
-      'Scope: 1 round (incl. join/break offsets)',
+    expect(isDefaultPlayerName('メンバー 3', 3)).toBe(true);
+    expect(isDefaultPlayerName('Player 3', 3)).toBe(true);
+    expect(isDefaultPlayerName('メンバー 4', 3)).toBe(false);
+    expect(isDefaultPlayerName('佐藤', 3)).toBe(false);
+
+    expect(isDefaultPlayerLabel({ number: 3, name: 'メンバー 3' })).toBe(true);
+    expect(isDefaultPlayerLabel({ number: 3, name: 'Player 3' })).toBe(true);
+    expect(isDefaultPlayerLabel({ number: 3, name: '佐藤' })).toBe(false);
+    expect(isDefaultPlayerLabel({ number: 0, name: 'メンバー 0' })).toBe(false);
+
+    expect(formatPlayerLabel({ number: 4, name: 'メンバー 4' })).toBe('#4');
+    expect(formatPlayerLabel({ number: 4, name: 'Player 4' })).toBe('#4');
+    expect(formatPlayerLabel({ number: 4, name: '高橋' })).toBe('#4 高橋');
+    expect(formatPlayerLabel({ number: 0, name: 'p99' })).toBe('p99');
+
+    expect(formatPlayerAccessibleLabel({ number: 2, name: 'メンバー 2' })).toBe(
+      '#2 メンバー 2',
     );
-    expect(en.history.formatFairnessScope(4)).toBe(
-      'Scope: 4 rounds (incl. join/break offsets)',
+    expect(formatPlayerAccessibleLabel({ number: 2, name: 'Player 2' })).toBe(
+      '#2 メンバー 2',
     );
-    expect(en.history.formatTotalRoundsBadge(1)).toBe('1 round total');
-    expect(en.history.formatTotalRoundsBadge(10)).toBe('10 rounds total');
-    expect(ja.history.playerGamesRestsTitle).toBe(
-      'プレイヤー別 試合数 / 休憩数',
+    expect(formatPlayerAccessibleLabel({ number: 1, name: '佐藤' })).toBe(
+      '#1 佐藤',
     );
-    expect(en.history.playerGamesRestsTitle).toBe('Games & Rests by Player');
-    expect(ja.share.confirmImportCta).toBe('読み込む');
-    expect(en.share.confirmImportCta).toBe('Load Session');
-    expect(ja.share.undoImportCta).toBe('元に戻す');
-    expect(en.share.undoImportCta).toBe('Undo');
-    expect(ja.share.restoredBanner).toBe('直前のセッションに戻しました');
-    expect(en.share.restoredBanner).toBe('Restored previous session');
+    expect(formatPlayerAccessibleLabel({ number: 0, name: 'p99' })).toBe('p99');
+
+    expect(formatPlayerDisplayName({ number: 3, name: 'Player 3' })).toBe(
+      'メンバー 3',
+    );
+    expect(formatPlayerDisplayName({ number: 3, name: '佐藤' })).toBe('佐藤');
+
+    expect(resolvePlayerById(new Map(), 'missing')).toEqual({
+      id: 'missing',
+      number: 0,
+      name: 'missing',
+      active: false,
+    });
+
+    expect(COPY.errorBoundary.resetCta).toBe('セッションをリセット');
+    expect(COPY.share.copiedToast).toBe('URLをコピーしました');
+    expect(COPY.share.confirmImportCta).toBe('読み込む');
+    expect(COPY.share.undoImportCta).toBe('元に戻す');
+    expect(COPY.share.restoredBanner).toBe('直前のセッションに戻しました');
+
+    useSessionStore.getState().addPlayer('   ');
+    expect(useSessionStore.getState().players.at(-1)?.name).toBe('メンバー 9');
   });
 
-  it('detects active session data cleanly via hasActiveSessionData', () => {
+  it('detects active session data cleanly via hasActiveSessionData for both メンバー N and legacy Player N defaults', () => {
     expect(hasActiveSessionData(useSessionStore.getState())).toBe(false);
 
     // Basic setup count/court tweaks without active play remain false
     useSessionStore.getState().updateSetup({
       playerCount: 10,
       courtIds: ['C2', 'C4'],
+    });
+    expect(hasActiveSessionData(useSessionStore.getState())).toBe(false);
+
+    // Legacy Player N names are also treated as unedited defaults
+    useSessionStore.setState({
+      players: useSessionStore.getState().players.map((p) => ({
+        ...p,
+        name: `Player ${p.number}`,
+      })),
     });
     expect(hasActiveSessionData(useSessionStore.getState())).toBe(false);
 
@@ -529,6 +616,7 @@ describe('sessionStore', () => {
     useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
     expect(hasActiveSessionData(useSessionStore.getState())).toBe(true);
     useSessionStore.getState().resetPlayerNames();
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
     expect(hasActiveSessionData(useSessionStore.getState())).toBe(false);
 
     useSessionStore.getState().updatePlayer('p2', { tier: 'A' });
@@ -1345,8 +1433,8 @@ describe('sessionStore', () => {
     seedImportedWithBackup();
     useSessionStore.getState().setRound(2);
     useSessionStore.getState().prevRound();
-    useSessionStore.getState().setLocale('en');
-    useSessionStore.getState().setThemeMode('dark');
+    useSessionStore.getState().setTimerEnabled(true);
+    useSessionStore.getState().setTimerEnabled(false);
     useSessionStore.getState().setHighlightedPlayer('p1');
     useSessionStore.getState().resetTimer(120);
 

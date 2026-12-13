@@ -1,88 +1,76 @@
 ---
 version: alpha
-name: Rally Draw Precision Court
-description: Mobile-first Japanese badminton and racket-sports match rotation, live court board, roster management, and fairness analytics design system.
+name: Rally Draw Clean Court
+description: Calm, clutter-free Japanese mobile match rotation design system centered on fast setup and clean court cards.
 ---
 
-# Rally Draw Precision Court
+# Rally Draw Clean Court
 
 ## Overview
 
-Rally Draw Precision Court is engineered for high-tempo badminton and racket-sports club sessions in brightly lit community halls and dim evening gymnasiums. The interface pairs crisp editorial clarity with unmistakable athletic utility: deep court-navy anchors (`#00113a`) provide instantaneous legibility, BWF matte emerald courts (`#0d5c4b`) give players immediate spatial orientation, and electric shuttle-volt lime (`#c3f400`) isolates the highest-priority live actions on dark anchors.
+Rally Draw Clean Court strips away dashboard clutter, multi-tab scattering, and jarring neon contrasts in favor of a calm, direct two-step flow: **1. 条件設定 (Setup)** to **2. 対戦表 (Match Board)**. Designed for Japanese badminton and racket-sports club organizers operating smartphones one-handed courtside, the interface uses generous whitespace, crisp white match cards over a soft sage-stone canvas (`#f6f8f6`), and deep BWF Forest Green (`#0f5132`) accents to guide the eye directly to court pairings and waiting players.
 
-Every screen optimizes for one-handed thumb reach on smartphones (`375px–430px`) while scaling cleanly to courtside tablets (`768px–1024px`). Numbers—match counts, scores, court indices, and countdown clocks—always render in tabular monospace alignment so players and organizers can scan rotations from arm's length without layout jitter.
+Secondary tools—mid-session player adjustments, optional scorekeeping standings, fairness audits, countdown timer, and QR sharing—stay out of the way until summoned via clean bottom sheets or a single overflow menu (`⋯`). All numerical indicators—player counts, court numbers, match counters, scores, and optional timers—use tabular monospace alignment (`tabular-nums`) for effortless scanning.
 
 ## Colors
 
-The palette enforces strict luminance discipline across both Daylight Hall mode and Gymnasium Dark mode. Shuttle Volt Lime (`#c3f400`) is strictly restricted to dark navy or dark charcoal surfaces (`14.25:1` contrast) and is never placed as text on white or off-white daylight surfaces. Gymnasium Dark mode relies on deep midnight navy surfaces rather than purple or violet tints.
+The unified light palette eliminates dual-theme maintenance and harsh neon colors, ensuring calm legibility under both bright daytime windows and overhead gymnasium LEDs. Every foreground/background pair meets WCAG AA (`>= 4.5:1`) contrast.
 
-- **Surface (`#f6f8fc`):** Crisp cool gymnasium daylight background canvas.
-- **Surface Card (`#ffffff`):** Elevated white card container for setup panels, roster rows, and scoreboard blocks.
-- **Surface Subtle (`#eaeff8`):** Recessed container tint for segmented tracks, secondary strips, and inactive tabs.
-- **Ink Primary (`#00113a`):** Midnight Court Navy primary typography and active icon ink (`17.31:1` on `surface`).
-- **Ink Secondary (`#475569`):** Slate ink for metadata, court capacity hints, and inactive navigation labels (`7.58:1` on `surface-card`).
-- **Border Subtle (`#cbd5e1`):** Hairline structural border and unselected court slot surface.
-- **Primary (`#00113a`):** Midnight Court Navy brand anchor for primary CTAs, active round tabs, and court header badges.
-- **Secondary (`#c3f400`):** Shuttle Volt Lime highlight for active court badges and high-visibility CTAs on dark backgrounds only.
-- **Court Surface (`#0d5c4b`):** Matte BWF Emerald court diagram canvas paired strictly with crisp white court lines and ink (`7.93:1`).
-- **Court Line (`#ffffff`):** Pure white badminton singles/doubles boundary lines, net marker, and court-top typography.
-- **Resting BG (`#fef3c7`) & Resting Ink (`#78350f`):** Warm amber resting queue surface and dark bronze ink (`8.15:1`) identifying sit-out and break-status players.
-- **Danger (`#b91c1c`) & Success (`#047857`):** High-contrast status semantics paired with pure white ink (`6.47:1` and `5.48:1`) for validation errors, early-leave actions, and completed match confirmations.
-- **Gymnasium Dark Mode (`#081020`, `#101b33`, `#182647`, `#23345b`, `#f1f5f9`, `#94a3b8`):** Low-glare midnight navy layers and `#23345b` hairline borders with crisp slate-white typography (`15.63:1`–`17.34:1`) for dim courtside visibility.
+- **Surface (`#f6f8f6`):** Soft sage-stone app canvas that reduces glare while keeping court cards crisp.
+- **Surface Card (`#ffffff`):** Pure white elevated surface for setup groups, court match cards, and bottom sheets.
+- **Surface Subtle (`#edf1ee`):** Recessed neutral-sage container for segmented controls, stepper buttons, and subtle badges.
+- **Ink Primary (`#141c18`):** Deep charcoal-forest primary ink (`17.1:1` on `surface-card`, `15.9:1` on `surface`).
+- **Ink Secondary (`#4b5b53`):** Muted slate-sage ink for labels, cumulative game counts, and helper hints (`7.0:1` on `surface-card`, `6.1:1` on `surface-subtle`).
+- **Border Subtle (`#d5ded9`):** Clean `1px` structural border and dashed center-net divider line.
+- **Primary (`#0f5132`):** Deep Court Forest Green brand anchor for primary CTAs, active segments, and court header badges (`9.25:1` with `#ffffff`).
+- **Primary Subtle (`#e3efe8`):** Soft mint-sage highlight surface for selected player pills and active states (`7.7:1` with `#0f5132`, `13.8:1` with `#141c18`).
+- **Resting BG (`#fef3c7`) & Resting Ink (`#78350f`):** Warm amber badge tint (`8.15:1`) reserved strictly for on-break status and consecutive-rest alerts.
+- **Danger (`#b91c1c`) & Success (`#15803d`):** High-contrast semantic accents paired with pure white ink (`6.47:1` and `5.02:1`).
 
 ```yaml
 colors:
-  surface: '#f6f8fc'
+  surface: '#f6f8f6'
   surface-card: '#ffffff'
-  surface-subtle: '#eaeff8'
-  ink-primary: '#00113a'
-  ink-secondary: '#475569'
-  border-subtle: '#cbd5e1'
-  primary: '#00113a'
-  secondary: '#c3f400'
-  court-surface: '#0d5c4b'
-  court-line: '#ffffff'
+  surface-subtle: '#edf1ee'
+  ink-primary: '#141c18'
+  ink-secondary: '#4b5b53'
+  border-subtle: '#d5ded9'
+  primary: '#0f5132'
+  primary-subtle: '#e3efe8'
   resting-bg: '#fef3c7'
   resting-ink: '#78350f'
   danger: '#b91c1c'
-  success: '#047857'
-  dark-bg: '#081020'
-  dark-card: '#101b33'
-  dark-surface-elevated: '#182647'
-  dark-ink: '#f1f5f9'
-  dark-ink-muted: '#94a3b8'
-  dark-border: '#23345b'
+  success: '#15803d'
 ```
 
 ## Typography
 
-Typography pairs **Plus Jakarta Sans** and **Noto Sans JP** (`'Plus Jakarta Sans', 'Noto Sans JP', sans-serif` composite stack) for clear bilingual Japanese/English headings and body copy, backed by **JetBrains Mono** (`'JetBrains Mono', monospace`) with mandatory `tnum` (`tabular-nums`) for scores, match counters, court codes (`C1`–`C6`), and countdown timers.
+Typography pairs **Plus Jakarta Sans** and **Noto Sans JP** (`'Plus Jakarta Sans', 'Noto Sans JP', sans-serif`) for clean Japanese UI hierarchy, with **JetBrains Mono** (`'JetBrains Mono', monospace`, `tabular-nums`) for all numbers, court badges, round counters, scores, and timers.
 
 ```yaml
 typography:
   display:
     fontFamily: Plus Jakarta Sans
-    fontSize: 28px
+    fontSize: 26px
     fontWeight: 700
     lineHeight: 1.2
     letterSpacing: -0.02em
   headline-lg:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 22px
-    fontWeight: 700
-    lineHeight: 1.25
-    letterSpacing: -0.015em
-  headline-md:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 18px
+    fontFamily: Noto Sans JP
+    fontSize: 20px
     fontWeight: 700
     lineHeight: 1.3
     letterSpacing: -0.01em
+  headline-md:
+    fontFamily: Noto Sans JP
+    fontSize: 16px
+    fontWeight: 700
+    lineHeight: 1.35
   body-lg:
     fontFamily: Noto Sans JP
     fontSize: 16px
-    fontWeight: 500
-    lineHeight: 1.5
+    fontWeight: 600
+    lineHeight: 1.45
   body-md:
     fontFamily: Noto Sans JP
     fontSize: 14px
@@ -94,31 +82,31 @@ typography:
     fontWeight: 400
     lineHeight: 1.45
   label-lg:
-    fontFamily: Plus Jakarta Sans
+    fontFamily: Noto Sans JP
     fontSize: 15px
     fontWeight: 700
     lineHeight: 1.2
   label-md:
-    fontFamily: Plus Jakarta Sans
+    fontFamily: Noto Sans JP
     fontSize: 13px
     fontWeight: 600
     lineHeight: 1.2
   label-sm:
-    fontFamily: Plus Jakarta Sans
+    fontFamily: Noto Sans JP
     fontSize: 11px
     fontWeight: 600
     lineHeight: 1.2
-    letterSpacing: 0.02em
+    letterSpacing: 0.01em
   mono-score:
     fontFamily: JetBrains Mono
-    fontSize: 24px
+    fontSize: 22px
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: 0em
     fontFeature: tnum
   mono-timer:
     fontFamily: JetBrains Mono
-    fontSize: 20px
+    fontSize: 18px
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: 0.02em
@@ -128,13 +116,17 @@ typography:
     fontSize: 12px
     fontWeight: 700
     lineHeight: 1.0
-    letterSpacing: 0.04em
+    letterSpacing: 0.02em
     fontFeature: tnum
 ```
 
 ## Layout
 
-Layouts target a single-column mobile viewport (`max-width: 480px` centered on phones, expanding to a 2-column court grid at `>= 768px` and `max-width: 960px` on tablets) using `100dvh` height and safe-area insets (`env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`). Sticky primary CTAs dock above the 4-tab bottom navigation bar (`対戦表`, `名簿`, `成績・履歴`, `設定`) with matching scroll padding so interactive controls never overlap court tiles on short viewports (`375x667`). Every interactive tap target maintains a minimum `44px x 44px` hit box.
+The application uses NO bottom tab navigation bar, dedicating full vertical viewport space (`100dvh` with `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`) to the active task. Mobile screens center within `max-width: 520px` (expanding to a 2-column court grid at `>= 768px` up to `920px` on tablets). Every interactive control maintains at least a `44px x 44px` tap target.
+
+- **Screen 1 — 条件設定 (Setup):** Single vertical flow (`ダブルス/シングルス` -> `参加人数` -> `コート数 1〜6面` -> `試合数` -> collapsed `詳細オプション`) anchored by a single bottom primary CTA (`対戦表を作成`).
+- **Screen 2 — 対戦表 (Match Board):** Slim top bar (`← 条件設定`, session summary pill, `メンバー` button, `⋯` menu), single-row round stepper (`◀ 第1試合 / 10 ▶`), optional slim 1-line timer (hidden unless enabled), clean white Court Cards (`第1コート`, `第2コート`...), and a compact `待機中・N名` bar at the bottom.
+- **On-Demand Bottom Sheets:** `メンバー調整`, `戦績・履歴`, `公平性チェック`, and `QR共有` open as modal bottom sheets with `24px` top corners over the Match Board.
 
 ```yaml
 spacing:
@@ -147,15 +139,13 @@ spacing:
 
 ## Elevation & Depth
 
-Hierarchy is established primarily through crisp surface contrast and `1px` borders (`#cbd5e1` in light mode, subtle `#23345b` hairlines in dark mode) rather than heavy drop shadows. Only docked sticky action bars and modal dialogs apply restrained ambient elevation so flat court surfaces remain uncluttered and legible under gymnasium overhead lighting.
+Cards sit cleanly on `#f6f8f6` using `#ffffff` fill and `1px solid #d5ded9` borders without heavy shadows or nested boxes-inside-boxes. Bottom sheets and floating dialogs apply soft ambient elevation (`0 12px 32px rgba(20, 28, 24, 0.12)`) over a subtle `rgba(20, 28, 24, 0.4)` backdrop.
 
 ## Shapes
 
-Geometry balances tactical firmness with approachable athletic curves: `6px` for compact player pills and court badges, `12px` for primary action buttons and court match cards, `16px` for inline cards and panels, `20px` for modal dialogs and elevated sections, `24px` for top-level setup and board containers, and `9999px` pill geometry for round tabs, resting chips, and skill tier tags.
-
 ```yaml
 rounded:
-  sm: 6px
+  sm: 8px
   md: 12px
   lg: 16px
   xl: 20px
@@ -165,23 +155,17 @@ rounded:
 
 ## Motion & Micro-interaction
 
-Transitions stay crisp and restrained: `150ms` for tap feedback, court slot toggles, and active tab indicators; `220ms` for round card transitions and modal drawers. Only `transform` and `opacity` are animated, and all motion honors `prefers-reduced-motion: reduce`.
-
-| Token    | Duration | Delay | Timing Function              | Usage                                              |
-| -------- | -------- | ----- | ---------------------------- | -------------------------------------------------- |
-| `fast`   | `150ms`  | `0ms` | `cubic-bezier(0.2, 0, 0, 1)` | Button press, court tile toggle, active tab switch |
-| `normal` | `220ms`  | `0ms` | `cubic-bezier(0.2, 0, 0, 1)` | Round transition, score dialog open/close, drawer  |
+| Token    | Duration | Delay | Timing Function              | Usage                                         |
+| -------- | -------- | ----- | ---------------------------- | --------------------------------------------- |
+| `fast`   | `150ms`  | `0ms` | `cubic-bezier(0.2, 0, 0, 1)` | Button press, count pill select, round switch |
+| `normal` | `220ms`  | `0ms` | `cubic-bezier(0.2, 0, 0, 1)` | Bottom sheet slide-up, score modal open/close |
 
 ## Voice & Content Strategy
 
-- **Tone of voice:** Direct, athletic, and unambiguous. Default language is natural Japanese (`参加人数`, `使用コート`, `試合開始`, `待機・休憩中`, `成績・履歴`), paired with complete English parity when toggled (`JP` / `EN`).
-- **Terminology:** Consistently use `対戦表` (Matches), `名簿` (Players), `成績・履歴` (History), `設定` (Setup), `参加中` (Active), `休憩中` (On Break), and `待機中` (Waiting). Never mix Japanese headers with untagged English placeholders.
-- **Numbers & units:** Use `名` (`8名`), `面` (`2面`), `試合` (`3試合`), and `mm:ss` (`10:00`) in Japanese mode, with proper singular/plural forms (`1 match` / `2 matches`) in English mode. All counters use tabular numerals.
-- **Empty & edge states:** Provide direct corrective actions—for example, guiding back to `設定` when zero courts are active, or highlighting final-round completion rather than silently wrapping.
+- **Japanese-Only Clarity:** All UI copy is concise, natural Japanese (`ダブルス`, `シングルス`, `参加人数`, `コート数`, `試合数`, `対戦表を作成`, `第1コート`, `待機`, `メンバー`, `スコア入力`). No theme switcher or language switcher appears anywhere.
+- **Noise Reduction:** Never render redundant `TEAM A` / `TEAM B` headers, permanent `ダブルス` badges on every court card, or `(B)` skill tier badges when tier balancing is turned off.
 
 ## Components
-
-Every component token below binds exclusively to verified WCAG AA (`>= 4.5:1`) color pairings across light and gymnasium dark modes.
 
 ```yaml
 components:
@@ -194,52 +178,52 @@ components:
     backgroundColor: '{colors.primary}'
     textColor: '{colors.surface-card}'
     typography: '{typography.label-lg}'
-    rounded: '{rounded.md}'
+    rounded: '{rounded.lg}'
     padding: 14px
-    height: 48px
-  secondary-button:
-    backgroundColor: '{colors.secondary}'
-    textColor: '{colors.primary}'
-    typography: '{typography.label-lg}'
+    height: 52px
+  subtle-button:
+    backgroundColor: '{colors.surface-subtle}'
+    textColor: '{colors.ink-primary}'
+    typography: '{typography.label-md}'
     rounded: '{rounded.md}'
-    padding: 14px
-    height: 48px
+    padding: 10px
+    height: 44px
   court-card:
-    backgroundColor: '{colors.court-surface}'
-    textColor: '{colors.court-line}'
-    typography: '{typography.body-md}'
-    rounded: '{rounded.md}'
+    backgroundColor: '{colors.surface-card}'
+    textColor: '{colors.ink-primary}'
+    typography: '{typography.body-lg}'
+    rounded: '{rounded.xl}'
     padding: 16px
   court-badge:
     backgroundColor: '{colors.primary}'
-    textColor: '{colors.secondary}'
-    typography: '{typography.mono-badge}'
+    textColor: '{colors.surface-card}'
+    typography: '{typography.label-sm}'
     rounded: '{rounded.sm}'
     padding: 6px
-  court-slot-idle:
-    backgroundColor: '{colors.border-subtle}'
-    textColor: '{colors.ink-primary}'
-    typography: '{typography.label-md}'
-    rounded: '{rounded.sm}'
-    padding: 10px
-  resting-pill:
-    backgroundColor: '{colors.resting-bg}'
-    textColor: '{colors.resting-ink}'
+  selected-pill:
+    backgroundColor: '{colors.primary-subtle}'
+    textColor: '{colors.primary}'
     typography: '{typography.label-md}'
     rounded: '{rounded.full}'
     padding: 8px
-  subtle-chip:
+  waiting-chip:
     backgroundColor: '{colors.surface-subtle}'
     textColor: '{colors.ink-secondary}'
-    typography: '{typography.label-sm}'
+    typography: '{typography.label-md}'
     rounded: '{rounded.full}'
     padding: 8px
-  nav-bar:
-    backgroundColor: '{colors.surface-card}'
+  idle-pill:
+    backgroundColor: '{colors.border-subtle}'
     textColor: '{colors.ink-primary}'
     typography: '{typography.label-sm}'
-    height: 64px
-    padding: 8px
+    rounded: '{rounded.full}'
+    padding: 6px
+  resting-badge:
+    backgroundColor: '{colors.resting-bg}'
+    textColor: '{colors.resting-ink}'
+    typography: '{typography.label-sm}'
+    rounded: '{rounded.full}'
+    padding: 6px
   danger-badge:
     backgroundColor: '{colors.danger}'
     textColor: '{colors.surface-card}'
@@ -252,43 +236,11 @@ components:
     typography: '{typography.label-sm}'
     rounded: '{rounded.full}'
     padding: 6px
-  dark-panel:
-    backgroundColor: '{colors.dark-bg}'
-    textColor: '{colors.dark-ink}'
-    typography: '{typography.body-md}'
-    padding: 16px
-  dark-court-card:
-    backgroundColor: '{colors.dark-card}'
-    textColor: '{colors.dark-ink}'
-    typography: '{typography.body-md}'
-    rounded: '{rounded.md}'
-    padding: 16px
-  dark-nav-item:
-    backgroundColor: '{colors.dark-surface-elevated}'
-    textColor: '{colors.dark-ink-muted}'
-    typography: '{typography.label-sm}'
-    rounded: '{rounded.sm}'
-    padding: 8px
-  dark-cta:
-    backgroundColor: '{colors.secondary}'
-    textColor: '{colors.dark-bg}'
-    typography: '{typography.label-lg}'
-    rounded: '{rounded.md}'
-    padding: 14px
-    height: 48px
-  dark-slot-idle:
-    backgroundColor: '{colors.dark-border}'
-    textColor: '{colors.dark-ink}'
-    typography: '{typography.label-md}'
-    rounded: '{rounded.sm}'
-    padding: 10px
 ```
 
 ## Do's and Don'ts
 
-- **Do** pair Shuttle Volt Lime (`#c3f400`) strictly with Midnight Court Navy (`#00113a`) or dark surfaces (`#081020`, `#101b33`, `#182647`).
-- **Don't** place `#c3f400` text or icons on `#ffffff`, `#f6f8fc`, or `#eaeff8` light backgrounds (`1.23:1–1.29:1` contrast failure).
-- **Do** preserve `tabular-nums` (`font-variant-numeric: tabular-nums`) on all scores, timers, court numbers, and match counts.
-- **Don't** introduce purple or violet dark-mode surfaces; keep Gymnasium Dark Mode rooted in midnight navy (`#081020`, `#101b33`, `#182647`).
-- **Do** reserve at least `44px x 44px` tap targets for court toggles, steppers, round chips, and bottom navigation items, and pad scrollable content above docked CTAs.
-- **Don't** render court diagrams with synthetic sequential labels (`Court 1`); always display the selected court ID (`C1`–`C6`).
+- **Do** keep the two primary screens (`条件設定` and `対戦表`) free of bottom tab bars, language toggles, and theme switches.
+- **Don't** stack three redundant controls (stepper + slider + preset grid) for a single number; pair clean `-` / `+` steppers with compact quick-select pills only where helpful.
+- **Do** render court cards on crisp `#ffffff` surfaces with a clean center dashed net divider and `VS` marker rather than heavy dark-green nested boxes.
+- **Don't** display `A/B/C` skill tier pills unless `レベルバランス考慮` is explicitly enabled, and keep `公平性チェック` and `戦績・履歴` tucked inside the `⋯` menu sheets.

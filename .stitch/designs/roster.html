@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Rally Draw — メンバー調整</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script
+      id="tailwind-config"
+      data-stitch-original-src="e936a7825d69f8f4===../../tailwind.config.js"
+    >
+      /** @type {import('tailwindcss').Config} */
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              surface: '#f6f8f6',
+              'surface-card': '#ffffff',
+              'surface-subtle': '#edf1ee',
+              'ink-primary': '#141c18',
+              'ink-secondary': '#4b5b53',
+              'border-subtle': '#d5ded9',
+              primary: '#0f5132',
+              'primary-subtle': '#e3efe8',
+              'resting-bg': '#fef3c7',
+              'resting-ink': '#78350f',
+              danger: '#b91c1c',
+              success: '#15803d',
+            },
+            borderRadius: {
+              sm: '8px',
+              md: '12px',
+              lg: '16px',
+              xl: '20px',
+              '2xl': '24px',
+              full: '9999px',
+            },
+            spacing: {
+              'space-xs': '4px',
+              'space-sm': '8px',
+              'space-md': '16px',
+              'space-lg': '24px',
+              'space-xl': '32px',
+            },
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'sans-serif'],
+              headline: ['"Noto Sans JP"', 'sans-serif'],
+              body: ['"Noto Sans JP"', 'sans-serif'],
+              label: ['"Noto Sans JP"', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
+            },
+            fontSize: {
+              display: [
+                '26px',
+                {
+                  lineHeight: '1.2',
+                  letterSpacing: '-0.02em',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-lg': [
+                '20px',
+                {
+                  lineHeight: '1.3',
+                  letterSpacing: '-0.01em',
+                  fontWeight: '700',
+                },
+              ],
+              'headline-md': [
+                '16px',
+                { lineHeight: '1.35', fontWeight: '700' },
+              ],
+              'body-lg': ['16px', { lineHeight: '1.45', fontWeight: '600' }],
+              'body-md': ['14px', { lineHeight: '1.5', fontWeight: '400' }],
+              'body-sm': ['12px', { lineHeight: '1.45', fontWeight: '400' }],
+              'label-lg': ['15px', { lineHeight: '1.2', fontWeight: '700' }],
+              'label-md': ['13px', { lineHeight: '1.2', fontWeight: '600' }],
+              'label-sm': [
+                '11px',
+                {
+                  lineHeight: '1.2',
+                  letterSpacing: '0.01em',
+                  fontWeight: '600',
+                },
+              ],
+              'mono-score': [
+                '22px',
+                { lineHeight: '1.1', letterSpacing: '0em', fontWeight: '700' },
+              ],
+              'mono-timer': [
+                '18px',
+                {
+                  lineHeight: '1.1',
+                  letterSpacing: '0.02em',
+                  fontWeight: '700',
+                },
+              ],
+              'mono-badge': [
+                '12px',
+                {
+                  lineHeight: '1.0',
+                  letterSpacing: '0.02em',
+                  fontWeight: '700',
+                },
+              ],
+            },
+          },
+        },
+      };
+      if (typeof module !== 'undefined')
+        module.exports = globalThis.tailwind.config;
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&amp;family=Noto+Sans+JP:wght@400;600;700&amp;family=Plus+Jakarta+Sans:wght@700&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-surface text-ink-primary font-body selection:bg-primary-subtle selection:text-primary antialiased"
+  >
+    <div
+      class="relative mx-auto flex min-h-screen w-full max-w-[520px] flex-col justify-between overflow-hidden"
+    >
+      <!-- 1. Dimmed peek of the Match Board underneath a soft scrim -->
+      <div
+        aria-hidden="true"
+        class="px-space-md pt-space-xs gap-space-md bg-surface flex w-full flex-col"
+      >
+        <div
+          class="bg-surface-card border-border-subtle -mx-space-md px-space-md py-space-xs gap-space-xs flex min-h-[44px] items-center justify-between border-b"
+        >
+          <span
+            class="font-label text-label-md text-ink-secondary"
+            data-design-text-token="label-md"
+            >← 条件設定</span
+          >
+          <span
+            class="px-space-sm py-space-xs bg-surface-subtle text-ink-secondary text-mono-badge rounded-full font-mono tabular-nums"
+            data-design-text-token="mono-badge"
+            >8名・2面</span
+          >
+          <div class="gap-space-xs flex items-center">
+            <span
+              class="px-space-sm py-space-xs bg-surface-subtle text-ink-primary font-label text-label-md rounded-full"
+              data-design-text-token="label-md"
+              >メンバー</span
+            >
+            <span
+              class="bg-surface-subtle text-ink-primary flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              <span class="material-symbols-outlined text-headline-lg"
+                >more_horiz</span
+              >
+            </span>
+          </div>
+        </div>
+
+        <div class="gap-space-sm pt-space-xs flex items-center justify-between">
+          <span
+            class="bg-surface-card border-border-subtle text-ink-primary font-label text-label-md flex h-11 w-11 items-center justify-center rounded-md border"
+            data-design-text-token="label-md"
+            >◀</span
+          >
+          <div class="gap-space-xs flex items-baseline">
+            <span
+              class="font-headline text-headline-lg text-ink-primary tabular-nums"
+              data-design-text-token="headline-lg"
+              >第 1 試合</span
+            >
+            <span
+              class="font-body text-body-sm text-ink-secondary tabular-nums"
+              data-design-text-token="body-sm"
+              >/ 全10試合</span
+            >
+          </div>
+          <span
+            class="px-space-sm py-space-sm bg-primary-subtle text-primary font-label text-label-md rounded-md"
+            data-design-text-token="label-md"
+            >次の試合 ▶</span
+          >
+        </div>
+      </div>
+
+      <!-- Soft scrim overlay -->
+      <div
+        class="bg-ink-primary/40 fixed inset-0 z-10 mx-auto max-w-[520px]"
+        aria-hidden="true"
+      ></div>
+
+      <!-- 2. Bottom 80% clean white Bottom Sheet -->
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sheet-title"
+        class="mt-space-xl bg-surface-card relative z-20 flex flex-1 flex-col rounded-t-2xl shadow-2xl"
+      >
+        <!-- Top drag handle -->
+        <div
+          class="pt-space-sm pb-space-xs flex justify-center"
+          aria-hidden="true"
+        >
+          <div class="bg-border-subtle h-1 w-10 rounded-full"></div>
+        </div>
+
+        <!-- Sheet header -->
+        <header
+          class="px-space-md pt-space-xs pb-space-md border-border-subtle gap-space-sm flex items-center justify-between border-b"
+        >
+          <div class="gap-space-sm flex flex-wrap items-center">
+            <h1
+              id="sheet-title"
+              class="font-headline text-headline-lg text-ink-primary"
+              data-design-text-token="headline-lg"
+            >
+              メンバー調整
+            </h1>
+            <span
+              id="roster-count-pill"
+              class="px-space-sm py-space-xs bg-surface-subtle text-ink-secondary font-label text-label-sm rounded-full whitespace-nowrap tabular-nums"
+              data-design-text-token="label-sm"
+              >参加中 8名 / 全8名</span
+            >
+          </div>
+          <button
+            type="button"
+            id="close-sheet-btn"
+            aria-label="閉じる"
+            class="bg-surface-subtle text-ink-primary flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-full"
+          >
+            <span
+              class="material-symbols-outlined text-headline-lg"
+              aria-hidden="true"
+              >close</span
+            >
+          </button>
+        </header>
+
+        <!-- Quick-add bar -->
+        <form
+          id="quick-add-form"
+          class="px-space-md py-space-md border-border-subtle gap-space-sm flex items-center border-b"
+        >
+          <input
+            type="text"
+            id="new-player-input"
+            placeholder="途中参加の名前（空欄なら #9）"
+            aria-label="途中参加の名前"
+            class="px-space-sm bg-surface-subtle border-border-subtle font-body text-body-md text-ink-primary placeholder:text-ink-secondary focus:border-primary min-h-[44px] min-w-0 flex-1 rounded-md border focus:ring-0"
+          />
+          <button
+            type="submit"
+            class="px-space-md bg-primary text-surface-card font-label text-label-md flex min-h-[44px] shrink-0 items-center justify-center rounded-md whitespace-nowrap transition-transform duration-150 active:scale-95"
+          >
+            <span data-design-text-token="label-md">+ 追加</span>
+          </button>
+        </form>
+
+        <!-- Clean scrollable member rows -->
+        <div
+          id="member-list"
+          class="px-space-md divide-border-subtle flex-1 divide-y overflow-y-auto"
+        >
+          <div
+            class="py-space-sm gap-space-sm flex min-h-[56px] items-center justify-between"
+            data-id="1"
+          >
+            <div class="gap-space-sm flex min-w-0 flex-1 items-center">
+              <span
+                class="text-mono-badge text-ink-secondary w-7 shrink-0 font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >#1</span
+              >
+              <input
+                type="text"
+                value="佐藤"
+                aria-label="#1 の名前"
+                class="font-body text-body-lg text-ink-primary min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0"
+              />
+            </div>
+            <div class="gap-space-sm flex shrink-0 items-center">
+              <span
+                class="font-body text-body-sm text-ink-secondary whitespace-nowrap tabular-nums"
+                data-design-text-token="body-sm"
+                >3試合</span
+              >
+              <button
+                type="button"
+                data-status="active"
+                class="status-toggle px-space-sm bg-primary-subtle text-primary font-label text-label-sm flex min-h-[44px] items-center justify-center rounded-full whitespace-nowrap"
+              >
+                <span data-design-text-token="label-sm">参加中</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="py-space-sm gap-space-sm flex min-h-[56px] items-center justify-between"
+            data-id="2"
+          >
+            <div class="gap-space-sm flex min-w-0 flex-1 items-center">
+              <span
+                class="text-mono-badge text-ink-secondary w-7 shrink-0 font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >#2</span
+              >
+              <input
+                type="text"
+                value="鈴木"
+                aria-label="#2 の名前"
+                class="font-body text-body-lg text-ink-primary min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0"
+              />
+            </div>
+            <div class="gap-space-sm flex shrink-0 items-center">
+              <span
+                class="font-body text-body-sm text-ink-secondary whitespace-nowrap tabular-nums"
+                data-design-text-token="body-sm"
+                >3試合</span
+              >
+              <button
+                type="button"
+                data-status="active"
+                class="status-toggle px-space-sm bg-primary-subtle text-primary font-label text-label-sm flex min-h-[44px] items-center justify-center rounded-full whitespace-nowrap"
+              >
+                <span data-design-text-token="label-sm">参加中</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="py-space-sm gap-space-sm flex min-h-[56px] items-center justify-between"
+            data-id="3"
+          >
+            <div class="gap-space-sm flex min-w-0 flex-1 items-center">
+              <span
+                class="text-mono-badge text-ink-secondary w-7 shrink-0 font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >#3</span
+              >
+              <input
+                type="text"
+                value="田中"
+                aria-label="#3 の名前"
+                class="font-body text-body-lg text-ink-primary min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0"
+              />
+            </div>
+            <div class="gap-space-sm flex shrink-0 items-center">
+              <span
+                class="font-body text-body-sm text-ink-secondary whitespace-nowrap tabular-nums"
+                data-design-text-token="body-sm"
+                >2試合</span
+              >
+              <button
+                type="button"
+                data-status="active"
+                class="status-toggle px-space-sm bg-primary-subtle text-primary font-label text-label-sm flex min-h-[44px] items-center justify-center rounded-full whitespace-nowrap"
+              >
+                <span data-design-text-token="label-sm">参加中</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="py-space-sm gap-space-sm flex min-h-[56px] items-center justify-between"
+            data-id="4"
+          >
+            <div class="gap-space-sm flex min-w-0 flex-1 items-center">
+              <span
+                class="text-mono-badge text-ink-secondary w-7 shrink-0 font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >#4</span
+              >
+              <input
+                type="text"
+                value="高橋"
+                aria-label="#4 の名前"
+                class="font-body text-body-lg text-ink-primary min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0"
+              />
+            </div>
+            <div class="gap-space-sm flex shrink-0 items-center">
+              <span
+                class="font-body text-body-sm text-ink-secondary whitespace-nowrap tabular-nums"
+                data-design-text-token="body-sm"
+                >3試合</span
+              >
+              <button
+                type="button"
+                data-status="active"
+                class="status-toggle px-space-sm bg-primary-subtle text-primary font-label text-label-sm flex min-h-[44px] items-center justify-center rounded-full whitespace-nowrap"
+              >
+                <span data-design-text-token="label-sm">参加中</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="py-space-sm gap-space-sm flex min-h-[56px] items-center justify-between"
+            data-id="5"
+          >
+            <div class="gap-space-sm flex min-w-0 flex-1 items-center">
+              <span
+                class="text-mono-badge text-ink-secondary w-7 shrink-0 font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >#5</span
+              >
+              <input
+                type="text"
+                value="渡辺"
+                aria-label="#5 の名前"
+                class="font-body text-body-lg text-ink-secondary min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0"
+              />
+            </div>
+            <div class="gap-space-sm flex shrink-0 items-center">
+              <span
+                class="font-body text-body-sm text-ink-secondary whitespace-nowrap tabular-nums"
+                data-design-text-token="body-sm"
+                >2試合</span
+              >
+              <button
+                type="button"
+                data-status="resting"
+                class="status-toggle px-space-sm bg-resting-bg text-resting-ink font-label text-label-sm flex min-h-[44px] items-center justify-center rounded-full whitespace-nowrap"
+              >
+                <span data-design-text-token="label-sm">休憩中</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="py-space-sm gap-space-sm flex min-h-[56px] items-center justify-between"
+            data-id="6"
+          >
+            <div class="gap-space-sm flex min-w-0 flex-1 items-center">
+              <span
+                class="text-mono-badge text-ink-secondary w-7 shrink-0 font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >#6</span
+              >
+              <input
+                type="text"
+                value="伊藤"
+                aria-label="#6 の名前"
+                class="font-body text-body-lg text-ink-primary min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0"
+              />
+            </div>
+            <div class="gap-space-sm flex shrink-0 items-center">
+              <span
+                class="font-body text-body-sm text-ink-secondary whitespace-nowrap tabular-nums"
+                data-design-text-token="body-sm"
+                >3試合</span
+              >
+              <button
+                type="button"
+                data-status="active"
+                class="status-toggle px-space-sm bg-primary-subtle text-primary font-label text-label-sm flex min-h-[44px] items-center justify-center rounded-full whitespace-nowrap"
+              >
+                <span data-design-text-token="label-sm">参加中</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="py-space-sm gap-space-sm flex min-h-[56px] items-center justify-between"
+            data-id="7"
+          >
+            <div class="gap-space-sm flex min-w-0 flex-1 items-center">
+              <span
+                class="text-mono-badge text-ink-secondary w-7 shrink-0 font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >#7</span
+              >
+              <input
+                type="text"
+                value="山本"
+                aria-label="#7 の名前"
+                class="font-body text-body-lg text-ink-primary min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0"
+              />
+            </div>
+            <div class="gap-space-sm flex shrink-0 items-center">
+              <span
+                class="font-body text-body-sm text-ink-secondary whitespace-nowrap tabular-nums"
+                data-design-text-token="body-sm"
+                >3試合</span
+              >
+              <button
+                type="button"
+                data-status="active"
+                class="status-toggle px-space-sm bg-primary-subtle text-primary font-label text-label-sm flex min-h-[44px] items-center justify-center rounded-full whitespace-nowrap"
+              >
+                <span data-design-text-token="label-sm">参加中</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="py-space-sm gap-space-sm flex min-h-[56px] items-center justify-between"
+            data-id="8"
+          >
+            <div class="gap-space-sm flex min-w-0 flex-1 items-center">
+              <span
+                class="text-mono-badge text-ink-secondary w-7 shrink-0 font-mono tabular-nums"
+                data-design-text-token="mono-badge"
+                >#8</span
+              >
+              <input
+                type="text"
+                value="中村"
+                aria-label="#8 の名前"
+                class="font-body text-body-lg text-ink-primary min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0"
+              />
+            </div>
+            <div class="gap-space-sm flex shrink-0 items-center">
+              <span
+                class="font-body text-body-sm text-ink-secondary whitespace-nowrap tabular-nums"
+                data-design-text-token="body-sm"
+                >2試合</span
+              >
+              <button
+                type="button"
+                data-status="active"
+                class="status-toggle px-space-sm bg-primary-subtle text-primary font-label text-label-sm flex min-h-[44px] items-center justify-center rounded-full whitespace-nowrap"
+              >
+                <span data-design-text-token="label-sm">参加中</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        const memberList = document.getElementById('member-list');
+        const countPill = document.getElementById('roster-count-pill');
+        const form = document.getElementById('quick-add-form');
+        const input = document.getElementById('new-player-input');
+        let nextId = 9;
+
+        function updateCounts() {
+          const toggles = memberList.querySelectorAll('.status-toggle');
+          const total = toggles.length;
+          let active = 0;
+          toggles.forEach((btn) => {
+            if (btn.dataset.status === 'active') active += 1;
+          });
+          countPill.textContent = `参加中 ${active}名 / 全${total}名`;
+        }
+
+        function bindToggle(btn) {
+          btn.addEventListener('click', () => {
+            const isActive = btn.dataset.status === 'active';
+            const row = btn.closest('[data-id]');
+            const nameInput = row.querySelector('input[type="text"]');
+            if (isActive) {
+              btn.dataset.status = 'resting';
+              btn.className =
+                'status-toggle min-h-[44px] px-space-sm rounded-full bg-resting-bg text-resting-ink font-label text-label-sm whitespace-nowrap flex items-center justify-center';
+              btn.innerHTML =
+                '<span data-design-text-token="label-sm">休憩中</span>';
+              nameInput.classList.remove('text-ink-primary');
+              nameInput.classList.add('text-ink-secondary');
+            } else {
+              btn.dataset.status = 'active';
+              btn.className =
+                'status-toggle min-h-[44px] px-space-sm rounded-full bg-primary-subtle text-primary font-label text-label-sm whitespace-nowrap flex items-center justify-center';
+              btn.innerHTML =
+                '<span data-design-text-token="label-sm">参加中</span>';
+              nameInput.classList.remove('text-ink-secondary');
+              nameInput.classList.add('text-ink-primary');
+            }
+            updateCounts();
+          });
+        }
+
+        memberList.querySelectorAll('.status-toggle').forEach(bindToggle);
+
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = input.value.trim() || `#${nextId}`;
+          const row = document.createElement('div');
+          row.className =
+            'py-space-sm min-h-[56px] flex items-center justify-between gap-space-sm';
+          row.dataset.id = String(nextId);
+          row.innerHTML = `
+          <div class="flex items-center gap-space-sm min-w-0 flex-1">
+            <span class="font-mono text-mono-badge tabular-nums text-ink-secondary w-7 shrink-0" data-design-text-token="mono-badge">#${nextId}</span>
+            <input type="text" value="${name}" aria-label="#${nextId} の名前" class="min-w-0 flex-1 bg-transparent border-0 p-0 font-body text-body-lg text-ink-primary focus:ring-0">
+          </div>
+          <div class="flex items-center gap-space-sm shrink-0">
+            <span class="font-body text-body-sm text-ink-secondary tabular-nums whitespace-nowrap" data-design-text-token="body-sm">0試合</span>
+            <button type="button" data-status="active" class="status-toggle min-h-[44px] px-space-sm rounded-full bg-primary-subtle text-primary font-label text-label-sm whitespace-nowrap flex items-center justify-center">
+              <span data-design-text-token="label-sm">参加中</span>
+            </button>
+          </div>
+        `;
+          memberList.appendChild(row);
+          bindToggle(row.querySelector('.status-toggle'));
+          nextId += 1;
+          input.value = '';
+          input.placeholder = `途中参加の名前（空欄なら #${nextId}）`;
+          updateCounts();
+        });
+      })();
+    </script>
+  </body>
+</html>

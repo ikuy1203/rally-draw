@@ -24,7 +24,7 @@ import {
   type SkillTier,
   sortCourtIds,
 } from '@/domain';
-import type { Locale } from './i18n';
+import { formatDefaultPlayerName, isDefaultPlayerName } from './i18n';
 import {
   arraysEqual,
   clampInt,
@@ -49,11 +49,10 @@ export const SESSION_STORAGE_KEY = 'rally-draw-session-v2';
 export const MAX_TARGET_ROUNDS = 40;
 const MAX_TIMER_SECONDS = 7_200;
 
-export type ThemeMode = 'light' | 'dark';
-
 export interface SetupPatch {
   readonly playerCount?: number;
   readonly mode?: MatchMode;
+  readonly courtCount?: number;
   readonly courtIds?: readonly CourtId[];
   readonly targetRounds?: number;
   readonly timerSeconds?: number;
@@ -67,19 +66,19 @@ export interface SessionBackupSnapshot {
   readonly rounds: Round[];
   readonly currentRoundIndex: number;
   readonly highlightedPlayerId: string | null;
+  readonly timerEnabled: boolean;
   readonly timerRemainingSeconds: number;
   readonly nextPlayerSeq: number;
   readonly playedRoundIndices: number[];
 }
 
 export interface SessionState {
-  readonly locale: Locale;
-  readonly themeMode: ThemeMode;
   readonly players: Player[];
   readonly config: SessionConfig;
   readonly rounds: Round[];
   readonly currentRoundIndex: number;
   readonly highlightedPlayerId: string | null;
+  readonly timerEnabled: boolean;
   readonly timerRemainingSeconds: number;
   readonly timerRunning: boolean;
   readonly nextPlayerSeq: number;
@@ -120,6 +119,7 @@ export interface SessionActions {
   readonly startTimer: () => void;
   readonly pauseTimer: () => void;
   readonly resetTimer: (seconds?: number) => void;
+  readonly setTimerEnabled: (enabled: boolean) => void;
 
   /**
    * Reconciles remaining time from `timerEndsAt` and flushes it to storage
@@ -133,8 +133,6 @@ export interface SessionActions {
   readonly restorePreviousSession: () => boolean;
   readonly clearSessionBackup: () => void;
   readonly resetSession: () => void;
-  readonly setLocale: (locale: Locale) => void;
-  readonly setThemeMode: (mode: ThemeMode) => void;
   readonly setHighlightedPlayer: (id: string | null) => void;
 }
 
@@ -142,13 +140,12 @@ export type SessionStore = SessionState & SessionActions;
 
 type PersistedSessionState = Pick<
   SessionState,
-  | 'locale'
-  | 'themeMode'
   | 'players'
   | 'config'
   | 'rounds'
   | 'currentRoundIndex'
   | 'highlightedPlayerId'
+  | 'timerEnabled'
   | 'timerRemainingSeconds'
   | 'nextPlayerSeq'
   | 'playedRoundIndices'
@@ -185,7 +182,7 @@ export function createDefaultPlayers(count = 8): Player[] {
     return {
       id: `p${number}`,
       number,
-      name: `Player ${number}`,
+      name: formatDefaultPlayerName(number),
       tier: 'B' as const,
       active: true,
     };
@@ -201,13 +198,12 @@ function buildDefaultSessionState(): SessionState {
   const rounds = generateSchedule(players, config);
 
   return {
-    locale: 'ja',
-    themeMode: 'light',
     players,
     config,
     rounds,
     currentRoundIndex: 0,
     highlightedPlayerId: null,
+    timerEnabled: false,
     timerRemainingSeconds: config.timerSeconds,
     timerRunning: false,
     nextPlayerSeq: players.length + 1,
@@ -255,18 +251,10 @@ export function hasActiveSessionData(
 
   return state.players.some(
     (player) =>
-      player.name !== `Player ${player.number}` ||
+      !isDefaultPlayerName(player.name, player.number) ||
       (player.tier ?? 'B') !== 'B' ||
       !player.active,
   );
-}
-
-function isLocale(value: unknown): value is Locale {
-  return value === 'ja' || value === 'en';
-}
-
-function isThemeMode(value: unknown): value is ThemeMode {
-  return value === 'light' || value === 'dark';
 }
 
 function prunePlayedRoundIndices(
@@ -811,13 +799,12 @@ function sanitizeRound(
 
 function toPersistedState(state: SessionState): PersistedSessionState {
   return {
-    locale: state.locale,
-    themeMode: state.themeMode,
     players: state.players,
     config: state.config,
     rounds: state.rounds,
     currentRoundIndex: state.currentRoundIndex,
     highlightedPlayerId: state.highlightedPlayerId,
+    timerEnabled: state.timerEnabled,
     timerRemainingSeconds: state.timerRemainingSeconds,
     nextPlayerSeq: state.nextPlayerSeq,
     playedRoundIndices: state.playedRoundIndices,
@@ -831,10 +818,10 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     return toPersistedState(defaults);
   }
 
-  const locale = isLocale(raw['locale']) ? raw['locale'] : defaults.locale;
-  const themeMode = isThemeMode(raw['themeMode'])
-    ? raw['themeMode']
-    : defaults.themeMode;
+  const timerEnabled =
+    typeof raw['timerEnabled'] === 'boolean'
+      ? raw['timerEnabled']
+      : defaults.timerEnabled;
 
   const config = sanitizeConfig(raw['config']) ?? defaults.config;
 
@@ -934,13 +921,12 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
       : [];
 
   return {
-    locale,
-    themeMode,
     players,
     config,
     rounds: finalRounds,
     currentRoundIndex,
     highlightedPlayerId,
+    timerEnabled,
     timerRemainingSeconds,
     nextPlayerSeq,
     playedRoundIndices,
@@ -1025,9 +1011,15 @@ export const useSessionStore = create<SessionStore>()(
           }
 
           const nextCourts =
-            partial.courtIds !== undefined
-              ? sortCourtIds(partial.courtIds)
-              : state.config.courtIds;
+            partial.courtCount !== undefined &&
+            Number.isFinite(partial.courtCount)
+              ? ALL_COURT_IDS.slice(
+                  0,
+                  clampInt(partial.courtCount, 1, ALL_COURT_IDS.length),
+                )
+              : partial.courtIds !== undefined
+                ? sortCourtIds(partial.courtIds)
+                : state.config.courtIds;
           const courtsChanged = !arraysEqual(nextCourts, state.config.courtIds);
 
           const requestedTargetRounds =
@@ -1227,7 +1219,7 @@ export const useSessionStore = create<SessionStore>()(
                   appended.push({
                     id: allocated.id,
                     number: allocated.number,
-                    name: `Player ${allocated.number}`,
+                    name: formatDefaultPlayerName(allocated.number),
                     tier: 'B',
                     active: true,
                     joinedAtRound: lockedRounds.length,
@@ -1237,7 +1229,7 @@ export const useSessionStore = create<SessionStore>()(
                   appended.push({
                     id: allocated.id,
                     number: allocated.number,
-                    name: `Player ${allocated.number}`,
+                    name: formatDefaultPlayerName(allocated.number),
                     tier: 'B',
                     active: true,
                   });
@@ -1526,7 +1518,7 @@ export const useSessionStore = create<SessionStore>()(
             name:
               trimmedName.length > 0
                 ? trimmedName
-                : `Player ${allocated.number}`,
+                : formatDefaultPlayerName(allocated.number),
             tier: validTier,
             active: true,
             joinedAtRound: lockedRounds.length,
@@ -1788,8 +1780,8 @@ export const useSessionStore = create<SessionStore>()(
       resetPlayerNames: () => {
         set((state) => {
           if (
-            state.players.every(
-              (player) => player.name === `Player ${player.number}`,
+            state.players.every((player) =>
+              isDefaultPlayerName(player.name, player.number),
             )
           ) {
             return state;
@@ -1800,7 +1792,7 @@ export const useSessionStore = create<SessionStore>()(
           return {
             players: state.players.map((player) => ({
               ...player,
-              name: `Player ${player.number}`,
+              name: formatDefaultPlayerName(player.number),
             })),
             previousSessionBackup: null,
           };
@@ -2086,6 +2078,7 @@ export const useSessionStore = create<SessionStore>()(
               rounds: currentState.rounds,
               currentRoundIndex: currentState.currentRoundIndex,
               highlightedPlayerId: currentState.highlightedPlayerId,
+              timerEnabled: currentState.timerEnabled,
               timerRemainingSeconds: currentState.timerRemainingSeconds,
               nextPlayerSeq: currentState.nextPlayerSeq,
               playedRoundIndices: currentState.playedRoundIndices,
@@ -2232,6 +2225,7 @@ export const useSessionStore = create<SessionStore>()(
           rounds: backup.rounds,
           currentRoundIndex: backup.currentRoundIndex,
           highlightedPlayerId: backup.highlightedPlayerId,
+          timerEnabled: backup.timerEnabled,
           timerRemainingSeconds: backup.timerRemainingSeconds,
           nextPlayerSeq: backup.nextPlayerSeq,
           playedRoundIndices: backup.playedRoundIndices,
@@ -2254,19 +2248,35 @@ export const useSessionStore = create<SessionStore>()(
       resetSession: () => {
         preLockTailStash = null;
 
-        set((state) => ({
-          ...buildDefaultSessionState(),
-          locale: state.locale,
-          themeMode: state.themeMode,
-        }));
+        set(buildDefaultSessionState());
       },
 
-      setLocale: (locale) => {
-        set({ locale });
-      },
+      setTimerEnabled: (enabled) => {
+        set((state) => {
+          if (enabled) {
+            if (state.timerEnabled) {
+              return state;
+            }
 
-      setThemeMode: (themeMode) => {
-        set({ themeMode });
+            return { timerEnabled: true };
+          }
+
+          if (!state.timerEnabled && !state.timerRunning) {
+            return state;
+          }
+
+          const nextRemaining =
+            state.timerRunning && state.timerEndsAt !== null
+              ? Math.max(0, Math.ceil((state.timerEndsAt - Date.now()) / 1000))
+              : state.timerRemainingSeconds;
+
+          return {
+            timerEnabled: false,
+            timerRunning: false,
+            timerEndsAt: null,
+            timerRemainingSeconds: nextRemaining,
+          };
+        });
       },
 
       setHighlightedPlayer: (highlightedPlayerId) => {
@@ -2277,18 +2287,7 @@ export const useSessionStore = create<SessionStore>()(
       name: SESSION_STORAGE_KEY,
       version: 2,
       storage: createSafePersistStorage(),
-      partialize: (state): PersistedSessionState => ({
-        locale: state.locale,
-        themeMode: state.themeMode,
-        players: state.players,
-        config: state.config,
-        rounds: state.rounds,
-        currentRoundIndex: state.currentRoundIndex,
-        highlightedPlayerId: state.highlightedPlayerId,
-        timerRemainingSeconds: state.timerRemainingSeconds,
-        nextPlayerSeq: state.nextPlayerSeq,
-        playedRoundIndices: state.playedRoundIndices,
-      }),
+      partialize: (state): PersistedSessionState => toPersistedState(state),
       migrate: (persistedState) => sanitizePersistedState(persistedState),
       merge: (persistedState, currentState) => ({
         ...currentState,

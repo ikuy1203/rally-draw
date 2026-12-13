@@ -1,1 +1,5 @@
-export { HistoryPage } from './HistoryPage';
+export {
+  AnalyticsSheet,
+  type AnalyticsSheetProps,
+  type AnalyticsTab,
+} from './AnalyticsSheet';

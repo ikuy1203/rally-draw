@@ -1,8 +1,14 @@
 export {
-  getTranslations,
-  type Locale,
+  COPY,
+  formatCourtName,
+  formatDefaultPlayerName,
+  formatPlayerAccessibleLabel,
+  formatPlayerDisplayName,
+  formatPlayerLabel,
+  isDefaultPlayerLabel,
+  isDefaultPlayerName,
+  resolvePlayerById,
   type Translations,
-  translations,
 } from './i18n';
 export {
   createDefaultPlayers,
@@ -17,7 +23,6 @@ export {
   type SessionState,
   type SessionStore,
   type SetupPatch,
-  type ThemeMode,
   useSessionStore,
 } from './sessionStore';
 export {

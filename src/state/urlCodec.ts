@@ -11,6 +11,7 @@ import {
   type SkillTier,
   sortCourtIds,
 } from '@/domain';
+import { formatDefaultPlayerName } from './i18n';
 import {
   arraysEqual,
   clampInt,
@@ -315,9 +316,10 @@ function normalizeSnapshotForEncode(
 type CompactPlayerEntry = number | string | readonly (string | number | null)[];
 
 function encodeCompactPlayer(player: SharedPlayerSnapshot): CompactPlayerEntry {
+  const defaultName = formatDefaultPlayerName(player.number);
   const isDefaultIdentity =
     player.id === `p${player.number}` &&
-    player.name === `Player ${player.number}` &&
+    player.name === defaultName &&
     player.active &&
     player.joinedAtRound === undefined &&
     player.gamesOffset === undefined;
@@ -335,7 +337,7 @@ function encodeCompactPlayer(player: SharedPlayerSnapshot): CompactPlayerEntry {
   const tuple: (string | number | null)[] = [
     player.id === `p${player.number}` ? '' : player.id,
     player.number,
-    player.name === `Player ${player.number}` ? '' : player.name,
+    player.name === defaultName ? '' : player.name,
     player.tier ?? '',
     player.active ? 1 : 0,
   ];
@@ -968,7 +970,7 @@ function validateCompactPlayers(
       player = {
         id: `p${item}`,
         number: item,
-        name: `Player ${item}`,
+        name: formatDefaultPlayerName(item),
         tier: 'B',
         active: true,
       };
@@ -989,7 +991,7 @@ function validateCompactPlayers(
       player = {
         id: `p${num}`,
         number: num,
-        name: `Player ${num}`,
+        name: formatDefaultPlayerName(num),
         tier,
         active: true,
       };
@@ -1023,7 +1025,7 @@ function validateCompactPlayers(
 
       const name =
         rawName === ''
-          ? `Player ${num}`
+          ? formatDefaultPlayerName(num)
           : stripUnsafeNameChars(rawName)
               .trim()
               .slice(0, MAX_PLAYER_NAME_LENGTH);

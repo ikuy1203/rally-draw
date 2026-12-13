@@ -1,1 +1,1 @@
-export { PlayersPage } from './PlayersPage';
+export { RosterSheet, type RosterSheetProps } from './RosterSheet';

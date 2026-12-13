@@ -1,15 +1,11 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_PLAYERS } from '@/domain';
-import {
-  createInitialSessionState,
-  getTranslations,
-  useSessionStore,
-} from '@/state';
-import { PlayersPage } from '../PlayersPage';
+import { createInitialSessionState, useSessionStore } from '@/state';
+import { RosterSheet } from '../RosterSheet';
 
-describe('PlayersPage', () => {
+describe('RosterSheet', () => {
   beforeEach(() => {
     localStorage.clear();
     useSessionStore.setState({
@@ -21,29 +17,29 @@ describe('PlayersPage', () => {
     cleanup();
   });
 
-  it('renders a single h1, active summary, and player records', () => {
-    const t = getTranslations('ja');
-    render(<PlayersPage />);
+  it('renders sheet header, active count pill, game counts, and hides tiers & reset button by default', () => {
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
-    const headings = screen.getAllByRole('heading', { level: 1 });
+    const dialog = screen.getByRole('dialog');
 
-    expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent(t.players.title);
-    expect(screen.getByText(t.players.formatSummary(8, 8))).toBeInTheDocument();
-    expect(screen.getByText(t.players.lateJoinHint)).toBeInTheDocument();
     expect(
-      screen.getAllByText(t.players.formatPlayerRecord(10, 0)),
-    ).toHaveLength(8);
+      within(dialog).getByRole('heading', { name: 'メンバー調整' }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('参加中 8名 / 全8名')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('10試合')).toHaveLength(8);
+    expect(
+      within(dialog).queryByRole('group', { name: /レベル/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('button', { name: '名前を初期状態に戻す' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('renames a player in the store and supports resetting all names', async () => {
+  it('renames a player, reveals the reset names action, and resets all names to defaults', async () => {
     const user = userEvent.setup();
-    const t = getTranslations('ja');
-    render(<PlayersPage />);
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
-    const player1Input = screen.getByLabelText(
-      t.players.formatNameInputLabel(1),
-    );
+    const player1Input = screen.getByLabelText('#1 の名前');
 
     await user.clear(player1Input);
     await user.type(player1Input, '佐藤 健太');
@@ -51,22 +47,24 @@ describe('PlayersPage', () => {
     expect(useSessionStore.getState().players[0]?.name).toBe('佐藤 健太');
     expect(player1Input).toHaveValue('佐藤 健太');
 
-    await user.click(
-      screen.getByRole('button', { name: t.players.resetNamesButton }),
-    );
+    const resetBtn = screen.getByRole('button', {
+      name: '名前を初期状態に戻す',
+    });
 
-    expect(useSessionStore.getState().players[0]?.name).toBe('Player 1');
-    expect(player1Input).toHaveValue('Player 1');
+    await user.click(resetBtn);
+
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(
+      screen.queryByRole('button', { name: '名前を初期状態に戻す' }),
+    ).not.toBeInTheDocument();
   });
 
   it('reverts a partial rename on Escape without re-applying stale text on blur', async () => {
     const user = userEvent.setup();
-    const t = getTranslations('ja');
-    render(<PlayersPage />);
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
-    const player1Input = screen.getByLabelText(
-      t.players.formatNameInputLabel(1),
-    );
+    const player1Input = screen.getByLabelText('#1 の名前');
 
     await user.clear(player1Input);
     await user.type(player1Input, '途中入力');
@@ -77,15 +75,15 @@ describe('PlayersPage', () => {
     await user.keyboard('{Escape}');
 
     expect(player1Input).not.toHaveFocus();
-    expect(player1Input).toHaveValue('Player 1');
-    expect(useSessionStore.getState().players[0]?.name).toBe('Player 1');
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
 
     act(() => {
       player1Input.blur();
     });
 
-    expect(player1Input).toHaveValue('Player 1');
-    expect(useSessionStore.getState().players[0]?.name).toBe('Player 1');
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
 
     await user.clear(player1Input);
     await user.type(player1Input, '確定名前');
@@ -95,9 +93,8 @@ describe('PlayersPage', () => {
     expect(useSessionStore.getState().players[0]?.name).toBe('確定名前');
   });
 
-  it('adds a late-joining player with fair gamesOffset and disables at MAX_PLAYERS', async () => {
+  it('supports empty quick-add, custom late-joiner with tier when balanceTiers is enabled, and disables at MAX_PLAYERS', async () => {
     const user = userEvent.setup();
-    const t = getTranslations('ja');
 
     const initialRounds = useSessionStore.getState().rounds;
 
@@ -110,52 +107,52 @@ describe('PlayersPage', () => {
     }
 
     useSessionStore.getState().setRound(2);
+    useSessionStore.getState().updateSetup({ balanceTiers: true });
     const lockedRound0 = useSessionStore.getState().rounds[0];
 
-    render(<PlayersPage />);
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
-    const addInput = screen.getByLabelText(t.players.addInputLabel);
-    const addFormGroup = screen.getByRole('group', {
-      name: t.players.tierLabel,
-    });
-    const tierAButton = addFormGroup.querySelector('button');
+    // Empty submit adds default-named next player (#9 -> メンバー 9)
+    await user.click(screen.getByRole('button', { name: '+ 追加' }));
 
-    expect(tierAButton).not.toBeNull();
+    expect(useSessionStore.getState().players).toHaveLength(9);
+    expect(useSessionStore.getState().players[8]?.name).toBe('メンバー 9');
+    expect(screen.getByText('参加中 9名 / 全9名')).toBeInTheDocument();
 
-    if (tierAButton) {
-      await user.click(tierAButton);
-    }
+    // Custom late-joiner with tier A
+    const addInput = screen.getByLabelText('途中参加の名前');
+    const tierAButton = screen.getByRole('button', { name: 'レベル A' });
 
+    await user.click(tierAButton);
     await user.type(addInput, '途中 太郎');
-    await user.click(screen.getByRole('button', { name: t.players.addButton }));
+    await user.click(screen.getByRole('button', { name: '+ 追加' }));
 
     const afterAdd = useSessionStore.getState();
     const lateJoiner = afterAdd.players.find((p) => p.name === '途中 太郎');
 
-    expect(afterAdd.players).toHaveLength(9);
+    expect(afterAdd.players).toHaveLength(10);
     expect(lateJoiner).toBeDefined();
     expect(lateJoiner?.tier).toBe('A');
     expect(lateJoiner?.joinedAtRound).toBe(2);
     expect(lateJoiner?.gamesOffset).toBe(2);
     expect(afterAdd.rounds[0]).toEqual(lockedRound0);
-    expect(screen.getByText(t.players.formatSummary(9, 9))).toBeInTheDocument();
+    expect(screen.getByText('参加中 10名 / 全10名')).toBeInTheDocument();
 
     act(() => {
       while (useSessionStore.getState().players.length < MAX_PLAYERS) {
-        useSessionStore.getState().addPlayer('追加メンバー');
+        useSessionStore.getState().addPlayer('');
       }
     });
 
-    expect(screen.getByText(t.players.maxPlayersReached)).toBeInTheDocument();
-    expect(screen.getByLabelText(t.players.addInputLabel)).toBeDisabled();
     expect(
-      screen.getByRole('button', { name: t.players.addButton }),
-    ).toBeDisabled();
+      screen.getByText(`最大人数（${MAX_PLAYERS}名）に達しています`),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('途中参加の名前')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '+ 追加' })).toBeDisabled();
   });
 
-  it('toggles Active/Break switch, updating active count and future unscored rounds', async () => {
+  it('toggles active/break pill button, updating active count and future unscored rounds', async () => {
     const user = userEvent.setup();
-    const t = getTranslations('ja');
 
     const firstRound = useSessionStore.getState().rounds[0];
 
@@ -165,13 +162,13 @@ describe('PlayersPage', () => {
 
     const lockedRound0 = useSessionStore.getState().rounds[0];
 
-    render(<PlayersPage />);
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
-    const toggleSwitch = screen.getByRole('switch', {
-      name: t.players.formatToggleStatusAria('Player 2', true),
+    const toggleButton = screen.getByRole('button', {
+      name: '参加中：メンバー 2を休憩中にする',
     });
 
-    await user.click(toggleSwitch);
+    await user.click(toggleButton);
 
     const stateAfterPause = useSessionStore.getState();
 
@@ -179,8 +176,8 @@ describe('PlayersPage', () => {
       false,
     );
     expect(stateAfterPause.rounds[0]).toEqual(lockedRound0);
-    expect(screen.getByText(t.players.formatSummary(7, 8))).toBeInTheDocument();
-    expect(screen.getByText(t.players.statusBreak)).toBeInTheDocument();
+    expect(screen.getByText('参加中 7名 / 全8名')).toBeInTheDocument();
+    expect(screen.getByText('休憩中')).toBeInTheDocument();
 
     for (const round of stateAfterPause.rounds.slice(1)) {
       const playingIds = round.matches.flatMap((m) => [
@@ -191,25 +188,50 @@ describe('PlayersPage', () => {
       expect(playingIds).not.toContain('p2');
     }
 
-    const resumeSwitch = screen.getByRole('switch', {
-      name: t.players.formatToggleStatusAria('Player 2', false),
+    const resumeButton = screen.getByRole('button', {
+      name: '休憩中：メンバー 2を参加中に戻す',
     });
 
-    await user.click(resumeSwitch);
+    await user.click(resumeButton);
 
     expect(
       useSessionStore.getState().players.find((p) => p.id === 'p2')?.active,
     ).toBe(true);
-    expect(screen.getByText(t.players.formatSummary(8, 8))).toBeInTheDocument();
+    expect(screen.getByText('参加中 8名 / 全8名')).toBeInTheDocument();
+
+    // Legacy English default names normalize to Japanese in accessible labels
+    act(() => {
+      useSessionStore.setState((state) => ({
+        players: state.players.map((p) =>
+          p.id === 'p4' ? { ...p, name: 'Player 4' } : p,
+        ),
+      }));
+    });
+
+    expect(
+      screen.getByRole('button', {
+        name: '参加中：メンバー 4を休憩中にする',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'メンバー 4を削除' }),
+    ).toBeInTheDocument();
   });
 
-  it('updates player skill tier across A, B, and C', async () => {
+  it('hides A/B/C tier buttons when balanceTiers is false and shows/updates them when balanceTiers is true', async () => {
     const user = userEvent.setup();
-    const t = getTranslations('ja');
-    render(<PlayersPage />);
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
+
+    expect(
+      screen.queryByRole('button', { name: 'メンバー 1のレベル A' }),
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      useSessionStore.getState().updateSetup({ balanceTiers: true });
+    });
 
     const tierAButton = screen.getByRole('button', {
-      name: t.players.formatTierAriaLabel('Player 1', 'A'),
+      name: 'メンバー 1のレベル A',
     });
 
     await user.click(tierAButton);
@@ -218,7 +240,7 @@ describe('PlayersPage', () => {
     expect(tierAButton).toHaveAttribute('aria-pressed', 'true');
 
     const tierCButton = screen.getByRole('button', {
-      name: t.players.formatTierAriaLabel('Player 1', 'C'),
+      name: 'メンバー 1のレベル C',
     });
 
     await user.click(tierCButton);
@@ -228,9 +250,9 @@ describe('PlayersPage', () => {
     expect(tierAButton).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('removes a player while preserving scored rounds and updating the roster', async () => {
+  it('removes a player while preserving scored rounds and calls onOpenChange when closing', async () => {
     const user = userEvent.setup();
-    const t = getTranslations('ja');
+    const onOpenChange = vi.fn();
 
     const firstRound = useSessionStore.getState().rounds[0];
 
@@ -240,11 +262,11 @@ describe('PlayersPage', () => {
 
     const lockedRound0 = useSessionStore.getState().rounds[0];
 
-    render(<PlayersPage />);
+    render(<RosterSheet open={true} onOpenChange={onOpenChange} />);
 
     await user.click(
       screen.getByRole('button', {
-        name: t.players.formatRemovePlayerAria('Player 3'),
+        name: 'メンバー 3を削除',
       }),
     );
 
@@ -253,10 +275,8 @@ describe('PlayersPage', () => {
     expect(stateAfterRemove.players).toHaveLength(7);
     expect(stateAfterRemove.players.some((p) => p.id === 'p3')).toBe(false);
     expect(stateAfterRemove.rounds[0]).toEqual(lockedRound0);
-    expect(screen.getByText(t.players.formatSummary(7, 7))).toBeInTheDocument();
-    expect(
-      screen.queryByLabelText(t.players.formatNameInputLabel(3)),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText('参加中 7名 / 全7名')).toBeInTheDocument();
+    expect(screen.queryByLabelText('#3 の名前')).not.toBeInTheDocument();
 
     for (const round of stateAfterRemove.rounds.slice(1)) {
       const playingIds = round.matches.flatMap((m) => [
@@ -266,19 +286,9 @@ describe('PlayersPage', () => {
 
       expect(playingIds).not.toContain('p3');
     }
-  });
 
-  it('renders complete English copy when locale is switched to en', () => {
-    useSessionStore.getState().setLocale('en');
-    const t = getTranslations('en');
-    render(<PlayersPage />);
+    await user.click(screen.getByRole('button', { name: '閉じる' }));
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: t.players.title }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(t.players.formatSummary(8, 8))).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: t.players.resetNamesButton }),
-    ).toBeInTheDocument();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

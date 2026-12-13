@@ -1,8 +1,12 @@
 import { useMemo } from 'react';
-import { Scale } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { FairnessMetrics, MatchMode, Player, PlayerStats } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import type { Translations } from '@/state';
+import {
+  formatPlayerAccessibleLabel,
+  formatPlayerDisplayName,
+  isDefaultPlayerLabel,
+} from '@/state';
 
 export interface FairnessSummaryCardProps {
   readonly fairness: FairnessMetrics;
@@ -10,7 +14,6 @@ export interface FairnessSummaryCardProps {
   readonly playerStats: readonly PlayerStats[];
   readonly roundsCount: number;
   readonly mode: MatchMode;
-  readonly t: Translations;
 }
 
 export function FairnessSummaryCard({
@@ -19,7 +22,6 @@ export function FairnessSummaryCard({
   playerStats,
   roundsCount,
   mode,
-  t,
 }: FairnessSummaryCardProps) {
   const isHealthy =
     !fairness.hasIntraRoundDuplicate &&
@@ -49,13 +51,16 @@ export function FairnessSummaryCard({
   const hasGamesOffset = players.some(
     (player) => player.active && (player.gamesOffset ?? 0) > 0,
   );
-  const spreadDiffLabel = hasGamesOffset
-    ? t.history.formatGamesSpreadAdjusted(fairness.gamesSpread)
-    : t.history.formatGamesSpreadDiff(fairness.gamesSpread);
+  const gamesRangeLabel = hasGamesOffset
+    ? `補正済 (${fairness.minGames}〜${fairness.maxGames}試合)`
+    : `${fairness.minGames}〜${fairness.maxGames}試合`;
 
   const playerBars = useMemo(() => {
     const statsById = new Map(playerStats.map((s) => [s.playerId, s]));
     const orderedPlayers = [...players].sort((a, b) => a.number - b.number);
+    const hasDetailedLabels = orderedPlayers.some(
+      (player) => !isDefaultPlayerLabel(player) || !player.active,
+    );
 
     let scaleMax = Math.max(1, roundsCount);
 
@@ -65,6 +70,7 @@ export function FairnessSummaryCard({
 
     return {
       scaleMax,
+      hasDetailedLabels,
       rows: orderedPlayers.map((player) => {
         const stat = statsById.get(player.id);
         const gamesScheduled = stat?.gamesScheduled ?? 0;
@@ -80,203 +86,195 @@ export function FairnessSummaryCard({
   }, [players, playerStats, roundsCount]);
 
   return (
-    <section
-      aria-labelledby="fairness-heading"
-      className="border-border-subtle bg-surface-card dark:border-dark-border dark:bg-dark-card flex flex-col gap-4 rounded-lg border p-4"
-    >
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-2">
-          <Scale
-            className="text-ink-primary dark:text-secondary mt-0.5 h-5 w-5 shrink-0"
-            aria-hidden="true"
-          />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h2
-              id="fairness-heading"
-              className="text-headline-md text-ink-primary dark:text-dark-ink font-bold"
-            >
-              {t.history.fairnessTitle}
-            </h2>
-            <p className="text-body-sm text-ink-secondary dark:text-dark-ink-muted">
-              {t.history.formatFairnessScope(roundsCount)}
-            </p>
-          </div>
-        </div>
-
-        <span
-          data-testid="fairness-health-pill"
-          className={cn(
-            'text-label-sm shrink-0 rounded-full px-2.5 py-1 font-semibold',
-            isHealthy
-              ? 'bg-success text-white dark:bg-emerald-800 dark:text-emerald-50'
-              : fairness.hasIntraRoundDuplicate
-                ? 'bg-danger text-white dark:bg-rose-800 dark:text-rose-50'
-                : 'bg-resting-bg text-resting-ink border border-amber-300 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-200',
-          )}
-        >
-          {isHealthy
-            ? t.history.fairnessHealthy
-            : t.history.fairnessNeedsAttention}
-        </span>
-      </header>
-
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-        <div className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center">
-          <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
-            {t.history.metricGamesSpread}
+    <section aria-labelledby="fairness-heading" className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+        <div className="bg-surface-subtle flex flex-col gap-1 rounded-xl p-2.5">
+          <span className="text-label-sm text-ink-secondary font-semibold">
+            試合数差
           </span>
           <span
             className={cn(
-              'text-mono-timer font-mono font-bold tabular-nums',
-              fairness.gamesSpread > 1
-                ? 'text-danger dark:text-rose-400'
-                : 'text-ink-primary dark:text-dark-ink',
+              'text-headline-lg font-mono font-bold tabular-nums',
+              fairness.gamesSpread > 1 ? 'text-danger' : 'text-ink-primary',
             )}
           >
-            {fairness.minGames}–{fairness.maxGames}
+            {fairness.gamesSpread}
           </span>
-          <span className="text-mono-badge text-ink-secondary dark:text-dark-ink-muted font-mono font-semibold tabular-nums">
-            {spreadDiffLabel}
+          <span className="text-label-sm text-ink-secondary font-mono tabular-nums">
+            {gamesRangeLabel}
           </span>
         </div>
 
-        <div className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center">
-          <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
-            {t.history.metricMaxConsecutiveRest}
+        <div className="bg-surface-subtle flex flex-col gap-1 rounded-xl p-2.5">
+          <span className="text-label-sm text-ink-secondary font-semibold">
+            最大連続休憩
           </span>
           <span
             className={cn(
-              'text-mono-timer font-mono font-bold tabular-nums',
+              'text-headline-lg font-mono font-bold tabular-nums',
               fairness.maxConsecutiveSitOuts >
                 fairness.allowedConsecutiveSitOuts
-                ? 'text-danger dark:text-rose-400'
-                : 'text-ink-primary dark:text-dark-ink',
+                ? 'text-danger'
+                : 'text-ink-primary',
             )}
           >
-            {fairness.maxConsecutiveSitOuts}
+            {fairness.maxConsecutiveSitOuts}回
           </span>
-          {roundsCount > 0 && (
-            <span className="text-mono-badge text-ink-secondary dark:text-dark-ink-muted font-mono font-semibold tabular-nums">
-              {t.history.formatAllowedConsecutiveRest(
-                fairness.allowedConsecutiveSitOuts,
-              )}
-            </span>
-          )}
+          <span className="text-label-sm text-ink-secondary font-mono tabular-nums">
+            {roundsCount > 0
+              ? `上限 ${fairness.allowedConsecutiveSitOuts}回`
+              : '—'}
+          </span>
         </div>
 
-        <div className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center">
-          <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
-            {t.history.metricPairCoverage}
+        <div className="bg-surface-subtle flex flex-col gap-1 rounded-xl p-2.5">
+          <span className="text-label-sm text-ink-secondary font-semibold">
+            ペア網羅率
           </span>
           <span
             className={cn(
-              'text-mono-timer font-mono font-bold tabular-nums',
-              hasPartnerPairs
-                ? 'text-emerald-800 dark:text-emerald-400'
-                : 'text-ink-secondary dark:text-dark-ink-muted',
+              'text-headline-lg font-mono font-bold tabular-nums',
+              hasPartnerPairs ? 'text-primary' : 'text-ink-secondary',
             )}
           >
             {hasPartnerPairs ? `${coveragePct}%` : '—'}
           </span>
-          {hasPartnerPairs && (
-            <span className="text-mono-badge text-ink-secondary dark:text-dark-ink-muted font-mono font-semibold tabular-nums">
-              {coveredPairs}/{fairness.totalPossiblePartnerPairs}
-            </span>
-          )}
+          <span className="text-label-sm text-ink-secondary font-mono tabular-nums">
+            {hasPartnerPairs
+              ? `${coveredPairs}/${fairness.totalPossiblePartnerPairs}組`
+              : '—'}
+          </span>
         </div>
 
         <div
           data-testid="fairness-opponent-variety"
-          className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center"
+          className="bg-surface-subtle flex flex-col gap-1 rounded-xl p-2.5"
         >
-          <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
-            {t.history.metricOpponentSpread}
+          <span className="text-label-sm text-ink-secondary font-semibold">
+            対戦相手の分散
           </span>
           <span
             className={cn(
               'text-mono-timer font-mono font-bold tabular-nums',
-              hasOpponentPairs
-                ? 'text-emerald-800 dark:text-emerald-400'
-                : 'text-ink-secondary dark:text-dark-ink-muted',
+              hasOpponentPairs ? 'text-primary' : 'text-ink-secondary',
             )}
           >
             {hasOpponentPairs
-              ? `${coveredOpponentPairs} / ${fairness.totalPossibleOpponentPairs}`
+              ? `${coveredOpponentPairs}/${fairness.totalPossibleOpponentPairs}`
               : '—'}
           </span>
-          {hasOpponentPairs && (
-            <span className="text-mono-badge text-ink-secondary dark:text-dark-ink-muted font-mono font-semibold tabular-nums">
-              {t.history.formatOpponentSubMetric(
-                opponentCoveragePct,
-                coveredOpponentPairs > 0 ? fairness.maxOpponentPairCount : 0,
-              )}
-            </span>
-          )}
+          <span
+            title={
+              hasOpponentPairs
+                ? '相手ペア網羅率・同一相手との最大対戦回数'
+                : undefined
+            }
+            className="text-label-sm text-ink-secondary font-mono tabular-nums"
+          >
+            {hasOpponentPairs
+              ? `${opponentCoveragePct}%・最大${coveredOpponentPairs > 0 ? fairness.maxOpponentPairCount : 0}回`
+              : '—'}
+          </span>
         </div>
 
-        <div className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center">
-          <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
-            {t.history.metricBackToBackPartner}
+        <div className="bg-surface-subtle flex flex-col gap-1 rounded-xl p-2.5">
+          <span className="text-label-sm text-ink-secondary font-semibold">
+            連続同一ペア
           </span>
           <span
             className={cn(
               'text-mono-timer font-mono font-bold tabular-nums',
               !hasBackToBackMetric
-                ? 'text-ink-secondary dark:text-dark-ink-muted'
+                ? 'text-ink-secondary'
                 : fairness.backToBackPartnerRepeats === 0
-                  ? 'text-ink-primary dark:text-dark-ink'
-                  : 'text-danger dark:text-rose-400',
+                  ? 'text-ink-primary'
+                  : 'text-danger',
             )}
           >
-            {hasBackToBackMetric ? fairness.backToBackPartnerRepeats : '—'}
+            {hasBackToBackMetric
+              ? `${fairness.backToBackPartnerRepeats}回`
+              : '—'}
+          </span>
+          <span className="text-label-sm text-ink-secondary">
+            {hasBackToBackMetric
+              ? fairness.backToBackPartnerRepeats === 0
+                ? '連続なし'
+                : '連続あり'
+              : '—'}
           </span>
         </div>
 
-        <div className="bg-surface-subtle dark:bg-dark-surface-elevated flex flex-col items-center justify-center gap-1 rounded-md p-3 text-center">
-          <span className="text-label-sm text-ink-secondary dark:text-dark-ink-muted font-semibold">
-            {t.history.metricDuplicateCheck}
+        <div className="bg-surface-subtle flex flex-col gap-1 rounded-xl p-2.5">
+          <span className="text-label-sm text-ink-secondary font-semibold">
+            同試合内重複
           </span>
           <span
             className={cn(
               'text-label-lg font-bold',
-              fairness.hasIntraRoundDuplicate
-                ? 'text-danger dark:text-rose-400'
-                : 'text-emerald-800 dark:text-emerald-400',
+              fairness.hasIntraRoundDuplicate ? 'text-danger' : 'text-primary',
             )}
           >
-            {fairness.hasIntraRoundDuplicate
-              ? t.history.detected
-              : t.history.none}
+            {fairness.hasIntraRoundDuplicate ? 'あり' : 'なし'}
+          </span>
+          <span className="text-label-sm text-ink-secondary font-mono tabular-nums">
+            全{roundsCount}試合
           </span>
         </div>
       </div>
 
-      {playerBars.rows.length > 0 && (
-        <div className="border-border-subtle dark:border-dark-border flex flex-col gap-2.5 border-t pt-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-label-md text-ink-primary dark:text-dark-ink font-semibold">
-              {t.history.playerGamesRestsTitle}
-            </h3>
-            <div className="text-label-sm text-ink-secondary dark:text-dark-ink-muted flex items-center gap-3 font-medium">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-2">
+            <h2
+              id="fairness-heading"
+              className="text-headline-md text-ink-primary font-bold"
+            >
+              出場・休憩バランス
+            </h2>
+            <div className="text-label-sm text-ink-secondary hidden items-center gap-2 font-medium sm:flex">
               <span className="inline-flex items-center gap-1">
                 <span
-                  className="bg-court-surface inline-block h-2.5 w-2.5 rounded-full dark:bg-emerald-400"
+                  className="bg-primary inline-block h-2 w-2 rounded-full"
                   aria-hidden="true"
                 />
-                {t.history.legendGames}
+                試合
               </span>
               <span className="inline-flex items-center gap-1">
                 <span
-                  className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500 dark:bg-amber-400"
+                  className="inline-block h-2 w-2 rounded-full bg-amber-400"
                   aria-hidden="true"
                 />
-                {t.history.legendRests}
+                休憩
               </span>
             </div>
           </div>
 
-          <ul className="flex flex-col gap-2">
+          <span
+            data-testid="fairness-health-pill"
+            className={cn(
+              'text-label-sm inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-semibold',
+              isHealthy
+                ? 'bg-primary-subtle text-primary'
+                : fairness.hasIntraRoundDuplicate
+                  ? 'bg-danger text-white'
+                  : 'bg-resting-bg text-resting-ink',
+            )}
+          >
+            {isHealthy ? (
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{isHealthy ? 'バランス良好' : '要確認'}</span>
+          </span>
+        </div>
+
+        {playerBars.rows.length > 0 ? (
+          <ul className="divide-border-subtle flex flex-col divide-y">
             {playerBars.rows.map(({ player, gamesScheduled, restCount }) => {
+              const isNumberOnly = isDefaultPlayerLabel(player);
+              const displayName = formatPlayerDisplayName(player);
+              const accessiblePlayer = formatPlayerAccessibleLabel(player);
               const gamesWidthPct = Math.min(
                 100,
                 Math.round((gamesScheduled / playerBars.scaleMax) * 100),
@@ -290,46 +288,64 @@ export function FairnessSummaryCard({
                 <li
                   key={player.id}
                   data-testid={`fairness-player-bar-${player.id}`}
-                  className="grid grid-cols-[minmax(0,1fr)_minmax(80px,1.2fr)_auto] items-center gap-2.5"
+                  className="flex items-center justify-between gap-2.5 py-2.5"
                 >
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="text-mono-badge bg-surface-subtle text-ink-secondary dark:bg-dark-surface-elevated dark:text-dark-ink-muted shrink-0 rounded-sm px-1.5 py-0.5 font-mono font-semibold tabular-nums">
+                  <div
+                    className={cn(
+                      'flex min-w-0 shrink-0 items-center gap-1.5',
+                      playerBars.hasDetailedLabels ? 'w-28' : 'w-9',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'text-mono-badge shrink-0 font-mono font-bold tabular-nums',
+                        isNumberOnly
+                          ? 'text-ink-primary'
+                          : 'text-ink-secondary',
+                      )}
+                    >
                       #{player.number}
                     </span>
-                    <span className="text-body-sm text-ink-primary dark:text-dark-ink truncate font-medium">
-                      {player.name}
-                    </span>
-                    {!player.active && (
-                      <span className="bg-resting-bg text-resting-ink shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold dark:bg-amber-900/50 dark:text-amber-200">
-                        {t.players.statusBreak}
+                    {!isNumberOnly ? (
+                      <span className="text-body-md text-ink-primary truncate font-medium">
+                        {displayName}
                       </span>
-                    )}
+                    ) : null}
+                    {!player.active ? (
+                      <span className="bg-resting-bg text-resting-ink shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                        休憩中
+                      </span>
+                    ) : null}
                   </div>
 
                   <div
                     role="img"
-                    aria-label={`${player.name}: ${t.players.formatPlayerRecord(gamesScheduled, restCount)}`}
-                    className="bg-surface-subtle dark:bg-dark-surface-elevated flex h-2.5 w-full overflow-hidden rounded-full"
+                    aria-label={`${accessiblePlayer}: ${gamesScheduled}試合 / ${restCount}休`}
+                    className="bg-surface-subtle flex h-2.5 flex-1 gap-0.5 overflow-hidden rounded-full"
                   >
-                    <div
-                      className="bg-court-surface h-full transition-all duration-150 dark:bg-emerald-400"
-                      style={{ width: `${gamesWidthPct}%` }}
-                    />
-                    <div
-                      className="h-full bg-amber-500 transition-all duration-150 dark:bg-amber-400"
-                      style={{ width: `${restsWidthPct}%` }}
-                    />
+                    {gamesWidthPct > 0 ? (
+                      <div
+                        className="bg-primary h-full rounded-full transition-all duration-150"
+                        style={{ width: `${gamesWidthPct}%` }}
+                      />
+                    ) : null}
+                    {restsWidthPct > 0 ? (
+                      <div
+                        className="h-full rounded-full bg-amber-400 transition-all duration-150"
+                        style={{ width: `${restsWidthPct}%` }}
+                      />
+                    ) : null}
                   </div>
 
-                  <span className="text-mono-badge text-ink-secondary dark:text-dark-ink-muted text-right font-mono font-semibold whitespace-nowrap tabular-nums">
-                    {t.players.formatPlayerRecord(gamesScheduled, restCount)}
+                  <span className="text-label-sm text-ink-secondary w-20 shrink-0 text-right font-mono font-semibold whitespace-nowrap tabular-nums">
+                    {gamesScheduled}試合 / {restCount}休
                   </span>
                 </li>
               );
             })}
           </ul>
-        </div>
-      )}
+        ) : null}
+      </div>
     </section>
   );
 }

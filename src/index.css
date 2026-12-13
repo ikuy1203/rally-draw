@@ -3,8 +3,6 @@
 @import './styles/stitch-tokens.css';
 @import 'tailwindcss/preflight.css' layer(base);
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @theme {
   --font-sans:
     'Plus Jakarta Sans', 'Noto Sans JP', ui-sans-serif, system-ui, sans-serif;
@@ -64,21 +62,12 @@
     color-scheme: light;
   }
 
-  html.dark {
-    color-scheme: dark;
-  }
-
   body {
     margin: 0;
     padding: 0;
     min-height: 100dvh;
     background-color: var(--color-surface);
     color: var(--color-ink-primary);
-  }
-
-  .dark body {
-    background-color: var(--color-dark-bg);
-    color: var(--color-dark-ink);
   }
 }
 
