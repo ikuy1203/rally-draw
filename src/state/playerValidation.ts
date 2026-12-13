@@ -8,9 +8,9 @@ import {
 export const MAX_PLAYER_ID_LENGTH = 64;
 export const MAX_PLAYER_NAME_LENGTH = 64;
 export const MAX_PLAYER_NUMBER = 999_999;
-export const PLAYER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-export const HISTORICAL_PLAYER_ID_PATTERN = /^p[1-9]\d{0,5}$/;
-export const FORBIDDEN_OBJECT_KEYS = new Set([
+const PLAYER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const HISTORICAL_PLAYER_ID_PATTERN = /^p[1-9]\d{0,5}$/;
+const FORBIDDEN_OBJECT_KEYS = new Set([
   '__proto__',
   'constructor',
   'prototype',

@@ -65,7 +65,7 @@ export function resolvePlayerById(
   );
 }
 
-export interface AppCopy {
+interface AppCopy {
   readonly errorBoundary: {
     readonly title: string;
     readonly description: string;

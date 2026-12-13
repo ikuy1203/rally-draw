@@ -232,7 +232,41 @@ describe('urlCodec', () => {
 
     expect(
       decodeSessionShare(
+        encodeRawObject({ ...base, c: [0, [2, 1], 6, 600, 0, 1] }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({ ...base, c: [0, [1, 1], 6, 600, 0, 1] }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
         encodeRawObject({ ...base, c: [0, [], 6, 600, 0, 1] }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(encodeRawObject({ ...base, p: ['1B', 2] })),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({
+          ...base,
+          p: [['p1', 1.5, 'A', 'B', 1]],
+        }),
+      ),
+    ).toBeNull();
+
+    expect(
+      decodeSessionShare(
+        encodeRawObject({
+          ...base,
+          p: [['p1', 0, 'A', 'B', 1]],
+        }),
       ),
     ).toBeNull();
 
@@ -324,7 +358,7 @@ describe('urlCodec', () => {
   it('clamps out-of-range numeric values cleanly', () => {
     const raw = {
       w: SHARE_WIRE_VERSION,
-      c: [0, [2, 1, 1], 999, -10, 0, -5],
+      c: [0, [1, 2], 999, -10, 0, -5],
       p: [['p1', 1, 'メンバー 1', '', 1, null, 500]],
       i: 99,
       s: {
@@ -621,8 +655,8 @@ describe('urlCodec', () => {
       { ...validCompactBase, r: [[[[1, [0], [2, 3]]], []]] },
     ],
     [
-      'compact: mismatched explicit roundIndex',
-      { ...validCompactBase, r: [[[[1, [0, 1], [2, 3]]], [], 3]] },
+      'compact: 3-element round tuple with trailing roundIndex',
+      { ...validCompactBase, r: [[[[1, [0, 1], [2, 3]]], [], 0]] },
     ],
     [
       'compact: out-of-range player index in tuple match',
@@ -641,8 +675,8 @@ describe('urlCodec', () => {
       { ...validCompactBase, r: [[[[1, [0, 1], [2, 3]]], oversizedRest]] },
     ],
     [
-      'compact: non-integer explicit roundIndex',
-      { ...validCompactBase, r: [[[[1, [0, 1], [2, 3]]], [], 0.5]] },
+      'compact: 4-element match tuple with custom matchId',
+      { ...validCompactBase, r: [[[[1, [0, 1], [2, 3], 'r0-C1']], []]] },
     ],
     ['compact: empty match string', { ...validCompactBase, r: [''] }],
     ['compact: empty matches tuple', { ...validCompactBase, r: [[[], []]] }],

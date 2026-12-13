@@ -1,5 +1,4 @@
 export {
-  type AppCopy,
   COPY,
   formatCourtName,
   formatDefaultPlayerName,

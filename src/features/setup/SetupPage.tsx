@@ -8,7 +8,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS_BY_MODE,
 } from '@/domain';
-import { RosterSheet } from '@/features/players';
+import { RosterSheet } from '@/features/roster';
 import {
   getLockedRoundsCount,
   hasActiveSessionData,

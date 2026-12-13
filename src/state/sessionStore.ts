@@ -22,7 +22,6 @@ import {
   type Round,
   type SessionConfig,
   type SkillTier,
-  sortCourtIds,
 } from '@/domain';
 import { formatDefaultPlayerName, isDefaultPlayerName } from './labels';
 import {
@@ -615,29 +614,19 @@ function sanitizeConfig(raw: unknown): SessionConfig | null {
     return null;
   }
 
-  const validCourts: CourtId[] = [];
-
-  for (const item of courtIdsRaw) {
-    if (!isCourtId(item)) {
-      return null;
-    }
-
-    validCourts.push(item);
+  if (courtIdsRaw.length === 0 || courtIdsRaw.length > ALL_COURT_IDS.length) {
+    return null;
   }
 
-  const sortedCourts = sortCourtIds(validCourts);
-
-  if (
-    sortedCourts.length === 0 ||
-    sortedCourts.length > ALL_COURT_IDS.length ||
-    !arraysEqual(sortedCourts, ALL_COURT_IDS.slice(0, sortedCourts.length))
-  ) {
-    return null;
+  for (let idx = 0; idx < courtIdsRaw.length; idx += 1) {
+    if (courtIdsRaw[idx] !== ALL_COURT_IDS[idx]) {
+      return null;
+    }
   }
 
   return {
     mode,
-    courtIds: sortedCourts,
+    courtIds: ALL_COURT_IDS.slice(0, courtIdsRaw.length),
     targetRounds: clampInt(targetRounds, 0, MAX_TARGET_ROUNDS),
     timerSeconds: clampInt(timerSeconds, 0, MAX_TIMER_SECONDS),
     balanceTiers,
@@ -2118,7 +2107,7 @@ export const useSessionStore = create<SessionStore>()(
 
         const config: SessionConfig = {
           mode: snapshot.config.mode,
-          courtIds: sortCourtIds(snapshot.config.courtIds),
+          courtIds: [...snapshot.config.courtIds],
           targetRounds: snapshot.config.targetRounds,
           timerSeconds: snapshot.config.timerSeconds,
           balanceTiers: snapshot.config.balanceTiers,
@@ -2285,6 +2274,7 @@ export const useSessionStore = create<SessionStore>()(
     }),
     {
       name: SESSION_STORAGE_KEY,
+      version: 0,
       storage: createSafePersistStorage(),
       partialize: (state): PersistedSessionState => toPersistedState(state),
       merge: (persistedState, currentState) => ({

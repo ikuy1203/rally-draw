@@ -129,7 +129,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
     await clearAppStorage(page);
   });
 
-  test('1. 375x667 zero horizontal overflow, >=44x44px hit targets, and legacy chrome removed', async ({
+  test('1. 375x667 zero horizontal overflow, >=44x44px hit targets, and focused 2-screen chrome', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 667 });
@@ -143,7 +143,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       page.getByRole('heading', { level: 1, name: 'Rally Draw' }),
     ).toBeVisible();
 
-    // Verify bottom tab navigation, theme toggle, language toggle, and slider are gone
+    // Verify 2-screen layout omits bottom tab navigation, theme/language switches, and range sliders
     await expect(page.getByRole('navigation')).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: /ダークモード/ }),

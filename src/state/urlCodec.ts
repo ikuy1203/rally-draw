@@ -14,10 +14,8 @@ import { formatDefaultPlayerName, isDefaultPlayerName } from './labels';
 import {
   arraysEqual,
   clampInt,
-  FORBIDDEN_OBJECT_KEYS,
   hasForbiddenObjectKey,
   isAllowedRoundPlayerId,
-  isCourtId,
   isFiniteNumber,
   isRecord,
   isSkillTier,
@@ -38,7 +36,7 @@ const MAX_SEED = 2_147_483_647;
 const MAX_SCORE_ENTRIES = 240;
 const MATCH_ID_PATTERN = /^r\d{1,3}-C[1-6]$/;
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
-const COMPACT_PLAYER_TIER_PATTERN = /^([1-9]\d{0,5})([ABC])$/;
+const COMPACT_PLAYER_TIER_PATTERN = /^([1-9]\d{0,5})([AC])$/;
 
 export interface SharedPlayerSnapshot {
   readonly id: string;
@@ -225,15 +223,19 @@ function normalizeSnapshotForEncode(
   const normalizedScores: Record<string, SharedScoreEntry> = {};
 
   if (snapshot.rounds !== undefined) {
-    for (const round of snapshot.rounds.slice(0, MAX_TARGET_ROUNDS)) {
+    for (const [idx, round] of snapshot.rounds
+      .slice(0, MAX_TARGET_ROUNDS)
+      .entries()) {
       for (const match of round.matches) {
+        const canonicalMatchId = `r${idx}-${match.courtId}`;
+
         if (
           match.score &&
-          MATCH_ID_PATTERN.test(match.matchId) &&
+          MATCH_ID_PATTERN.test(canonicalMatchId) &&
           Number.isFinite(match.score.teamAScore) &&
           Number.isFinite(match.score.teamBScore)
         ) {
-          normalizedScores[match.matchId] = {
+          normalizedScores[canonicalMatchId] = {
             a: clampInt(match.score.teamAScore, 0, MAX_SCORE_VALUE),
             b: clampInt(match.score.teamBScore, 0, MAX_SCORE_VALUE),
           };
@@ -259,14 +261,10 @@ function normalizeSnapshotForEncode(
 
   const normalizedRounds: Round[] | undefined =
     snapshot.rounds !== undefined
-      ? snapshot.rounds.slice(0, MAX_TARGET_ROUNDS).map((round) => ({
-          roundIndex: clampInt(
-            Number.isFinite(round.roundIndex) ? round.roundIndex : 0,
-            0,
-            MAX_TARGET_ROUNDS,
-          ),
+      ? snapshot.rounds.slice(0, MAX_TARGET_ROUNDS).map((round, idx) => ({
+          roundIndex: idx,
           matches: round.matches.map((match) => ({
-            matchId: match.matchId,
+            matchId: `r${idx}-${match.courtId}`,
             courtId: match.courtId,
             teamA: {
               playerIds: [...match.teamA.playerIds],
@@ -349,28 +347,16 @@ function encodeCompactPlayer(player: SharedPlayerSnapshot): CompactPlayerEntry {
   return tuple;
 }
 
-type CompactMatchTuple =
-  | readonly [
-      number,
-      readonly (number | string)[],
-      readonly (number | string)[],
-    ]
-  | readonly [
-      number,
-      readonly (number | string)[],
-      readonly (number | string)[],
-      string,
-    ];
+type CompactMatchTuple = readonly [
+  number,
+  readonly (number | string)[],
+  readonly (number | string)[],
+];
 
 type CompactRoundEntry =
   | string
   | readonly [string, string | readonly (number | string)[]]
-  | readonly [readonly CompactMatchTuple[], readonly (number | string)[]]
-  | readonly [
-      readonly CompactMatchTuple[],
-      readonly (number | string)[],
-      number,
-    ];
+  | readonly [readonly CompactMatchTuple[], readonly (number | string)[]];
 
 function encodeCompactRounds(
   rounds: readonly Round[],
@@ -391,14 +377,12 @@ function encodeCompactRounds(
   // Single-character base-36 indices (0-9, a-z) only represent up to 36 players.
   const canUseBase36Indices = players.length <= MAX_BASE36_COMPACT_PLAYERS;
 
-  return rounds.map((round, idx) => {
+  return rounds.map((round) => {
     const playingSet = new Set<string>();
-    let canUseCompactMatchString =
-      canUseBase36Indices && round.roundIndex === idx;
+    let canUseCompactMatchString = canUseBase36Indices;
 
     for (const match of round.matches) {
       if (
-        match.matchId !== `r${idx}-${match.courtId}` ||
         match.teamA.playerIds.length !== expectedTeamSize ||
         match.teamB.playerIds.length !== expectedTeamSize
       ) {
@@ -451,29 +435,16 @@ function encodeCompactRounds(
       ];
     }
 
-    const encodedMatches: CompactMatchTuple[] = round.matches.map((match) => {
-      const courtNum = Number(match.courtId.slice(1));
-      const teamA = match.teamA.playerIds.map(
-        (id) => playerIndexById.get(id) ?? id,
-      );
-      const teamB = match.teamB.playerIds.map(
-        (id) => playerIndexById.get(id) ?? id,
-      );
-      const defaultMatchId = `r${round.roundIndex}-${match.courtId}`;
-
-      return match.matchId === defaultMatchId
-        ? [courtNum, teamA, teamB]
-        : [courtNum, teamA, teamB, match.matchId];
-    });
+    const encodedMatches: CompactMatchTuple[] = round.matches.map((match) => [
+      Number(match.courtId.slice(1)),
+      match.teamA.playerIds.map((id) => playerIndexById.get(id) ?? id),
+      match.teamB.playerIds.map((id) => playerIndexById.get(id) ?? id),
+    ]);
     const encodedRest = round.restingPlayerIds.map(
       (id) => playerIndexById.get(id) ?? id,
     );
 
-    if (round.roundIndex === idx) {
-      return [encodedMatches, encodedRest];
-    }
-
-    return [encodedMatches, encodedRest, round.roundIndex];
+    return [encodedMatches, encodedRest];
   });
 }
 
@@ -546,34 +517,18 @@ function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
     return null;
   }
 
-  if (!Array.isArray(rawCourtNumbers)) {
-    return null;
-  }
-
-  const courts: CourtId[] = [];
-
-  for (const num of rawCourtNumbers) {
-    if (!isFiniteNumber(num) || !Number.isInteger(num) || num < 1 || num > 6) {
-      return null;
-    }
-
-    const courtId = `C${num}` as CourtId;
-
-    if (!isCourtId(courtId)) {
-      return null;
-    }
-
-    courts.push(courtId);
-  }
-
-  const sortedCourts = sortCourtIds(courts);
-
   if (
-    sortedCourts.length === 0 ||
-    sortedCourts.length > ALL_COURT_IDS.length ||
-    !arraysEqual(sortedCourts, ALL_COURT_IDS.slice(0, sortedCourts.length))
+    !Array.isArray(rawCourtNumbers) ||
+    rawCourtNumbers.length === 0 ||
+    rawCourtNumbers.length > ALL_COURT_IDS.length
   ) {
     return null;
+  }
+
+  for (let idx = 0; idx < rawCourtNumbers.length; idx += 1) {
+    if (rawCourtNumbers[idx] !== idx + 1) {
+      return null;
+    }
   }
 
   if (
@@ -587,7 +542,7 @@ function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
 
   return {
     mode: rawModeBit === 1 ? 'singles' : 'doubles',
-    courtIds: sortedCourts,
+    courtIds: ALL_COURT_IDS.slice(0, rawCourtNumbers.length),
     targetRounds: clampInt(rawTargetRounds, 0, MAX_TARGET_ROUNDS),
     timerSeconds: clampInt(rawTimerSeconds, 0, MAX_TIMER_SECONDS),
     balanceTiers: rawBalanceBit === 1,
@@ -631,7 +586,11 @@ function validateCompactPlayers(
       const num = Number(match[1]);
       const tier = match[2];
 
-      if (!isSkillTier(tier) || num < 1 || num > MAX_PLAYER_NUMBER) {
+      if (
+        (tier !== 'A' && tier !== 'C') ||
+        num < 1 ||
+        num > MAX_PLAYER_NUMBER
+      ) {
         return null;
       }
 
@@ -655,11 +614,17 @@ function validateCompactPlayers(
       const rawJoinedAt: unknown = item.length >= 6 ? item[5] : null;
       const rawGamesOffset: unknown = item.length >= 7 ? item[6] : null;
 
-      if (typeof rawId !== 'string' || !isFiniteNumber(rawNumber)) {
+      if (
+        typeof rawId !== 'string' ||
+        typeof rawNumber !== 'number' ||
+        !Number.isInteger(rawNumber) ||
+        rawNumber < 1 ||
+        rawNumber > MAX_PLAYER_NUMBER
+      ) {
         return null;
       }
 
-      const num = clampInt(rawNumber, 1, MAX_PLAYER_NUMBER);
+      const num = rawNumber;
       const id = rawId === '' ? `p${num}` : rawId;
 
       if (!isValidPlayerIdString(id)) {
@@ -793,9 +758,9 @@ function parseCompactMatchString(
       return null;
     }
 
-    const courtId = `C${courtChar}` as CourtId;
+    const courtId = ALL_COURT_IDS[Number(courtChar) - 1];
 
-    if (!isCourtId(courtId) || seenCourtsInRound.has(courtId)) {
+    if (!courtId || seenCourtsInRound.has(courtId)) {
       return null;
     }
 
@@ -994,23 +959,11 @@ function validateCompactRounds(
     }
 
     if (
-      (rawRound.length !== 2 && rawRound.length !== 3) ||
+      rawRound.length !== 2 ||
       !Array.isArray(rawRound[0]) ||
       !Array.isArray(rawRound[1])
     ) {
       return null;
-    }
-
-    if (rawRound.length === 3) {
-      const explicitRoundIndex: unknown = rawRound[2];
-
-      if (
-        !isFiniteNumber(explicitRoundIndex) ||
-        !Number.isInteger(explicitRoundIndex) ||
-        explicitRoundIndex !== idx
-      ) {
-        return null;
-      }
     }
 
     const rawMatches = rawRound[0] as unknown[];
@@ -1027,33 +980,28 @@ function validateCompactRounds(
     const matches: CourtMatch[] = [];
 
     for (const rawMatch of rawMatches) {
-      if (
-        !Array.isArray(rawMatch) ||
-        (rawMatch.length !== 3 && rawMatch.length !== 4)
-      ) {
+      if (!Array.isArray(rawMatch) || rawMatch.length !== 3) {
         return null;
       }
 
       const rawCourtNum: unknown = rawMatch[0];
       const rawTeamA: unknown = rawMatch[1];
       const rawTeamB: unknown = rawMatch[2];
-      const rawMatchId: unknown =
-        rawMatch.length === 4 ? rawMatch[3] : undefined;
 
       if (
-        !isFiniteNumber(rawCourtNum) ||
+        typeof rawCourtNum !== 'number' ||
         !Number.isInteger(rawCourtNum) ||
         rawCourtNum < 1 ||
-        rawCourtNum > 6 ||
+        rawCourtNum > ALL_COURT_IDS.length ||
         !Array.isArray(rawTeamA) ||
         !Array.isArray(rawTeamB)
       ) {
         return null;
       }
 
-      const courtId = `C${rawCourtNum}` as CourtId;
+      const courtId = ALL_COURT_IDS[rawCourtNum - 1];
 
-      if (!isCourtId(courtId) || seenCourtsInRound.has(courtId)) {
+      if (!courtId || seenCourtsInRound.has(courtId)) {
         return null;
       }
 
@@ -1098,23 +1046,8 @@ function validateCompactRounds(
         return null;
       }
 
-      let matchId = `r${idx}-${courtId}`;
-
-      if (rawMatchId !== undefined) {
-        if (
-          typeof rawMatchId !== 'string' ||
-          rawMatchId.trim().length === 0 ||
-          rawMatchId.length > MAX_PLAYER_ID_LENGTH ||
-          FORBIDDEN_OBJECT_KEYS.has(rawMatchId)
-        ) {
-          return null;
-        }
-
-        matchId = rawMatchId;
-      }
-
       matches.push({
-        matchId,
+        matchId: `r${idx}-${courtId}`,
         courtId,
         teamA: { playerIds: normalizedA },
         teamB: { playerIds: normalizedB },

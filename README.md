@@ -44,7 +44,7 @@ src/
 ├── app/         # App shell and 2-screen routing (/ -> SetupPage, /match -> MatchPage)
 ├── domain/      # UI-agnostic pure TypeScript domain layer (types, invariants, PRNG, dynamic scheduler, fairness metrics)
 ├── state/       # Persisted Zustand store (sessionStore.ts), Japanese UI copy & label helpers (labels.ts), ?share= snapshot codec (urlCodec.ts)
-├── features/    # Feature UI modules (setup / match / players RosterSheet / analytics AnalyticsSheet)
+├── features/    # Feature UI modules (setup / match / roster RosterSheet / analytics AnalyticsSheet)
 ├── shared/      # Shared UI primitives (BottomSheet, ScoreEntryModal, ShareSessionDialog, ErrorBoundary) and utilities (cn, timerAudio, basePath)
 ├── styles/      # Tailwind v4 design tokens exported from Google Stitch (stitch-tokens.css)
 └── test/        # Vitest setup and test helpers

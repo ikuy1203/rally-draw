@@ -31,24 +31,23 @@ function makePlayers(
   }));
 }
 
-function computeMatrixRounds(
+// Scales the sweep horizon with roster-to-court ratio so every active player
+// plays multiple games while keeping the full N×C matrix fast.
+function pickMatrixRoundHorizon(
   activeCount: number,
   courtCount: number,
   mode: MatchMode,
 ): number {
-  const playableCourts = Math.min(
-    courtCount,
-    getMaxPlayableCourts(activeCount, mode),
+  const playableCourts = Math.max(
+    1,
+    Math.min(courtCount, getMaxPlayableCourts(activeCount, mode)),
   );
-  const perRoundTeamsPerCourt = mode === 'doubles' ? 2 : 1;
-  const estimated =
-    Math.ceil(
-      (activeCount * 3) / Math.max(1, playableCourts * perRoundTeamsPerCourt),
-    ) * 2;
+  const playersPerCourt = mode === 'doubles' ? 4 : 2;
+  const roundsForSixGamesEach = Math.ceil(
+    (activeCount * 6) / (playableCourts * playersPerCourt),
+  );
 
-  return activeCount === 4 && mode === 'doubles'
-    ? 4
-    : Math.max(6, Math.min(20, estimated));
+  return Math.max(4, Math.min(20, roundsForSixGamesEach));
 }
 
 function makeConfig(overrides?: Partial<SessionConfig>): SessionConfig {
@@ -69,7 +68,7 @@ describe('scheduler', () => {
       for (let c = 1; c <= 6; c += 1) {
         const players = makePlayers(n);
         const courtIds = ALL_COURT_IDS.slice(0, c);
-        const targetRounds = computeMatrixRounds(n, c, 'doubles');
+        const targetRounds = pickMatrixRoundHorizon(n, c, 'doubles');
         const config = makeConfig({
           mode: 'doubles',
           courtIds,
@@ -105,7 +104,7 @@ describe('scheduler', () => {
       for (let c = 1; c <= 6; c += 1) {
         const players = makePlayers(n);
         const courtIds = ALL_COURT_IDS.slice(0, c);
-        const targetRounds = computeMatrixRounds(n, c, 'singles');
+        const targetRounds = pickMatrixRoundHorizon(n, c, 'singles');
         const config = makeConfig({
           mode: 'singles',
           courtIds,
