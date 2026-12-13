@@ -1,12 +1,18 @@
-import { MemoryRouter } from 'react-router';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_SCORE_VALUE } from '@/domain';
 import { unlockTimerAudio } from '@/shared/lib/timerAudio';
 import {
   createInitialSessionState,
-  getTranslations,
+  MAX_TARGET_ROUNDS,
   useSessionStore,
 } from '@/state';
 import { MatchPage } from '../MatchPage';
@@ -17,15 +23,19 @@ vi.mock('@/shared/lib/timerAudio', () => ({
 
 function renderMatchPage() {
   return render(
-    <MemoryRouter>
-      <MatchPage />
+    <MemoryRouter initialEntries={['/match']}>
+      <Routes>
+        <Route
+          path="/"
+          element={<div data-testid="setup-route">Setup Route</div>}
+        />
+        <Route path="/match" element={<MatchPage />} />
+      </Routes>
     </MemoryRouter>,
   );
 }
 
 describe('MatchPage', () => {
-  const t = getTranslations('ja');
-
   afterEach(() => {
     cleanup();
   });
@@ -38,30 +48,76 @@ describe('MatchPage', () => {
     });
   });
 
-  it('renders a single h1 and real court IDs like C2 and C4 instead of synthetic Court 1', () => {
+  it('renders slim sticky top bar, formatted Japanese court names, and hides tier badges unless balanceTiers is enabled', () => {
     useSessionStore.getState().updateSetup({
       playerCount: 8,
-      courtIds: ['C4', 'C2'],
+      courtCount: 2,
       targetRounds: 4,
+      balanceTiers: false,
     });
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤', tier: 'A' });
 
-    renderMatchPage();
+    const view = renderMatchPage();
+
+    expect(screen.getByRole('link', { name: /条件設定/ })).toHaveAttribute(
+      'href',
+      '/',
+    );
+    expect(screen.getByTestId('header-active-summary')).toHaveTextContent(
+      '8名・2面',
+    );
+    expect(
+      screen.getByRole('button', { name: 'メンバー' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'メニュー' }),
+    ).toBeInTheDocument();
 
     const headings = screen.getAllByRole('heading', { level: 1 });
 
     expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent(t.match.title);
+    expect(headings[0]).toHaveTextContent('第 1 試合');
 
-    expect(screen.getByText('C2')).toBeInTheDocument();
-    expect(screen.getByText('C4')).toBeInTheDocument();
-    expect(screen.queryByText('Court 1')).not.toBeInTheDocument();
-    expect(screen.queryByText('C1')).not.toBeInTheDocument();
+    expect(screen.getByText('第1コート')).toBeInTheDocument();
+    expect(screen.getByText('第2コート')).toBeInTheDocument();
+    expect(screen.queryByText('第3コート')).not.toBeInTheDocument();
+    expect(screen.queryByText('TEAM A')).not.toBeInTheDocument();
+    expect(screen.queryByText('ダブルス')).not.toBeInTheDocument();
+
+    const courtC1 = screen.getByRole('article', { name: '第1コート' });
+
+    expect(
+      within(courtC1).getByRole('group', { name: '上段' }),
+    ).toBeInTheDocument();
+    expect(
+      within(courtC1).getByRole('group', { name: '下段' }),
+    ).toBeInTheDocument();
+    const vsLabel = within(courtC1).getByText('VS');
+    expect(vsLabel).not.toHaveAttribute('aria-hidden');
+    expect(vsLabel.parentElement).not.toHaveAttribute('aria-hidden');
+
+    // Tier badge 'A' should be hidden when balanceTiers is false
+    const satoBtn = screen.getByRole('button', { name: /#1 佐藤/ });
+
+    expect(within(satoBtn).queryByText('A')).not.toBeInTheDocument();
+
+    view.unmount();
+
+    // Enable balanceTiers -> tier badge 'A' becomes visible
+    useSessionStore.getState().updateSetup({ balanceTiers: true });
+    renderMatchPage();
+
+    const satoBtnWithTier = screen.getByRole('button', { name: /#1 佐藤/ });
+
+    expect(within(satoBtnWithTier).getByText('A')).toBeInTheDocument();
   });
 
-  it('lists resting players in WaitingQueueCard with consecutive rest and cumulative game badges', () => {
+  it('lists resting players in WaitingQueueCard without 1-streak clutter and restores focus to opener or header fallback when RosterSheet closes', async () => {
+    const user = userEvent.setup();
+
     useSessionStore.getState().updateSetup({
-      playerCount: 10,
-      courtIds: ['C1', 'C2'],
+      playerCount: 5,
+      courtCount: 1,
       targetRounds: 5,
     });
 
@@ -72,22 +128,12 @@ describe('MatchPage', () => {
       throw new Error('Expected round 0 to exist');
     }
 
-    expect(round0.restingPlayerIds).toHaveLength(2);
-
-    const restingNames = round0.restingPlayerIds.map((id) => {
-      const found = state.players.find((p) => p.id === id);
-
-      if (!found) {
-        throw new Error(`Missing player ${id}`);
-      }
-
-      return found.name;
-    });
+    expect(round0.restingPlayerIds).toHaveLength(1);
 
     renderMatchPage();
 
     const queueHeading = screen.getByRole('heading', {
-      name: t.match.waitingQueueTitle,
+      name: '待機中・1名',
     });
     const queueSection = queueHeading.closest('section');
 
@@ -97,264 +143,350 @@ describe('MatchPage', () => {
       throw new Error('Expected waiting queue section');
     }
 
+    expect(within(queueSection).getAllByText('(0試合)')).toHaveLength(1);
+    expect(within(queueSection).queryByText('1連続休')).not.toBeInTheDocument();
     expect(
-      within(queueSection).getByText(t.match.formatWaitingCount(2)),
+      within(queueSection).getByRole('button', {
+        name: /^#\d+ \(0試合\) メンバー \d+$/,
+      }),
     ).toBeInTheDocument();
 
-    for (const name of restingNames) {
-      expect(within(queueSection).getByText(name)).toBeInTheDocument();
-    }
+    const queueRosterBtn = within(queueSection).getByRole('button', {
+      name: '+ 途中参加・休憩調整',
+    });
 
-    expect(
-      within(queueSection).getAllByText(t.match.formatConsecutiveRests(1)),
-    ).toHaveLength(2);
-    expect(
-      within(queueSection).getAllByText(t.match.formatGamesPlayed(0)),
-    ).toHaveLength(2);
+    await user.click(queueRosterBtn);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Closing while board remains populated restores focus to the waiting-queue opener
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(queueRosterBtn).toHaveFocus();
+    });
+
+    // Pausing enough players to empty the board unmounts WaitingQueueCard -> falls back to header メンバー button
+    await user.click(queueRosterBtn);
+    const dialog = screen.getByRole('dialog');
+
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: '参加中：メンバー 1を休憩中にする',
+      }),
+    );
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: '参加中：メンバー 2を休憩中にする',
+      }),
+    );
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メンバー' })).toHaveFocus();
+    });
   });
 
-  it('progresses cleanly across 3 rounds in 4-player doubles and displays final round cue', async () => {
+  it('navigates rounds, toggles round picker button group with keyboard support, and prevents Enter on 次の試合 from triggering +5試合追加', async () => {
     const user = userEvent.setup();
 
     useSessionStore.getState().updateSetup({
       playerCount: 4,
-      courtIds: ['C1'],
+      courtCount: 1,
       targetRounds: 3,
     });
 
     renderMatchPage();
 
-    const tabs = screen.getAllByRole('tab');
-    const tabpanel = screen.getByRole('tabpanel');
-
-    expect(tabs).toHaveLength(3);
-    expect(tabs[0]).toHaveAttribute('id', 'round-tab-0');
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[0]).toHaveAttribute('aria-controls', 'round-tabpanel');
-    expect(tabs[0]).toHaveAttribute('tabIndex', '0');
-    expect(tabs[0]).not.toHaveAttribute('aria-current');
-    expect(tabs[1]).toHaveAttribute('tabIndex', '-1');
-    expect(tabpanel).toHaveAttribute('id', 'round-tabpanel');
-    expect(tabpanel).toHaveAttribute('aria-labelledby', 'round-tab-0');
-    expect(
-      screen.getByText(t.match.formatRoundStatus(1, 3)),
-    ).toBeInTheDocument();
-
-    const nextButton = screen.getByRole('button', { name: t.match.nextRound });
-    const prevButton = screen.getByRole('button', { name: t.match.prevRound });
+    const prevButton = screen.getByRole('button', { name: '前の試合' });
+    const nextButton = screen.getByRole('button', { name: '次の試合' });
 
     expect(prevButton).toBeDisabled();
     expect(nextButton).toBeEnabled();
 
-    await user.click(nextButton);
+    // Open direct round picker by clicking the center round heading button
+    const roundToggleBtn = screen.getByRole('button', {
+      name: /第 1 試合/,
+    });
 
+    expect(roundToggleBtn).toHaveAttribute('aria-expanded', 'false');
+    await user.click(roundToggleBtn);
+    expect(roundToggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+    const picker = screen.getByRole('group', { name: '試合番号一覧' });
+    const roundBtns = within(picker).getAllByRole('button');
+
+    expect(roundBtns).toHaveLength(3);
+    expect(roundBtns[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(roundBtns[1]).toHaveAttribute('aria-pressed', 'false');
+
+    roundBtns[0]?.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(roundBtns[1]).toHaveAttribute('aria-pressed', 'true');
     expect(
-      screen.getByText(t.match.formatRoundStatus(2, 3)),
+      screen.getByRole('heading', { level: 1, name: /第 2 試合/ }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('tabpanel')).toHaveAttribute(
-      'aria-labelledby',
-      'round-tab-1',
-    );
+
+    await user.keyboard('{End}');
+    expect(roundBtns[2]).toHaveAttribute('aria-pressed', 'true');
+    const finalRoundBadge = screen.getByText('最終試合');
+    expect(finalRoundBadge).toBeInTheDocument();
+    expect(finalRoundBadge).not.toHaveAttribute('role');
+
+    // Recorded scores are reflected in round-picker button aria-labels
+    const round0Match = useSessionStore.getState().rounds[0]?.matches[0];
+
+    if (!round0Match) {
+      throw new Error('Expected round 0 match');
+    }
+
+    act(() => {
+      useSessionStore
+        .getState()
+        .recordMatchScore(0, round0Match.matchId, 21, 17);
+    });
     expect(
-      screen.queryByText(t.match.finalRoundReached),
+      within(picker).getByRole('button', { name: '第1試合（記録済）' }),
+    ).toBeInTheDocument();
+    expect(
+      within(picker).getByRole('button', { name: '第2試合' }),
+    ).toBeInTheDocument();
+
+    // Close picker by activating a round button -> focus returns to round toggle button
+    roundBtns[1]?.focus();
+    await user.keyboard('{Enter}');
+    expect(
+      screen.queryByRole('group', { name: '試合番号一覧' }),
     ).not.toBeInTheDocument();
-
-    await user.click(nextButton);
-
+    expect(roundToggleBtn).toHaveFocus();
     expect(
-      screen.getByText(t.match.formatRoundStatus(3, 3)),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('tabpanel')).toHaveAttribute(
-      'aria-labelledby',
-      'round-tab-2',
-    );
-    expect(screen.getByText(t.match.finalRoundReached)).toBeInTheDocument();
-    expect(nextButton).toBeDisabled();
-
-    await user.click(prevButton);
-
-    expect(
-      screen.getByText(t.match.formatRoundStatus(2, 3)),
+      screen.getByRole('heading', { level: 1, name: /第 2 試合/ }),
     ).toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole('button', { name: t.match.extendRounds }),
-    );
+    // Keyboard Enter on 次の試合 from Round 2 -> Round 3 moves focus to round toggle, NOT +5試合追加
+    const round2NextBtn = screen.getByRole('button', { name: '次の試合' });
+    round2NextBtn.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('最終試合')).toBeInTheDocument();
 
-    expect(screen.getAllByRole('tab')).toHaveLength(8);
+    const quickExtendBtn = screen.getByRole('button', { name: '+5試合追加' });
+    expect(quickExtendBtn).not.toHaveFocus();
+    expect(roundToggleBtn).toHaveFocus();
+
+    // Pressing Enter again toggles the round picker instead of extending rounds
+    await user.keyboard('{Enter}');
+    expect(useSessionStore.getState().rounds).toHaveLength(3);
+    expect(
+      screen.getByRole('group', { name: '試合番号一覧' }),
+    ).toBeInTheDocument();
+
+    await user.click(quickExtendBtn);
+    expect(useSessionStore.getState().rounds).toHaveLength(8);
+
+    // At MAX_TARGET_ROUNDS on final round, next button is disabled
+    act(() => {
+      useSessionStore.getState().updateSetup({
+        targetRounds: MAX_TARGET_ROUNDS,
+      });
+      useSessionStore.getState().setRound(MAX_TARGET_ROUNDS - 1);
+    });
+
+    expect(screen.getByRole('button', { name: '次の試合' })).toBeDisabled();
   });
 
-  it('supports WAI-ARIA keyboard navigation across round tabs (ArrowRight, ArrowLeft, Home, End)', async () => {
+  it('hides timer bar by default, shows slim timer bar when enabled, and moves focus to menu trigger on hide', async () => {
     const user = userEvent.setup();
-
-    useSessionStore.getState().updateSetup({
-      playerCount: 4,
-      courtIds: ['C1'],
-      targetRounds: 4,
-    });
 
     renderMatchPage();
 
-    const tabs = screen.getAllByRole('tab');
+    expect(screen.queryByTestId('timer-display')).not.toBeInTheDocument();
 
-    expect(tabs).toHaveLength(4);
-    tabs[0]?.focus();
-    expect(tabs[0]).toHaveFocus();
-
-    await user.keyboard('{ArrowRight}');
-    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[1]).toHaveAttribute('tabIndex', '0');
-    expect(tabs[0]).toHaveAttribute('tabIndex', '-1');
-    expect(tabs[1]).toHaveFocus();
-    expect(screen.getByRole('tabpanel')).toHaveAttribute(
-      'aria-labelledby',
-      'round-tab-1',
+    // Enable timer from overflow menu
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
+    await user.click(
+      screen.getByRole('button', { name: '試合タイマーを表示' }),
     );
 
-    await user.keyboard('{End}');
-    expect(tabs[3]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[3]).toHaveFocus();
-    expect(screen.getByRole('tabpanel')).toHaveAttribute(
-      'aria-labelledby',
-      'round-tab-3',
-    );
+    expect(useSessionStore.getState().timerEnabled).toBe(true);
+    expect(screen.getByTestId('timer-display')).toHaveTextContent('10:00');
 
-    await user.keyboard('{ArrowLeft}');
-    expect(tabs[2]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[2]).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: '開始' }));
+    expect(unlockTimerAudio).toHaveBeenCalledTimes(1);
+    expect(useSessionStore.getState().timerRunning).toBe(true);
 
-    await user.keyboard('{Home}');
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[0]).toHaveFocus();
-    expect(screen.getByRole('tabpanel')).toHaveAttribute(
-      'aria-labelledby',
-      'round-tab-0',
-    );
+    await user.click(screen.getByRole('button', { name: '一時停止' }));
+    expect(useSessionStore.getState().timerRunning).toBe(false);
 
-    await user.keyboard('{ArrowLeft}');
-    expect(tabs[3]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[3]).toHaveFocus();
+    act(() => {
+      useSessionStore.getState().resetTimer(0);
+    });
 
-    await user.keyboard('{ArrowRight}');
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[0]).toHaveFocus();
+    expect(screen.getByTestId('timer-display')).toHaveTextContent('00:00');
+    expect(screen.getByRole('alert')).toHaveTextContent('時間終了');
+
+    await user.click(screen.getByRole('button', { name: 'リセット' }));
+    expect(screen.getByTestId('timer-display')).toHaveTextContent('10:00');
+
+    // Hide timer via inline close button -> focus moves to メニュー trigger
+    await user.click(screen.getByRole('button', { name: 'タイマーを隠す' }));
+    expect(useSessionStore.getState().timerEnabled).toBe(false);
+    expect(screen.queryByTestId('timer-display')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'メニュー' })).toHaveFocus();
   });
 
-  it('records, updates, and clears match scores through ScoreEntryModal', async () => {
+  it('toggles player highlight and keeps visible phrase intact at start of dismiss chip accessible name', async () => {
+    const user = userEvent.setup();
+
+    useSessionStore.getState().updateSetup({
+      playerCount: 8,
+      courtCount: 2,
+      targetRounds: 4,
+    });
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
+
+    renderMatchPage();
+
+    expect(
+      screen.queryByRole('button', { name: /ハイライトを解除/ }),
+    ).not.toBeInTheDocument();
+
+    const playerBtn = screen.getByRole('button', { name: /^#1 佐藤/ });
+
+    expect(playerBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(playerBtn).toHaveAttribute('data-highlighted', 'false');
+
+    await user.click(playerBtn);
+
+    expect(playerBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(playerBtn).toHaveAttribute('data-highlighted', 'true');
+
+    const clearBtn = screen.getByRole('button', {
+      name: '#1 佐藤 のハイライトを解除',
+    });
+    expect(clearBtn).toHaveClass('min-w-0', 'max-w-full');
+
+    await user.click(clearBtn);
+
+    expect(playerBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.queryByRole('button', { name: /ハイライトを解除/ }),
+    ).not.toBeInTheDocument();
+
+    // Default-named player keeps "#2 のハイライトを解除" unbroken at start of aria-label
+    const defaultPlayerBtn = screen.getByRole('button', {
+      name: /^#2 \d+試合 メンバー 2$/,
+    });
+
+    await user.click(defaultPlayerBtn);
+    const defaultClearBtn = screen.getByRole('button', {
+      name: '#2 のハイライトを解除（メンバー 2）',
+    });
+    expect(defaultClearBtn).toHaveTextContent('#2 のハイライトを解除');
+    await user.click(defaultClearBtn);
+
+    // Deleted historical player on a locked/scored round still shows "p4 のハイライトを解除" and clears highlight
+    const round0Match = useSessionStore.getState().rounds[0]?.matches[0];
+
+    if (!round0Match) {
+      throw new Error('Expected round 0 match');
+    }
+
+    act(() => {
+      useSessionStore
+        .getState()
+        .recordMatchScore(0, round0Match.matchId, 21, 15);
+      useSessionStore.getState().removePlayer('p4');
+    });
+
+    const deletedPlayerBtn = screen.getByRole('button', {
+      name: /^p4 \d+試合$/,
+    });
+
+    await user.click(deletedPlayerBtn);
+    expect(useSessionStore.getState().highlightedPlayerId).toBe('p4');
+    expect(deletedPlayerBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const deletedClearBtn = screen.getByRole('button', {
+      name: 'p4 のハイライトを解除',
+    });
+    expect(deletedClearBtn).toHaveTextContent('p4 のハイライトを解除');
+
+    await user.click(deletedClearBtn);
+    expect(useSessionStore.getState().highlightedPlayerId).toBeNull();
+    expect(deletedPlayerBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.queryByRole('button', { name: /ハイライトを解除/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('records, updates, and clears match scores through ScoreEntryModal and clears stale modal on round change', async () => {
     const user = userEvent.setup();
 
     useSessionStore.getState().updateSetup({
       playerCount: 4,
-      courtIds: ['C1'],
+      courtCount: 1,
       targetRounds: 3,
     });
 
     renderMatchPage();
 
+    // Changing rounds while ScoreEntryModal is open clears editingMatch so returning to Round 1 does not resurrect it
     await user.click(
-      screen.getByRole('button', { name: `C1 ${t.match.recordScore}` }),
+      screen.getByRole('button', { name: '第1コート スコア入力' }),
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    act(() => {
+      useSessionStore.getState().setRound(1);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    act(() => {
+      useSessionStore.getState().setRound(0);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: '第1コート スコア入力' }),
     );
 
-    expect(
-      screen.getByRole('dialog', {
-        name: t.match.formatScoreDialogTitle('C1'),
-      }),
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
 
-    await user.click(
-      screen.getByRole('button', { name: `${t.match.teamA} 21` }),
-    );
+    expect(dialog).toBeInTheDocument();
 
-    const teamAInput = screen.getByLabelText(t.match.teamA);
-    const teamBInput = screen.getByLabelText(t.match.teamB);
-    const saveButton = screen.getByRole('button', { name: t.match.scoreSave });
+    const teamAInput = within(dialog).getByRole('spinbutton', { name: '上段' });
+    const teamBInput = within(dialog).getByRole('spinbutton', { name: '下段' });
 
-    expect(teamAInput).toHaveAttribute('max', String(MAX_SCORE_VALUE));
-    expect(teamBInput).toHaveAttribute('max', String(MAX_SCORE_VALUE));
-
-    await user.clear(teamBInput);
-    await user.type(teamBInput, String(MAX_SCORE_VALUE + 1));
-
-    expect(saveButton).toBeDisabled();
-
+    await user.clear(teamAInput);
+    await user.type(teamAInput, '21');
     await user.clear(teamBInput);
     await user.type(teamBInput, '18');
 
-    expect(saveButton).toBeEnabled();
-
-    await user.click(saveButton);
+    await user.click(within(dialog).getByRole('button', { name: /保存/ }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByTestId('court-score-C1')).toHaveTextContent('21 - 18');
 
     const editButton = screen.getByRole('button', {
-      name: `C1 ${t.match.editScore}`,
+      name: '21 - 18（第1コート スコア編集）',
     });
 
-    expect(editButton).toBeInTheDocument();
-
     await user.click(editButton);
-    await user.click(screen.getByRole('button', { name: t.match.clearScore }));
+
+    const editDialog = screen.getByRole('dialog');
+
+    await user.click(within(editDialog).getByRole('button', { name: /削除/ }));
 
     expect(screen.queryByTestId('court-score-C1')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: `C1 ${t.match.recordScore}` }),
+      screen.getByRole('button', { name: '第1コート スコア入力' }),
     ).toBeInTheDocument();
   });
 
-  it('toggles player highlight across court pills and waiting queue', async () => {
-    const user = userEvent.setup();
-
-    useSessionStore.getState().updateSetup({
-      playerCount: 10,
-      courtIds: ['C1', 'C2'],
-      targetRounds: 4,
-    });
-
-    const round0 = useSessionStore.getState().rounds[0];
-
-    if (!round0) {
-      throw new Error('Expected round 0');
-    }
-
-    const firstCourtPlayerId = round0.matches[0]?.teamA.playerIds[0];
-    const targetPlayer = useSessionStore
-      .getState()
-      .players.find((p) => p.id === firstCourtPlayerId);
-
-    if (!targetPlayer) {
-      throw new Error('Expected court player');
-    }
-
-    renderMatchPage();
-
-    const playerPill = screen.getByRole('button', {
-      name: new RegExp(`^${targetPlayer.name}(?:\\s|$)`),
-    });
-
-    expect(playerPill).toHaveAttribute('aria-pressed', 'false');
-
-    await user.click(playerPill);
-
-    expect(playerPill).toHaveAttribute('aria-pressed', 'true');
-    expect(playerPill).toHaveAttribute('data-highlighted', 'true');
-
-    const clearBtn = screen.getByRole('button', {
-      name: new RegExp(t.match.clearHighlight),
-    });
-
-    await user.click(clearBtn);
-
-    expect(playerPill).toHaveAttribute('aria-pressed', 'false');
-    expect(playerPill).toHaveAttribute('data-highlighted', 'false');
-  });
-
-  it('reshuffles unscored rounds while preserving recorded scores', async () => {
+  it('executes overflow MatchMenuSheet actions (fairness, standings, share, extend, reshuffle, reset)', async () => {
     const user = userEvent.setup();
 
     useSessionStore.getState().updateSetup({
       playerCount: 8,
-      courtIds: ['C1', 'C2'],
+      courtCount: 2,
       targetRounds: 4,
     });
 
@@ -365,173 +497,186 @@ describe('MatchPage', () => {
     }
 
     useSessionStore.getState().recordMatchScore(0, firstMatch.matchId, 21, 15);
-
     const lockedRound0 = useSessionStore.getState().rounds[0];
-
-    renderMatchPage();
-
     const seedBefore = useSessionStore.getState().config.seed;
 
-    await user.click(screen.getByRole('button', { name: t.match.reshuffle }));
-
-    const stateAfter = useSessionStore.getState();
-
-    expect(stateAfter.config.seed).toBe(seedBefore + 1);
-    expect(stateAfter.rounds[0]).toEqual(lockedRound0);
-  });
-
-  it('renders timer presets, start/pause toggle, and time-up banner at 00:00', async () => {
-    const user = userEvent.setup();
-
     renderMatchPage();
 
-    expect(screen.getByTestId('timer-display')).toHaveTextContent('10:00');
-
+    // 1. Persistent live region starts empty, then announces reshuffle via menu
+    expect(screen.getByTestId('reshuffle-toast-region')).toHaveTextContent('');
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
     await user.click(
-      screen.getByRole('button', { name: t.match.timerPresets.m5 }),
+      screen.getByRole('button', { name: '残り試合を再シャッフル' }),
     );
 
-    expect(screen.getByTestId('timer-display')).toHaveTextContent('05:00');
+    expect(useSessionStore.getState().config.seed).toBe(seedBefore + 1);
+    expect(useSessionStore.getState().rounds[0]).toEqual(lockedRound0);
+    expect(screen.getByTestId('reshuffle-toast-region')).toHaveTextContent(
+      '残り試合を再シャッフルしました',
+    );
 
-    await user.click(screen.getByRole('button', { name: t.match.timerPlay }));
+    // 2. Default-named player buttons start with visible '#N X試合' and append 'メンバー N'
+    expect(
+      screen.getByRole('button', { name: /^#2 \d+試合 メンバー 2$/ }),
+    ).toBeInTheDocument();
 
-    expect(unlockTimerAudio).toHaveBeenCalledTimes(1);
-    expect(useSessionStore.getState().timerRunning).toBe(true);
+    // 3. Extend +5 rounds via menu
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
+    await user.click(
+      screen.getByRole('button', { name: '試合数を追加（+5試合）' }),
+    );
+    expect(useSessionStore.getState().rounds).toHaveLength(9);
 
-    const pauseButton = screen.getByRole('button', {
-      name: t.match.timerPause,
-    });
+    // 4. Open Fairness sheet via menu and verify in-sheet reshuffle toast & disabled state when all rounds are locked
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
+    await user.click(screen.getByRole('button', { name: '公平性チェック' }));
+    const analyticsDialog = screen.getByRole('dialog');
 
-    expect(pauseButton).toBeInTheDocument();
+    expect(analyticsDialog).toBeInTheDocument();
+    await user.click(
+      within(analyticsDialog).getByRole('button', {
+        name: '残り試合を再シャッフル',
+      }),
+    );
+    expect(
+      within(analyticsDialog).getByText('残り試合を再シャッフルしました'),
+    ).toBeInTheDocument();
 
-    await user.click(pauseButton);
+    const finalMatch = useSessionStore.getState().rounds[8]?.matches[0];
 
-    expect(useSessionStore.getState().timerRunning).toBe(false);
-    expect(unlockTimerAudio).toHaveBeenCalledTimes(1);
-
-    await user.click(screen.getByRole('button', { name: t.match.timerPlay }));
-
-    expect(useSessionStore.getState().timerRunning).toBe(true);
-    expect(unlockTimerAudio).toHaveBeenCalledTimes(2);
+    if (!finalMatch) {
+      throw new Error('Expected final match');
+    }
 
     act(() => {
-      useSessionStore.getState().tickTimer();
+      useSessionStore
+        .getState()
+        .recordMatchScore(8, finalMatch.matchId, 21, 19);
     });
-
-    expect(screen.getByTestId('timer-display')).toHaveTextContent('04:59');
-
-    act(() => {
-      useSessionStore.getState().resetTimer(0);
-    });
-
-    expect(screen.getByTestId('timer-display')).toHaveTextContent('00:00');
-    expect(screen.getByRole('alert')).toHaveTextContent(t.match.timeUpBanner);
-  });
-
-  it('renders empty state with /settings and /players links when 0 courts are selected', () => {
-    useSessionStore.getState().updateSetup({
-      courtIds: [],
-    });
-
-    renderMatchPage();
 
     expect(
-      screen.getByRole('heading', { level: 1, name: t.match.title }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(t.match.emptyTitle)).toBeInTheDocument();
-    expect(screen.getByText(t.match.emptyDescription)).toBeInTheDocument();
-
-    const setupLink = screen.getByRole('link', { name: t.match.goToSetupCta });
-    const playersLink = screen.getByRole('link', {
-      name: t.match.goToPlayersCta,
+      within(analyticsDialog).getByRole('button', {
+        name: '残り試合を再シャッフル',
+      }),
+    ).toBeDisabled();
+    // Menu close did not steal focus out of AnalyticsSheet during handoff
+    await waitFor(() => {
+      expect(analyticsDialog.contains(document.activeElement)).toBe(true);
+    });
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メニュー' })).toHaveFocus();
     });
 
-    expect(setupLink).toHaveAttribute('href', '/settings');
-    expect(playersLink).toHaveAttribute('href', '/players');
+    // RosterSheet restores focus to its opener on close
+    const rosterBtn = screen.getByRole('button', { name: 'メンバー' });
+
+    await user.click(rosterBtn);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(rosterBtn).toHaveFocus();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
+    expect(
+      screen.getByRole('button', { name: '残り試合を再シャッフル' }),
+    ).toBeDisabled();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メニュー' })).toHaveFocus();
+    });
+
+    // 5. Open QR share dialog via menu -> keeps focus inside share dialog, returns focus to メニュー on close
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
+    await user.click(
+      screen.getByRole('button', { name: 'QRコード・URLで共有' }),
+    );
+    const shareDialog = screen.getByRole('dialog');
+
+    expect(shareDialog).toBeInTheDocument();
+    await waitFor(() => {
+      expect(shareDialog.contains(document.activeElement)).toBe(true);
+    });
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メニュー' })).toHaveFocus();
+    });
+
+    // 6. Two-step reset session confirmation preserves focus and navigates back to '/'
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
+    await user.click(screen.getByRole('button', { name: '最初からやり直す' }));
+    const cancelMenuResetBtn = screen.getByRole('button', {
+      name: 'キャンセル',
+    });
+    expect(cancelMenuResetBtn).toHaveFocus();
+    await user.click(cancelMenuResetBtn);
+    const restoredMenuResetBtn = screen.getByRole('button', {
+      name: '最初からやり直す',
+    });
+    expect(restoredMenuResetBtn).toBeInTheDocument();
+    expect(restoredMenuResetBtn).toHaveFocus();
+
+    await user.click(restoredMenuResetBtn);
+    await user.click(screen.getByRole('button', { name: '初期化する' }));
+
+    expect(screen.getByTestId('setup-route')).toBeInTheDocument();
   });
 
-  it('supports singles 1v1 court rendering and displays paused players in WaitingQueueCard', () => {
+  it('supports singles 1v1 rendering, paused players row, empty state, and consecutive-rest danger threshold', async () => {
+    const user = userEvent.setup();
+
     useSessionStore.getState().updateSetup({
       mode: 'singles',
       playerCount: 3,
-      courtIds: ['C1'],
+      courtCount: 1,
       targetRounds: 3,
     });
-
     useSessionStore.getState().togglePlayerActive('p3');
-
-    renderMatchPage();
-
-    expect(screen.getByText(t.match.singlesBadge)).toBeInTheDocument();
-    expect(screen.getAllByText(t.match.pausedBadge).length).toBeGreaterThan(0);
-    expect(screen.getByText('Player 3')).toBeInTheDocument();
-  });
-
-  it('keeps locked scored rounds visible on /match even if courts are later cleared', () => {
-    const firstMatch = useSessionStore.getState().rounds[0]?.matches[0];
-
-    expect(firstMatch).toBeDefined();
-
-    if (!firstMatch) {
-      return;
-    }
-
-    useSessionStore.getState().recordMatchScore(0, firstMatch.matchId, 21, 14);
-    useSessionStore.getState().updateSetup({ courtIds: [] });
-
-    renderMatchPage();
-
-    expect(screen.queryByText(t.match.emptyTitle)).not.toBeInTheDocument();
-    expect(
-      screen.getByTestId(`court-score-${firstMatch.courtId}`),
-    ).toHaveTextContent('21 - 14');
-  });
-
-  it('evaluates WaitingQueueCard consecutive-rest danger threshold per round and flags excess streaks', () => {
-    useSessionStore.getState().updateSetup({
-      playerCount: 8,
-      courtIds: ['C1'],
-      targetRounds: 4,
-    });
-
-    // Advance to Round 3 (index 2), then lock it by advancing to Round 4 (index 3)
-    useSessionStore.getState().nextRound();
-    useSessionStore.getState().nextRound();
-    useSessionStore.getState().nextRound();
-
-    // Pause 2 players so current active count drops to 6 (limit 1), then inspect locked Round 3 (8 players, limit 2)
-    useSessionStore.getState().togglePlayerActive('p1');
-    useSessionStore.getState().togglePlayerActive('p2');
-    useSessionStore.getState().setRound(2);
 
     const view = renderMatchPage();
 
-    const queueSection = screen
-      .getByRole('heading', { name: t.match.waitingQueueTitle })
-      .closest('section');
-
-    expect(queueSection).not.toBeNull();
-
-    if (!queueSection) {
-      return;
-    }
-
-    const twoRestBadges = within(queueSection).getAllByText(
-      t.match.formatConsecutiveRests(2),
-    );
-
-    expect(twoRestBadges.length).toBeGreaterThanOrEqual(1);
-
-    for (const badge of twoRestBadges) {
-      expect(badge).not.toHaveClass('bg-danger');
-    }
+    expect(screen.getByText('休憩中')).toBeInTheDocument();
+    const pausedChip = screen.getByRole('button', {
+      name: '#3 (0試合) 休憩中 メンバー 3',
+    });
+    expect(pausedChip).toHaveClass('max-w-full');
 
     view.unmount();
 
-    // Verify 2 consecutive rests ARE flagged as danger when the round's limit is 1 (e.g., 5 players on 1 court)
-    const players5 = useSessionStore.getState().players.slice(0, 5);
+    // Empty state when fewer than 2 active players remain in singles
+    useSessionStore.getState().togglePlayerActive('p2');
+    const emptyView = renderMatchPage();
+
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: '対戦を組める人数・コートがありません',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '条件設定へ' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'メンバー調整' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    emptyView.unmount();
+
+    // Consecutive-rest badge: amber when within allowed limit, bg-danger when exceeding limit
+    const players5 = useSessionStore
+      .getState()
+      .players.slice(0, 5)
+      .map((p) => ({ ...p, active: true }));
+
     useSessionStore.setState({
-      players: players5.map((p) => ({ ...p, active: true })),
+      config: {
+        ...useSessionStore.getState().config,
+        mode: 'doubles',
+        courtIds: ['C1'],
+      },
+      players: players5,
       currentRoundIndex: 1,
       rounds: [
         {
@@ -563,19 +708,7 @@ describe('MatchPage', () => {
 
     renderMatchPage();
 
-    const excessQueue = screen
-      .getByRole('heading', { name: t.match.waitingQueueTitle })
-      .closest('section');
-
-    expect(excessQueue).not.toBeNull();
-
-    if (!excessQueue) {
-      return;
-    }
-
-    const excessBadge = within(excessQueue).getByText(
-      t.match.formatConsecutiveRests(2),
-    );
+    const excessBadge = screen.getByText('2連続休');
 
     expect(excessBadge).toHaveClass('bg-danger');
   });

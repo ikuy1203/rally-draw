@@ -1,13 +1,16 @@
 export {
-  getTranslations,
-  type Locale,
-  type Translations,
-  translations,
-} from './i18n';
+  COPY,
+  formatCourtName,
+  formatDefaultPlayerName,
+  formatPlayerAccessibleLabel,
+  formatPlayerLabel,
+  isDefaultPlayerLabel,
+  isDefaultPlayerName,
+  resolvePlayerById,
+} from './labels';
 export {
   createDefaultPlayers,
   createInitialSessionState,
-  DEFAULT_SESSION_CONFIG,
   getLockedRoundsCount,
   hasActiveSessionData,
   MAX_TARGET_ROUNDS,
@@ -17,7 +20,6 @@ export {
   type SessionState,
   type SessionStore,
   type SetupPatch,
-  type ThemeMode,
   useSessionStore,
 } from './sessionStore';
 export {
@@ -25,7 +27,7 @@ export {
   encodeSessionShare,
   extractScoresFromRounds,
   MAX_SHARE_ENCODED_LENGTH,
-  SHARE_PAYLOAD_VERSION,
+  SHARE_WIRE_VERSION,
   type SharedPlayerSnapshot,
   type SharedScoreEntry,
   type SharedSessionSnapshot,

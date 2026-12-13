@@ -4,7 +4,6 @@ import {
   calculatePlayerStats,
   clampRound,
   evaluateFairness,
-  getDefaultTargetRounds,
   getEffectiveCourts,
   getExpectedMaxConsecutiveSitOuts,
   getMaxPlayableCourts,
@@ -23,7 +22,7 @@ function makePlayers(count: number, activeMask?: readonly boolean[]): Player[] {
   return Array.from({ length: count }, (_, idx) => ({
     id: `p${idx + 1}`,
     number: idx + 1,
-    name: `Player ${idx + 1}`,
+    name: `メンバー ${idx + 1}`,
     tier: 'B',
     active: activeMask?.[idx] ?? true,
   }));
@@ -57,13 +56,6 @@ describe('domain invariants & prng', () => {
     expect(clampRound(99, 5)).toBe(4);
     expect(clampRound(1, 0)).toBe(0);
     expect(clampRound(Number.NaN, 5)).toBe(0);
-
-    expect(getDefaultTargetRounds(4, 1, 'doubles')).toBe(3);
-    expect(getDefaultTargetRounds(4, 2, 'doubles')).toBe(3);
-    expect(getDefaultTargetRounds(3, 1, 'doubles')).toBe(0);
-    expect(getDefaultTargetRounds(8, 0, 'doubles')).toBe(0);
-    expect(getDefaultTargetRounds(8, 2, 'doubles')).toBeGreaterThanOrEqual(6);
-    expect(getDefaultTargetRounds(24, 6, 'doubles')).toBeLessThanOrEqual(24);
 
     expect(getExpectedMaxConsecutiveSitOuts(4, 1, 'doubles')).toBe(0);
     expect(getExpectedMaxConsecutiveSitOuts(5, 1, 'doubles')).toBe(1);

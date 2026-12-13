@@ -4,8 +4,8 @@ import {
   type CourtId,
   evaluateFairness,
   generateSchedule,
-  getDefaultTargetRounds,
   getEffectiveCourts,
+  getMaxPlayableCourts,
   type MatchMode,
   type Player,
   regenerateRemainingRounds,
@@ -25,10 +25,29 @@ function makePlayers(
   return Array.from({ length: count }, (_, idx) => ({
     id: `p${idx + 1}`,
     number: idx + 1,
-    name: `Player ${idx + 1}`,
+    name: `メンバー ${idx + 1}`,
     tier: options?.tierFn ? options.tierFn(idx) : 'B',
     active: !inactiveSet.has(idx),
   }));
+}
+
+// Scales the sweep horizon with roster-to-court ratio so every active player
+// plays multiple games while keeping the full N×C matrix fast.
+function pickMatrixRoundHorizon(
+  activeCount: number,
+  courtCount: number,
+  mode: MatchMode,
+): number {
+  const playableCourts = Math.max(
+    1,
+    Math.min(courtCount, getMaxPlayableCourts(activeCount, mode)),
+  );
+  const playersPerCourt = mode === 'doubles' ? 4 : 2;
+  const roundsForSixGamesEach = Math.ceil(
+    (activeCount * 6) / (playableCourts * playersPerCourt),
+  );
+
+  return Math.max(4, Math.min(20, roundsForSixGamesEach));
 }
 
 function makeConfig(overrides?: Partial<SessionConfig>): SessionConfig {
@@ -49,10 +68,7 @@ describe('scheduler', () => {
       for (let c = 1; c <= 6; c += 1) {
         const players = makePlayers(n);
         const courtIds = ALL_COURT_IDS.slice(0, c);
-        const targetRounds = Math.max(
-          4,
-          getDefaultTargetRounds(n, c, 'doubles'),
-        );
+        const targetRounds = pickMatrixRoundHorizon(n, c, 'doubles');
         const config = makeConfig({
           mode: 'doubles',
           courtIds,
@@ -88,10 +104,7 @@ describe('scheduler', () => {
       for (let c = 1; c <= 6; c += 1) {
         const players = makePlayers(n);
         const courtIds = ALL_COURT_IDS.slice(0, c);
-        const targetRounds = Math.max(
-          4,
-          getDefaultTargetRounds(n, c, 'singles'),
-        );
+        const targetRounds = pickMatrixRoundHorizon(n, c, 'singles');
         const config = makeConfig({
           mode: 'singles',
           courtIds,
@@ -377,7 +390,7 @@ describe('scheduler', () => {
     const latePlayer: Player = {
       id: 'p9',
       number: 9,
-      name: 'Player 9',
+      name: 'メンバー 9',
       tier: 'B',
       active: true,
       joinedAtRound: 4,

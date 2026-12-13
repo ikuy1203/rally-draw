@@ -15,18 +15,21 @@ const METADATA_PATH = path.join(__dirname, 'metadata.json');
 const SCREEN_SPECS = [
   {
     id: 'setup',
-    route: '/settings',
+    route: '/',
     title: 'Setup',
     expectedPathHint: 'setup',
     prompt: [
-      'Design a mobile-first (390x844) Japanese Badminton Match Setup screen ("setup", route /settings) strictly following DESIGN.md.',
-      'Requirements:',
-      '- Safe-area top header with "Rally Draw" title, gymnasium dark mode toggle button, and JP/EN language toggle pill.',
-      '- Singles/Doubles segmented switch (シングルス / ダブルス).',
-      '- Player count card with large tabular count "8名", "-" and "+" 44px stepper buttons, and range slider (2-24).',
-      '- C1-C6 court selection grid (3x2) showing court codes C1..C6 and Japanese status pills (使用中 / 待機 / 空き).',
-      '- Match timer preset (10:00) and target rounds controls.',
-      '- Full-width docked primary CTA "試合開始" anchored cleanly above a 4-tab bottom navigation bar (対戦表, 名簿, 成績・履歴, 設定) with active state on 設定.',
+      'Design a calm, minimal, mobile-first (390x844) Japanese Badminton Match Setup screen ("setup", route /) strictly following DESIGN.md ("Rally Draw Clean Court").',
+      'CRITICAL EXCLUSIONS: NO bottom navigation tab bar, NO dark/light theme toggle button, NO JP/EN language toggle button, NO range slider, NO C1-C6 6-card grid.',
+      'Layout from top to bottom on soft off-white canvas (#f6f8f6) with generous whitespace:',
+      '1. Clean minimal top header: small deep-forest (#0f5132) shuttle icon + "Rally Draw" title on the left, subtle helper caption on the right.',
+      '2. Segmented control on #edf1ee track: "ダブルス" (selected, #0f5132 active fill) and "シングルス".',
+      '3. Single clean white card (#ffffff, 1px #d5ded9 border, rounded-2xl) grouping the 3 core parameters cleanly with subtle dividers:',
+      '   - Row A "参加人数": large tabular "8名" with clean 44px "-" and "+" stepper buttons, plus compact quick-pick chips (4, 6, 8, 12, 16) right underneath (8 selected in #e3efe8 / #0f5132).',
+      '   - Row B "コート数": clean pill selector for "1面" through "6面" ("2面" selected in #0f5132 white text) with a quiet hint "8名なら最大2面で同時進行".',
+      '   - Row C "試合数（ラウンド）": label on left, "-" "10試合" "+" stepper on right.',
+      '4. Collapsed optional accordion card (#ffffff, 1px #d5ded9 border, rounded-xl): "詳細オプション（メンバー名・タイマー・バランス）" with right chevron and subtle summary "未設定（番号で開始）".',
+      '5. Bottom anchored full-width primary CTA button (#0f5132 background, #ffffff bold text, height 52px, rounded-2xl): "対戦表を作成 →".',
       'Save the generated HTML screen under screens/setup/Setup.html.',
     ].join('\n'),
   },
@@ -36,47 +39,55 @@ const SCREEN_SPECS = [
     title: 'Match',
     expectedPathHint: 'match',
     prompt: [
-      'Design a mobile-first (390x844) Japanese Live Badminton Match Board screen ("match", route /match) strictly following DESIGN.md.',
-      'Requirements:',
-      '- Safe-area top header with "Rally Draw" title, gymnasium dark mode toggle button, and JP/EN language toggle pill.',
-      '- Scrollable round selector tabs (第1ラウンド, 第2ラウンド, 第3ラウンド).',
-      '- Compact countdown timer bar displaying "10:00" in tabular JetBrains Mono with play/pause and reset buttons.',
-      '- Two matte BWF emerald (#0d5c4b) badminton court diagrams labeled "C1" and "C2" with crisp white court boundary lines and center net.',
-      '- Inside each court card: Team A vs Team B player pills with tabular match count badges (e.g. 1試合) and an inline "スコア記録" button.',
-      '- Warm amber (#fef3c7 / #78350f) "待機・休憩中" waiting player queue section below the court cards.',
-      '- 4-tab bottom navigation bar (対戦表, 名簿, 成績・履歴, 設定) with active state on 対戦表.',
+      'Design a calm, ultra-legible, mobile-first (390x844) Japanese Live Badminton Match Board screen ("match", route /match) strictly following DESIGN.md ("Rally Draw Clean Court").',
+      'CRITICAL EXCLUSIONS: NO bottom navigation tab bar, NO dark/light toggle, NO JP/EN toggle, NO permanent timer card, NO heavy green SVG court background boxes, NO "TEAM A / TEAM B" labels, NO A/B/C rank badges.',
+      'Layout from top to bottom on #f6f8f6 canvas:',
+      '1. Slim top app bar (#ffffff/95, subtle bottom border):',
+      '   - Left: compact back/edit button "← 条件設定" (#4b5b53).',
+      '   - Center: subtle status pill "8名・2面" in tabular font.',
+      '   - Right: compact pill button "メンバー" and a circular overflow menu button "⋯".',
+      '2. Clean single-row Round Navigator bar:',
+      '   - Left 44px button "◀", center prominent bold title "第 1 試合 / 全10試合", right 44px primary-tinted button "次の試合 ▶".',
+      '3. Two clean white Court Match Cards (#ffffff, 1px #d5ded9 border, rounded-2xl, p-4) for "第1コート" and "第2コート":',
+      '   - Card header: deep forest green badge (#0f5132, white text) "第1コート" on the left; recorded score pill "21 - 18" (#e3efe8 bg, #0f5132 mono bold) or subtle outline button "スコア入力" on the right.',
+      '   - Top pair row and Bottom pair row separated by a horizontal dashed net divider line (#d5ded9) with a centered "VS" pill.',
+      '4. Compact "待機中" card at the bottom (#edf1ee surface, rounded-2xl, p-3.5) with "+ 途中参加・休憩調整" button and waiting player chips.',
       'Save the generated HTML screen under screens/match/Match.html.',
     ].join('\n'),
   },
   {
-    id: 'players',
-    route: '/players',
-    title: 'Players',
-    expectedPathHint: 'players',
+    id: 'roster',
+    route: '/match#roster',
+    title: 'Roster Sheet',
+    expectedPathHint: 'roster',
     prompt: [
-      'Design a mobile-first (390x844) Japanese Badminton Player Roster screen ("players", route /players) strictly following DESIGN.md.',
-      'Requirements:',
-      '- Safe-area top header with "Rally Draw" title, gymnasium dark mode toggle button, and JP/EN language toggle pill.',
-      '- Top quick-add input bar "途中参加を追加" with submit button and a QR share trigger button ("QR共有").',
-      '- Player roster list rows with editable player nickname input, A/B/C skill tier pill tags, active/break toggle switch (参加中 / 休憩中), and tabular match/rest counters (e.g. 3試合 / 1休).',
-      '- Proper spacing above a 4-tab bottom navigation bar (対戦表, 名簿, 成績・履歴, 設定) with active state on 名簿.',
-      'Save the generated HTML screen under screens/players/Players.html.',
+      'Design a mobile-first (390x844) Japanese Bottom Sheet overlay screen ("roster") strictly following DESIGN.md ("Rally Draw Clean Court"), showing the on-demand "メンバー調整" bottom sheet sliding up over the Match Board.',
+      'CRITICAL EXCLUSIONS: NO bottom navigation tab bar, NO dark/light toggle, NO JP/EN toggle, NO A/B/C skill tier buttons when tier balance is off.',
+      'Layout:',
+      '1. Top 20% of viewport: dimmed peek of the Match Board header underneath a soft scrim (rgba(20,28,24,0.4)).',
+      '2. Bottom 80% of viewport: clean white Bottom Sheet (#ffffff, rounded-t-3xl, top drag handle):',
+      '   - Sheet header: title "メンバー調整" + subtle pill "参加中 8名 / 全8名" on left, close "×" button on right.',
+      '   - Quick-add bar: clean rounded input "途中参加の名前（空欄で自動追加）" + deep forest green button (#0f5132, white text) "+ 追加".',
+      '   - Clean scrollable member rows with "#1" number tag, editable name, tabular game count, and Active/Break toggle pill ("参加中" in #e3efe8/#0f5132, or "休憩中" in #fef3c7/#78350f).',
+      'Save the generated HTML screen under screens/roster/RosterSheet.html.',
     ].join('\n'),
   },
   {
-    id: 'history',
-    route: '/history',
-    title: 'History',
-    expectedPathHint: 'history',
+    id: 'fairness',
+    route: '/match#fairness',
+    title: 'Fairness Sheet',
+    expectedPathHint: 'fairness',
     prompt: [
-      'Design a mobile-first (390x844) Japanese Badminton History & Leaderboard screen ("history", route /history) strictly following DESIGN.md.',
-      'Requirements:',
-      '- Safe-area top header with "Rally Draw" title, gymnasium dark mode toggle button, and JP/EN language toggle pill.',
-      '- Fairness Audit summary card displaying tabular metrics: 試合数差 (0), 最大連続休憩 (1), and ペア網羅率 (92%).',
-      '- Ranked standings table with columns: 順位, 選手, 試合, 勝敗 (W-L), 得失点差 (±) in tabular numerals.',
-      '- Completed match score cards with court badges (C1, C2), player pairings, and tabular final scores (e.g. 21 - 16).',
-      '- Proper spacing above a 4-tab bottom navigation bar (対戦表, 名簿, 成績・履歴, 設定) with active state on 成績・履歴.',
-      'Save the generated HTML screen under screens/history/History.html.',
+      'Design a mobile-first (390x844) Japanese Bottom Sheet overlay screen ("fairness") strictly following DESIGN.md ("Rally Draw Clean Court"), showing secondary features ("⋯ メニュー" -> "公平性チェック" / "戦績・履歴") over a dimmed Match Board background.',
+      'CRITICAL EXCLUSIONS: NO bottom navigation tab bar, NO dark/light toggle, NO JP/EN toggle.',
+      'Layout:',
+      '1. Top 22% of viewport: dimmed peek of the Match Board header and 第1コート card underneath a soft dark scrim (rgba(20,28,24,0.4)).',
+      '2. Bottom 78% of viewport: crisp white Bottom Sheet (#ffffff, rounded-t-3xl, grab handle bar at top):',
+      '   - Segmented sheet switcher at top: active tab "公平性チェック" alongside "戦績・履歴", close "×" button, and health badge "バランス良好".',
+      '   - Compact metric summary tiles (#edf1ee rounded-xl tiles, tabular JetBrains Mono): "試合数差", "最大連続休憩", "ペア網羅率".',
+      '   - Horizontal player game/rest distribution list ("出場・休憩バランス") with forest-green (#0f5132) game bars, amber rest bars, and tabular "4試合 / 1休" counts.',
+      '   - Subtle footer action row inside sheet: "QRコードで共有" and "残り試合を再シャッフル" secondary buttons.',
+      'Save the generated HTML screen under screens/fairness/FairnessSheet.html.',
     ].join('\n'),
   },
 ];
@@ -168,7 +179,7 @@ function extractProjectId(projectResource) {
   return rawName.replace(/^projects\//, '');
 }
 
-function findExistingScreenNode(nodes, spec, claimedNodeNames) {
+function findExistingScreenNode(nodes, spec, claimedNodeNames = new Set()) {
   const hint = spec.expectedPathHint.toLowerCase();
 
   return (
@@ -202,7 +213,7 @@ function findNewlyGeneratedScreenNode(nodes, spec, knownNodeNames) {
     return newReadyNode;
   }
 
-  return findExistingScreenNode(screenNodes, spec, knownNodeNames);
+  return findExistingScreenNode(screenNodes, spec);
 }
 
 async function ensureProject(apiKey) {
@@ -287,21 +298,45 @@ async function waitForScreenGeneration(
   );
 }
 
-async function saveScreenAssets(apiKey, projectId, spec, node, fileEntries) {
-  const targetHtmlPath = path.join(DESIGNS_DIR, `${spec.id}.html`);
+async function fetchBundledScreenHtml(apiKey, projectId, sourceUri) {
+  try {
+    const rendered = await callStitchTool(apiKey, 'canvas_render', {
+      projectId,
+      path: sourceUri,
+      sourceType: 'SCREEN',
+    });
+
+    if (typeof rendered?.processedHtml === 'string' && rendered.processedHtml) {
+      return rendered.processedHtml;
+    }
+  } catch {
+    // Fall back to raw file_get when canvas_render is unavailable
+  }
+
   const fileResult = await callStitchTool(apiKey, 'file_get', {
     projectId,
-    paths: [node.sourceUri],
+    paths: [sourceUri],
     allowMissing: false,
   });
 
   const htmlEntry = fileResult.fileEntries?.[0];
 
   if (!htmlEntry?.content) {
-    throw new Error(`No HTML content returned for ${node.sourceUri}`);
+    throw new Error(`No HTML content returned for ${sourceUri}`);
   }
 
-  await fs.writeFile(targetHtmlPath, htmlEntry.content, 'utf8');
+  return htmlEntry.content;
+}
+
+async function saveScreenAssets(apiKey, projectId, spec, node, fileEntries) {
+  const targetHtmlPath = path.join(DESIGNS_DIR, `${spec.id}.html`);
+  const htmlContent = await fetchBundledScreenHtml(
+    apiKey,
+    projectId,
+    node.sourceUri,
+  );
+
+  await fs.writeFile(targetHtmlPath, htmlContent, 'utf8');
 
   let pngFileName = null;
   const screenshotPathHint = node.sourceUri.replace(/\.html$/i, '.png');
@@ -368,10 +403,10 @@ async function saveScreenAssets(apiKey, projectId, spec, node, fileEntries) {
     sourceUri: node.sourceUri,
     htmlFile: `designs/${spec.id}.html`,
     ...(pngFileName ? { pngFile: `designs/${pngFileName}` } : {}),
-    bytes: Buffer.byteLength(htmlEntry.content, 'utf8'),
+    bytes: Buffer.byteLength(htmlContent, 'utf8'),
     deviceType: node.deviceType || 'MOBILE',
     width: node.width || 390,
-    height: node.height || 844,
+    height: node.height || 884,
   };
 }
 

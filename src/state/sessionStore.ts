@@ -22,22 +22,25 @@ import {
   type Round,
   type SessionConfig,
   type SkillTier,
-  sortCourtIds,
 } from '@/domain';
-import type { Locale } from './i18n';
+import { formatDefaultPlayerName, isDefaultPlayerName } from './labels';
 import {
   arraysEqual,
   clampInt,
-  isAllowedRoundPlayerId,
   isCourtId,
   isFiniteNumber,
   isMatchMode,
   isRecord,
   isSkillTier,
   isValidPlayerIdString,
-  MAX_PLAYER_NAME_LENGTH,
+  MAX_GAMES_OFFSET,
   MAX_PLAYER_NUMBER,
+  MAX_SEED,
+  MAX_TARGET_ROUNDS,
+  MAX_TIMER_SECONDS,
+  MIN_TARGET_ROUNDS,
   stripUnsafeNameChars,
+  truncatePlayerName,
 } from './playerValidation';
 import {
   decodeSessionShare,
@@ -45,20 +48,16 @@ import {
   type SharedSessionSnapshot,
 } from './urlCodec';
 
-export const SESSION_STORAGE_KEY = 'rally-draw-session-v2';
-export const MAX_TARGET_ROUNDS = 40;
-const MAX_TIMER_SECONDS = 7_200;
-
-export type ThemeMode = 'light' | 'dark';
+export { MAX_TARGET_ROUNDS } from './playerValidation';
+export const SESSION_STORAGE_KEY = 'rally-draw-session';
 
 export interface SetupPatch {
   readonly playerCount?: number;
   readonly mode?: MatchMode;
-  readonly courtIds?: readonly CourtId[];
+  readonly courtCount?: number;
   readonly targetRounds?: number;
   readonly timerSeconds?: number;
   readonly balanceTiers?: boolean;
-  readonly resetSeed?: boolean;
 }
 
 export interface SessionBackupSnapshot {
@@ -67,19 +66,19 @@ export interface SessionBackupSnapshot {
   readonly rounds: Round[];
   readonly currentRoundIndex: number;
   readonly highlightedPlayerId: string | null;
+  readonly timerEnabled: boolean;
   readonly timerRemainingSeconds: number;
   readonly nextPlayerSeq: number;
   readonly playedRoundIndices: number[];
 }
 
 export interface SessionState {
-  readonly locale: Locale;
-  readonly themeMode: ThemeMode;
   readonly players: Player[];
   readonly config: SessionConfig;
   readonly rounds: Round[];
   readonly currentRoundIndex: number;
   readonly highlightedPlayerId: string | null;
+  readonly timerEnabled: boolean;
   readonly timerRemainingSeconds: number;
   readonly timerRunning: boolean;
   readonly nextPlayerSeq: number;
@@ -120,6 +119,7 @@ export interface SessionActions {
   readonly startTimer: () => void;
   readonly pauseTimer: () => void;
   readonly resetTimer: (seconds?: number) => void;
+  readonly setTimerEnabled: (enabled: boolean) => void;
 
   /**
    * Reconciles remaining time from `timerEndsAt` and flushes it to storage
@@ -133,8 +133,6 @@ export interface SessionActions {
   readonly restorePreviousSession: () => boolean;
   readonly clearSessionBackup: () => void;
   readonly resetSession: () => void;
-  readonly setLocale: (locale: Locale) => void;
-  readonly setThemeMode: (mode: ThemeMode) => void;
   readonly setHighlightedPlayer: (id: string | null) => void;
 }
 
@@ -142,13 +140,12 @@ export type SessionStore = SessionState & SessionActions;
 
 type PersistedSessionState = Pick<
   SessionState,
-  | 'locale'
-  | 'themeMode'
   | 'players'
   | 'config'
   | 'rounds'
   | 'currentRoundIndex'
   | 'highlightedPlayerId'
+  | 'timerEnabled'
   | 'timerRemainingSeconds'
   | 'nextPlayerSeq'
   | 'playedRoundIndices'
@@ -185,7 +182,7 @@ export function createDefaultPlayers(count = 8): Player[] {
     return {
       id: `p${number}`,
       number,
-      name: `Player ${number}`,
+      name: formatDefaultPlayerName(number),
       tier: 'B' as const,
       active: true,
     };
@@ -201,13 +198,12 @@ function buildDefaultSessionState(): SessionState {
   const rounds = generateSchedule(players, config);
 
   return {
-    locale: 'ja',
-    themeMode: 'light',
     players,
     config,
     rounds,
     currentRoundIndex: 0,
     highlightedPlayerId: null,
+    timerEnabled: false,
     timerRemainingSeconds: config.timerSeconds,
     timerRunning: false,
     nextPlayerSeq: players.length + 1,
@@ -255,18 +251,10 @@ export function hasActiveSessionData(
 
   return state.players.some(
     (player) =>
-      player.name !== `Player ${player.number}` ||
+      !isDefaultPlayerName(player.name, player.number) ||
       (player.tier ?? 'B') !== 'B' ||
       !player.active,
   );
-}
-
-function isLocale(value: unknown): value is Locale {
-  return value === 'ja' || value === 'en';
-}
-
-function isThemeMode(value: unknown): value is ThemeMode {
-  return value === 'light' || value === 'dark';
 }
 
 function prunePlayedRoundIndices(
@@ -514,18 +502,53 @@ function createUniquePlayerId(
   };
 }
 
+function stripPlayerJoinMetadata(player: Player): Player {
+  if (player.joinedAtRound === undefined && player.gamesOffset === undefined) {
+    return player;
+  }
+
+  const stripped: {
+    id: string;
+    number: number;
+    name: string;
+    tier?: SkillTier;
+    active: boolean;
+  } = {
+    id: player.id,
+    number: player.number,
+    name: player.name,
+    active: player.active,
+  };
+
+  if (player.tier !== undefined) {
+    stripped.tier = player.tier;
+  }
+
+  return stripped;
+}
+
 function roundsMatchConfig(
   rounds: readonly Round[],
   players: readonly Player[],
   config: SessionConfig,
 ): boolean {
-  if (rounds.length === 0) {
-    const activeCount = players.filter((p) => p.active).length;
+  if (rounds.length > config.targetRounds) {
+    return false;
+  }
 
-    return (
-      config.targetRounds === 0 ||
-      getEffectiveCourts(config.courtIds, activeCount, config.mode).length === 0
-    );
+  const activeCount = players.filter((p) => p.active).length;
+  const effectiveCourts = getEffectiveCourts(
+    config.courtIds,
+    activeCount,
+    config.mode,
+  );
+
+  if (effectiveCourts.length > 0 && rounds.length !== config.targetRounds) {
+    return false;
+  }
+
+  if (rounds.length === 0) {
+    return true;
   }
 
   const expectedPerTeam = config.mode === 'doubles' ? 2 : 1;
@@ -542,7 +565,7 @@ function roundsMatchConfig(
   );
 }
 
-function sanitizePlayer(raw: unknown): Player | null {
+function sanitizePlayer(raw: unknown, maxJoinedAtRound: number): Player | null {
   if (!isRecord(raw)) {
     return null;
   }
@@ -568,9 +591,7 @@ function sanitizePlayer(raw: unknown): Player | null {
     return null;
   }
 
-  const trimmedName = stripUnsafeNameChars(name)
-    .trim()
-    .slice(0, MAX_PLAYER_NAME_LENGTH);
+  const trimmedName = truncatePlayerName(stripUnsafeNameChars(name).trim());
 
   if (trimmedName.length === 0) {
     return null;
@@ -596,11 +617,11 @@ function sanitizePlayer(raw: unknown): Player | null {
   }
 
   if (isFiniteNumber(joinedAtRound)) {
-    player.joinedAtRound = clampInt(joinedAtRound, 0, MAX_TARGET_ROUNDS);
+    player.joinedAtRound = clampInt(joinedAtRound, 0, maxJoinedAtRound);
   }
 
   if (isFiniteNumber(gamesOffset)) {
-    player.gamesOffset = clampInt(gamesOffset, 0, 100);
+    player.gamesOffset = clampInt(gamesOffset, 0, MAX_GAMES_OFFSET);
   }
 
   return player;
@@ -629,23 +650,23 @@ function sanitizeConfig(raw: unknown): SessionConfig | null {
     return null;
   }
 
-  const validCourts: CourtId[] = [];
+  if (courtIdsRaw.length === 0 || courtIdsRaw.length > ALL_COURT_IDS.length) {
+    return null;
+  }
 
-  for (const item of courtIdsRaw) {
-    if (!isCourtId(item)) {
+  for (let idx = 0; idx < courtIdsRaw.length; idx += 1) {
+    if (courtIdsRaw[idx] !== ALL_COURT_IDS[idx]) {
       return null;
     }
-
-    validCourts.push(item);
   }
 
   return {
     mode,
-    courtIds: sortCourtIds(validCourts),
-    targetRounds: clampInt(targetRounds, 0, MAX_TARGET_ROUNDS),
+    courtIds: ALL_COURT_IDS.slice(0, courtIdsRaw.length),
+    targetRounds: clampInt(targetRounds, MIN_TARGET_ROUNDS, MAX_TARGET_ROUNDS),
     timerSeconds: clampInt(timerSeconds, 0, MAX_TIMER_SECONDS),
     balanceTiers,
-    seed: clampInt(seed, 0, 2_147_483_647),
+    seed: clampInt(seed, 0, MAX_SEED),
   };
 }
 
@@ -697,11 +718,7 @@ function sanitizeMatchScore(raw: unknown): MatchScore | undefined | null {
   };
 }
 
-function sanitizeRound(
-  raw: unknown,
-  expectedIndex: number,
-  knownPlayerIds: ReadonlySet<string>,
-): Round | null {
+function sanitizeRound(raw: unknown, expectedIndex: number): Round | null {
   if (!isRecord(raw)) {
     return null;
   }
@@ -739,10 +756,10 @@ function sanitizeRound(
     const score = sanitizeMatchScore(rawMatch['score']);
 
     if (
-      typeof matchId !== 'string' ||
-      matchId.trim().length === 0 ||
       !isCourtId(courtId) ||
       seenCourts.has(courtId) ||
+      typeof matchId !== 'string' ||
+      matchId !== `r${expectedIndex}-${courtId}` ||
       !teamAIds ||
       !teamBIds ||
       score === null
@@ -751,10 +768,7 @@ function sanitizeRound(
     }
 
     for (const playerId of [...teamAIds, ...teamBIds]) {
-      if (
-        !isAllowedRoundPlayerId(playerId, knownPlayerIds) ||
-        seenPlayersInRound.has(playerId)
-      ) {
+      if (seenPlayersInRound.has(playerId)) {
         return null;
       }
 
@@ -790,11 +804,7 @@ function sanitizeRound(
   const restingPlayerIds: string[] = [];
 
   for (const id of restingRaw) {
-    if (
-      !isValidPlayerIdString(id) ||
-      !isAllowedRoundPlayerId(id, knownPlayerIds) ||
-      seenPlayersInRound.has(id)
-    ) {
+    if (!isValidPlayerIdString(id) || seenPlayersInRound.has(id)) {
       return null;
     }
 
@@ -811,13 +821,12 @@ function sanitizeRound(
 
 function toPersistedState(state: SessionState): PersistedSessionState {
   return {
-    locale: state.locale,
-    themeMode: state.themeMode,
     players: state.players,
     config: state.config,
     rounds: state.rounds,
     currentRoundIndex: state.currentRoundIndex,
     highlightedPlayerId: state.highlightedPlayerId,
+    timerEnabled: state.timerEnabled,
     timerRemainingSeconds: state.timerRemainingSeconds,
     nextPlayerSeq: state.nextPlayerSeq,
     playedRoundIndices: state.playedRoundIndices,
@@ -831,10 +840,10 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     return toPersistedState(defaults);
   }
 
-  const locale = isLocale(raw['locale']) ? raw['locale'] : defaults.locale;
-  const themeMode = isThemeMode(raw['themeMode'])
-    ? raw['themeMode']
-    : defaults.themeMode;
+  const timerEnabled =
+    typeof raw['timerEnabled'] === 'boolean'
+      ? raw['timerEnabled']
+      : defaults.timerEnabled;
 
   const config = sanitizeConfig(raw['config']) ?? defaults.config;
 
@@ -848,7 +857,7 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     let valid = true;
 
     for (const item of raw['players']) {
-      const player = sanitizePlayer(item);
+      const player = sanitizePlayer(item, config.targetRounds);
 
       if (!player || seenIds.has(player.id) || seenNumbers.has(player.number)) {
         valid = false;
@@ -866,19 +875,18 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     }
   }
 
-  const playerIdSet = new Set(players.map((p) => p.id));
   let rounds: Round[] | null = null;
 
   if (
     playersValid &&
     Array.isArray(raw['rounds']) &&
-    raw['rounds'].length <= MAX_TARGET_ROUNDS
+    raw['rounds'].length <= config.targetRounds
   ) {
     const parsedRounds: Round[] = [];
     let valid = true;
 
     for (let idx = 0; idx < raw['rounds'].length; idx += 1) {
-      const round = sanitizeRound(raw['rounds'][idx], idx, playerIdSet);
+      const round = sanitizeRound(raw['rounds'][idx], idx);
 
       if (!round) {
         valid = false;
@@ -890,12 +898,16 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
 
     if (
       valid &&
-      parsedRounds.length <= MAX_TARGET_ROUNDS &&
+      parsedRounds.length <= config.targetRounds &&
       parsedRounds.every((r, idx) => r.roundIndex === idx) &&
       roundsMatchConfig(parsedRounds, players, config)
     ) {
       rounds = parsedRounds;
     }
+  }
+
+  if (rounds === null || rounds.length === 0) {
+    players = players.map(stripPlayerJoinMetadata);
   }
 
   const finalRounds = rounds ?? generateSchedule(players, config);
@@ -905,6 +917,7 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     ? clampRound(rawRoundIndex, finalRounds.length)
     : 0;
 
+  const playerIdSet = new Set(players.map((p) => p.id));
   const rawHighlight = raw['highlightedPlayerId'];
   const highlightedPlayerId =
     typeof rawHighlight === 'string' && playerIdSet.has(rawHighlight)
@@ -934,13 +947,12 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
       : [];
 
   return {
-    locale,
-    themeMode,
     players,
     config,
     rounds: finalRounds,
     currentRoundIndex,
     highlightedPlayerId,
+    timerEnabled,
     timerRemainingSeconds,
     nextPlayerSeq,
     playedRoundIndices,
@@ -960,11 +972,16 @@ const memoryStorage: StateStorage = {
 };
 
 function getSafeStorage(): StateStorage {
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.localStorage !== 'undefined'
-  ) {
-    return window.localStorage;
+  if (typeof window === 'undefined') {
+    return memoryStorage;
+  }
+
+  try {
+    if (typeof window.localStorage !== 'undefined') {
+      return window.localStorage;
+    }
+  } catch {
+    // Fall back when accessing the localStorage getter throws SecurityError.
   }
 
   return memoryStorage;
@@ -1016,24 +1033,35 @@ export const useSessionStore = create<SessionStore>()(
         set((state) => {
           const nextMode = partial.mode ?? state.config.mode;
           const modeChanged = nextMode !== state.config.mode;
-          const lockedRounds = modeChanged
-            ? []
-            : getLockedRounds(state.rounds, state.playedRoundIndices);
+          const priorLockedRounds = getLockedRounds(
+            state.rounds,
+            state.playedRoundIndices,
+          );
+          const hadLockedRounds = priorLockedRounds.length > 0;
+          const lockedRounds = modeChanged ? [] : priorLockedRounds;
 
-          if (lockedRounds.length > 0) {
+          if (hadLockedRounds || modeChanged) {
             preLockTailStash = null;
           }
 
           const nextCourts =
-            partial.courtIds !== undefined
-              ? sortCourtIds(partial.courtIds)
+            partial.courtCount !== undefined &&
+            Number.isFinite(partial.courtCount)
+              ? ALL_COURT_IDS.slice(
+                  0,
+                  clampInt(partial.courtCount, 1, ALL_COURT_IDS.length),
+                )
               : state.config.courtIds;
           const courtsChanged = !arraysEqual(nextCourts, state.config.courtIds);
 
           const requestedTargetRounds =
             partial.targetRounds !== undefined &&
             Number.isFinite(partial.targetRounds)
-              ? clampInt(partial.targetRounds, 0, MAX_TARGET_ROUNDS)
+              ? clampInt(
+                  partial.targetRounds,
+                  MIN_TARGET_ROUNDS,
+                  MAX_TARGET_ROUNDS,
+                )
               : state.config.targetRounds;
 
           const nextTargetRounds =
@@ -1053,11 +1081,6 @@ export const useSessionStore = create<SessionStore>()(
             partial.balanceTiers ?? state.config.balanceTiers;
           const balanceTiersChanged =
             nextBalanceTiers !== state.config.balanceTiers;
-
-          const nextSeed = partial.resetSeed
-            ? state.config.seed + 1
-            : state.config.seed;
-          const seedChanged = nextSeed !== state.config.seed;
 
           let nextPlayers = state.players;
           let nextPlayerSeq = Math.max(
@@ -1164,7 +1187,7 @@ export const useSessionStore = create<SessionStore>()(
 
               nextPlayers = retained;
 
-              if (lockedRounds.length === 0) {
+              if (!hadLockedRounds && !modeChanged) {
                 const newTail = [...droppedActive, ...droppedInactive];
                 const currentIds = state.players.map((p) => p.id);
                 const existingTail =
@@ -1187,12 +1210,19 @@ export const useSessionStore = create<SessionStore>()(
               const usedNumbers = collectUsedPlayerNumbers(appended);
               const lateJoinOffset =
                 lockedRounds.length > 0
-                  ? computeMinActiveEffectiveGames(state.players, lockedRounds)
+                  ? Math.min(
+                      MAX_GAMES_OFFSET,
+                      computeMinActiveEffectiveGames(
+                        state.players,
+                        lockedRounds,
+                      ),
+                    )
                   : 0;
 
               const currentIds = state.players.map((p) => p.id);
               const remainingStash: Player[] =
-                lockedRounds.length === 0 &&
+                !hadLockedRounds &&
+                !modeChanged &&
                 preLockTailStash !== null &&
                 arraysEqual(preLockTailStash.expectedPlayerIds, currentIds)
                   ? [...preLockTailStash.tail]
@@ -1227,7 +1257,7 @@ export const useSessionStore = create<SessionStore>()(
                   appended.push({
                     id: allocated.id,
                     number: allocated.number,
-                    name: `Player ${allocated.number}`,
+                    name: formatDefaultPlayerName(allocated.number),
                     tier: 'B',
                     active: true,
                     joinedAtRound: lockedRounds.length,
@@ -1237,7 +1267,7 @@ export const useSessionStore = create<SessionStore>()(
                   appended.push({
                     id: allocated.id,
                     number: allocated.number,
-                    name: `Player ${allocated.number}`,
+                    name: formatDefaultPlayerName(allocated.number),
                     tier: 'B',
                     active: true,
                   });
@@ -1246,7 +1276,11 @@ export const useSessionStore = create<SessionStore>()(
 
               nextPlayers = appended;
 
-              if (lockedRounds.length === 0 && remainingStash.length > 0) {
+              if (
+                !hadLockedRounds &&
+                !modeChanged &&
+                remainingStash.length > 0
+              ) {
                 preLockTailStash = {
                   expectedPlayerIds: appended.map((p) => p.id),
                   tail: remainingStash,
@@ -1257,20 +1291,23 @@ export const useSessionStore = create<SessionStore>()(
             }
           }
 
+          if (modeChanged) {
+            nextPlayers = nextPlayers.map(stripPlayerJoinMetadata);
+          }
+
           let nextConfig: SessionConfig = {
             mode: nextMode,
             courtIds: nextCourts,
             targetRounds: nextTargetRounds,
             timerSeconds: nextTimerSeconds,
             balanceTiers: nextBalanceTiers,
-            seed: nextSeed,
+            seed: state.config.seed,
           };
 
           const hasRosterOrRuleChange =
             modeChanged ||
             courtsChanged ||
             balanceTiersChanged ||
-            seedChanged ||
             playersChanged;
 
           let nextRounds: Round[];
@@ -1311,10 +1348,9 @@ export const useSessionStore = create<SessionStore>()(
             nextRounds = state.rounds;
           }
 
-          const nextRoundIndex = clampRound(
-            state.currentRoundIndex,
-            nextRounds.length,
-          );
+          const nextRoundIndex = modeChanged
+            ? 0
+            : clampRound(state.currentRoundIndex, nextRounds.length);
 
           const hasHighlighted =
             state.highlightedPlayerId !== null &&
@@ -1344,9 +1380,12 @@ export const useSessionStore = create<SessionStore>()(
             highlightedPlayerId: hasHighlighted
               ? state.highlightedPlayerId
               : null,
-            timerRemainingSeconds: shouldUpdateTimer
-              ? nextTimerSeconds
-              : state.timerRemainingSeconds,
+            timerRunning: modeChanged ? false : state.timerRunning,
+            timerEndsAt: modeChanged ? null : state.timerEndsAt,
+            timerRemainingSeconds:
+              modeChanged || shouldUpdateTimer
+                ? nextTimerSeconds
+                : state.timerRemainingSeconds,
             nextPlayerSeq,
             playedRoundIndices: nextPlayedRoundIndices,
             previousSessionBackup: hasSetupChange
@@ -1461,7 +1500,7 @@ export const useSessionStore = create<SessionStore>()(
           );
           const nextConfig: SessionConfig = {
             ...state.config,
-            seed: state.config.seed + 1,
+            seed: state.config.seed >= MAX_SEED ? 1 : state.config.seed + 1,
           };
           const nextRounds = regenerateRemainingRounds(
             lockedRounds,
@@ -1497,9 +1536,9 @@ export const useSessionStore = create<SessionStore>()(
             state.rounds,
             state.playedRoundIndices,
           );
-          const gamesOffset = computeMinActiveEffectiveGames(
-            state.players,
-            lockedRounds,
+          const gamesOffset = Math.min(
+            MAX_GAMES_OFFSET,
+            computeMinActiveEffectiveGames(state.players, lockedRounds),
           );
           const usedIds = collectReferencedPlayerIds(
             state.players,
@@ -1515,9 +1554,9 @@ export const useSessionStore = create<SessionStore>()(
             usedNumbers,
             effectiveSeq,
           );
-          const trimmedName = stripUnsafeNameChars(name)
-            .trim()
-            .slice(0, MAX_PLAYER_NAME_LENGTH);
+          const trimmedName = truncatePlayerName(
+            stripUnsafeNameChars(name).trim(),
+          );
           const validTier: SkillTier = isSkillTier(tier) ? tier : 'B';
 
           const newPlayer: Player = {
@@ -1526,7 +1565,7 @@ export const useSessionStore = create<SessionStore>()(
             name:
               trimmedName.length > 0
                 ? trimmedName
-                : `Player ${allocated.number}`,
+                : formatDefaultPlayerName(allocated.number),
             tier: validTier,
             active: true,
             joinedAtRound: lockedRounds.length,
@@ -1571,9 +1610,8 @@ export const useSessionStore = create<SessionStore>()(
             found = true;
             const nextName =
               patch.name !== undefined
-                ? stripUnsafeNameChars(patch.name)
-                    .trim()
-                    .slice(0, MAX_PLAYER_NAME_LENGTH) || player.name
+                ? truncatePlayerName(stripUnsafeNameChars(patch.name).trim()) ||
+                  player.name
                 : player.name;
             const nextTier =
               patch.tier !== undefined && isSkillTier(patch.tier)
@@ -1737,7 +1775,7 @@ export const useSessionStore = create<SessionStore>()(
                 minActiveEffective
               ) {
                 nextGamesOffset = Math.min(
-                  100,
+                  MAX_GAMES_OFFSET,
                   minActiveEffective - scheduledInLocked,
                 );
               }
@@ -1788,8 +1826,8 @@ export const useSessionStore = create<SessionStore>()(
       resetPlayerNames: () => {
         set((state) => {
           if (
-            state.players.every(
-              (player) => player.name === `Player ${player.number}`,
+            state.players.every((player) =>
+              isDefaultPlayerName(player.name, player.number),
             )
           ) {
             return state;
@@ -1800,7 +1838,7 @@ export const useSessionStore = create<SessionStore>()(
           return {
             players: state.players.map((player) => ({
               ...player,
-              name: `Player ${player.number}`,
+              name: formatDefaultPlayerName(player.number),
             })),
             previousSessionBackup: null,
           };
@@ -1860,6 +1898,8 @@ export const useSessionStore = create<SessionStore>()(
           if (!matchFound) {
             return state;
           }
+
+          preLockTailStash = null;
 
           return {
             rounds: nextRounds,
@@ -1946,7 +1986,64 @@ export const useSessionStore = create<SessionStore>()(
             return state;
           }
 
+          const prevLockedCount = getLockedRounds(
+            state.rounds,
+            state.playedRoundIndices,
+          ).length;
+          const nextLockedRounds = getLockedRounds(
+            nextRounds,
+            nextPlayedRoundIndices,
+          );
+          const nextLockedCount = nextLockedRounds.length;
+          let nextPlayers = state.players;
+
+          if (shouldUnlockFutureRound && nextLockedCount < prevLockedCount) {
+            const hasStaleJoiner = state.players.some(
+              (player) => (player.joinedAtRound ?? 0) > nextLockedCount,
+            );
+
+            if (hasStaleJoiner) {
+              if (nextLockedCount === 0) {
+                nextPlayers = state.players.map((player) =>
+                  (player.joinedAtRound ?? 0) > 0
+                    ? stripPlayerJoinMetadata(player)
+                    : player,
+                );
+              } else {
+                const baselinePlayers = state.players.filter(
+                  (player) => (player.joinedAtRound ?? 0) <= nextLockedCount,
+                );
+                const minActiveEffective = computeMinActiveEffectiveGames(
+                  baselinePlayers,
+                  nextLockedRounds,
+                );
+
+                nextPlayers = state.players.map((player) => {
+                  if ((player.joinedAtRound ?? 0) <= nextLockedCount) {
+                    return player;
+                  }
+
+                  const scheduledInLocked = countScheduledGamesForPlayer(
+                    player.id,
+                    nextLockedRounds,
+                  );
+                  const recomputedOffset = Math.min(
+                    MAX_GAMES_OFFSET,
+                    Math.max(0, minActiveEffective - scheduledInLocked),
+                  );
+
+                  return {
+                    ...player,
+                    joinedAtRound: nextLockedCount,
+                    gamesOffset: recomputedOffset,
+                  };
+                });
+              }
+            }
+          }
+
           return {
+            players: nextPlayers,
             rounds: nextRounds,
             playedRoundIndices: nextPlayedRoundIndices,
             previousSessionBackup: null,
@@ -2086,13 +2183,23 @@ export const useSessionStore = create<SessionStore>()(
               rounds: currentState.rounds,
               currentRoundIndex: currentState.currentRoundIndex,
               highlightedPlayerId: currentState.highlightedPlayerId,
+              timerEnabled: currentState.timerEnabled,
               timerRemainingSeconds: currentState.timerRemainingSeconds,
               nextPlayerSeq: currentState.nextPlayerSeq,
               playedRoundIndices: currentState.playedRoundIndices,
             }
           : null;
 
-        const players: Player[] = snapshot.players.map((p) => {
+        const config: SessionConfig = {
+          mode: snapshot.config.mode,
+          courtIds: [...snapshot.config.courtIds],
+          targetRounds: snapshot.config.targetRounds,
+          timerSeconds: snapshot.config.timerSeconds,
+          balanceTiers: snapshot.config.balanceTiers,
+          seed: snapshot.config.seed,
+        };
+
+        let players: Player[] = snapshot.players.map((p) => {
           const player: {
             id: string;
             number: number;
@@ -2113,7 +2220,11 @@ export const useSessionStore = create<SessionStore>()(
           }
 
           if (p.joinedAtRound !== undefined) {
-            player.joinedAtRound = p.joinedAtRound;
+            player.joinedAtRound = clampInt(
+              p.joinedAtRound,
+              0,
+              config.targetRounds,
+            );
           }
 
           if (p.gamesOffset !== undefined) {
@@ -2123,22 +2234,36 @@ export const useSessionStore = create<SessionStore>()(
           return player;
         });
 
-        const config: SessionConfig = {
-          mode: snapshot.config.mode,
-          courtIds: sortCourtIds(snapshot.config.courtIds),
-          targetRounds: snapshot.config.targetRounds,
-          timerSeconds: snapshot.config.timerSeconds,
-          balanceTiers: snapshot.config.balanceTiers,
-          seed: snapshot.config.seed,
-        };
+        const providedRounds = snapshot.rounds;
+        const usedProvidedRounds =
+          providedRounds !== undefined &&
+          roundsMatchConfig(providedRounds, players, config);
+        const hadExplicitRounds =
+          typeof encodedOrSnapshot === 'string'
+            ? providedRounds !== undefined
+            : encodedOrSnapshot.rounds !== undefined;
+        const rejectedProvidedRounds =
+          hadExplicitRounds &&
+          !usedProvidedRounds &&
+          !(
+            typeof encodedOrSnapshot !== 'string' &&
+            Array.isArray(encodedOrSnapshot.rounds) &&
+            encodedOrSnapshot.rounds.length === 0 &&
+            roundsMatchConfig([], players, config)
+          );
+
+        if (rejectedProvidedRounds) {
+          players = players.map(stripPlayerJoinMetadata);
+        }
 
         const baseRounds: readonly Round[] =
-          snapshot.rounds !== undefined &&
-          roundsMatchConfig(snapshot.rounds, players, config)
-            ? snapshot.rounds
+          usedProvidedRounds && providedRounds !== undefined
+            ? providedRounds
             : generateSchedule(players, config);
         const importedAt = Date.now();
-        const sharedScores = snapshot.scores;
+        const sharedScores = rejectedProvidedRounds
+          ? undefined
+          : snapshot.scores;
 
         const rounds: Round[] = baseRounds.map((round) => ({
           roundIndex: round.roundIndex,
@@ -2186,11 +2311,29 @@ export const useSessionStore = create<SessionStore>()(
           }
         }
 
+        let maxJoinedAtRound = 0;
+
+        if (usedProvidedRounds) {
+          for (const player of players) {
+            if (
+              player.joinedAtRound !== undefined &&
+              player.joinedAtRound <= rounds.length &&
+              player.joinedAtRound > maxJoinedAtRound
+            ) {
+              maxJoinedAtRound = player.joinedAtRound;
+            }
+          }
+        }
+
         const lastPlayedIndex =
           rounds.length > 0
             ? Math.min(
                 rounds.length - 1,
-                Math.max(lastScoredIndex, clampedCurrentRoundIndex - 1),
+                Math.max(
+                  lastScoredIndex,
+                  clampedCurrentRoundIndex - 1,
+                  maxJoinedAtRound - 1,
+                ),
               )
             : -1;
         const playedRoundIndices: number[] =
@@ -2232,6 +2375,7 @@ export const useSessionStore = create<SessionStore>()(
           rounds: backup.rounds,
           currentRoundIndex: backup.currentRoundIndex,
           highlightedPlayerId: backup.highlightedPlayerId,
+          timerEnabled: backup.timerEnabled,
           timerRemainingSeconds: backup.timerRemainingSeconds,
           nextPlayerSeq: backup.nextPlayerSeq,
           playedRoundIndices: backup.playedRoundIndices,
@@ -2254,19 +2398,35 @@ export const useSessionStore = create<SessionStore>()(
       resetSession: () => {
         preLockTailStash = null;
 
-        set((state) => ({
-          ...buildDefaultSessionState(),
-          locale: state.locale,
-          themeMode: state.themeMode,
-        }));
+        set(buildDefaultSessionState());
       },
 
-      setLocale: (locale) => {
-        set({ locale });
-      },
+      setTimerEnabled: (enabled) => {
+        set((state) => {
+          if (enabled) {
+            if (state.timerEnabled) {
+              return state;
+            }
 
-      setThemeMode: (themeMode) => {
-        set({ themeMode });
+            return { timerEnabled: true };
+          }
+
+          if (!state.timerEnabled && !state.timerRunning) {
+            return state;
+          }
+
+          const nextRemaining =
+            state.timerRunning && state.timerEndsAt !== null
+              ? Math.max(0, Math.ceil((state.timerEndsAt - Date.now()) / 1000))
+              : state.timerRemainingSeconds;
+
+          return {
+            timerEnabled: false,
+            timerRunning: false,
+            timerEndsAt: null,
+            timerRemainingSeconds: nextRemaining,
+          };
+        });
       },
 
       setHighlightedPlayer: (highlightedPlayerId) => {
@@ -2275,21 +2435,9 @@ export const useSessionStore = create<SessionStore>()(
     }),
     {
       name: SESSION_STORAGE_KEY,
-      version: 2,
+      version: 0,
       storage: createSafePersistStorage(),
-      partialize: (state): PersistedSessionState => ({
-        locale: state.locale,
-        themeMode: state.themeMode,
-        players: state.players,
-        config: state.config,
-        rounds: state.rounds,
-        currentRoundIndex: state.currentRoundIndex,
-        highlightedPlayerId: state.highlightedPlayerId,
-        timerRemainingSeconds: state.timerRemainingSeconds,
-        nextPlayerSeq: state.nextPlayerSeq,
-        playedRoundIndices: state.playedRoundIndices,
-      }),
-      migrate: (persistedState) => sanitizePersistedState(persistedState),
+      partialize: (state): PersistedSessionState => toPersistedState(state),
       merge: (persistedState, currentState) => ({
         ...currentState,
         ...sanitizePersistedState(persistedState),

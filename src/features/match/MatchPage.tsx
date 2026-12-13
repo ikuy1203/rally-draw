@@ -1,20 +1,37 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import { AlertCircle, Settings, Users, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import {
+  AlertCircle,
+  Check,
+  MoreHorizontal,
+  Settings,
+  Users,
+  X,
+} from 'lucide-react';
 import {
   calculatePlayerStats,
   clampRound,
   type CourtMatch,
+  getEffectiveCourts,
   getExpectedMaxConsecutiveSitOuts,
   type Player,
   type Round,
 } from '@/domain';
+import { AnalyticsSheet, type AnalyticsTab } from '@/features/analytics';
+import { RosterSheet } from '@/features/roster';
 import { cn } from '@/shared/lib/cn';
-import { getTranslations, useSessionStore } from '@/state';
+import { ScoreEntryModal, ShareSessionDialog } from '@/shared/ui';
+import {
+  formatPlayerLabel,
+  getLockedRoundsCount,
+  isDefaultPlayerLabel,
+  resolvePlayerById,
+  useSessionStore,
+} from '@/state';
 import { CourtCard } from './CourtCard';
+import { MatchMenuSheet } from './MatchMenuSheet';
 import { RoundStrip } from './RoundStrip';
 import { RoundTimerBar } from './RoundTimerBar';
-import { ScoreEntryModal } from './ScoreEntryModal';
 import { WaitingQueueCard } from './WaitingQueueCard';
 
 function computeConsecutiveRestMap(
@@ -48,13 +65,17 @@ function computeConsecutiveRestMap(
 }
 
 export function MatchPage() {
-  const locale = useSessionStore((s) => s.locale);
+  const navigate = useNavigate();
+
   const players = useSessionStore((s) => s.players);
   const config = useSessionStore((s) => s.config);
   const rounds = useSessionStore((s) => s.rounds);
   const currentRoundIndex = useSessionStore((s) => s.currentRoundIndex);
+  const playedRoundIndices = useSessionStore((s) => s.playedRoundIndices);
   const highlightedPlayerId = useSessionStore((s) => s.highlightedPlayerId);
+  const timerEnabled = useSessionStore((s) => s.timerEnabled);
 
+  const setTimerEnabled = useSessionStore((s) => s.setTimerEnabled);
   const setRound = useSessionStore((s) => s.setRound);
   const nextRound = useSessionStore((s) => s.nextRound);
   const prevRound = useSessionStore((s) => s.prevRound);
@@ -62,14 +83,78 @@ export function MatchPage() {
   const reshuffle = useSessionStore((s) => s.reshuffle);
   const recordMatchScore = useSessionStore((s) => s.recordMatchScore);
   const clearMatchScore = useSessionStore((s) => s.clearMatchScore);
+  const resetSession = useSessionStore((s) => s.resetSession);
   const setHighlightedPlayer = useSessionStore((s) => s.setHighlightedPlayer);
 
-  const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
+  const [editingMatch, setEditingMatch] = useState<{
+    readonly roundIndex: number;
+    readonly matchId: string;
+  } | null>(null);
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [analyticsTab, setAnalyticsTab] = useState<AnalyticsTab>('fairness');
+  const [shareOpen, setShareOpen] = useState(false);
+  const [reshuffleToastSeed, setReshuffleToastSeed] = useState<number | null>(
+    null,
+  );
 
-  const t = getTranslations(locale);
+  useEffect(() => {
+    if (reshuffleToastSeed === null) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setReshuffleToastSeed(null);
+    }, 3000);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [reshuffleToastSeed]);
+
+  const activeCount = useMemo(
+    () => players.filter((player) => player.active).length,
+    [players],
+  );
+
+  const effectiveCourts = useMemo(
+    () => getEffectiveCourts(config.courtIds, activeCount, config.mode),
+    [config.courtIds, activeCount, config.mode],
+  );
+
+  const lockedRoundsCount = useMemo(
+    () => getLockedRoundsCount(rounds, playedRoundIndices),
+    [rounds, playedRoundIndices],
+  );
+
+  const canReshuffle =
+    effectiveCourts.length > 0 && lockedRoundsCount < config.targetRounds;
 
   const safeRoundIndex = clampRound(currentRoundIndex, rounds.length);
   const currentRound = rounds[safeRoundIndex];
+
+  const [prevRoundContext, setPrevRoundContext] = useState<{
+    readonly roundIndex: number;
+    readonly round: Round | undefined;
+  }>({
+    roundIndex: safeRoundIndex,
+    round: currentRound,
+  });
+
+  if (
+    prevRoundContext.roundIndex !== safeRoundIndex ||
+    prevRoundContext.round !== currentRound
+  ) {
+    setPrevRoundContext({
+      roundIndex: safeRoundIndex,
+      round: currentRound,
+    });
+
+    if (editingMatch !== null) {
+      setEditingMatch(null);
+    }
+  }
 
   const isInsufficientOrEmpty =
     rounds.length === 0 ||
@@ -124,118 +209,175 @@ export function MatchPage() {
 
   const highlightedPlayer =
     highlightedPlayerId !== null
-      ? playerById.get(highlightedPlayerId)
+      ? resolvePlayerById(playerById, highlightedPlayerId)
       : undefined;
 
-  const editingMatch: CourtMatch | null = useMemo(() => {
-    if (editingMatchId === null || currentRound === undefined) {
+  const activeEditingMatch: CourtMatch | null = useMemo(() => {
+    if (
+      editingMatch === null ||
+      editingMatch.roundIndex !== safeRoundIndex ||
+      currentRound === undefined
+    ) {
       return null;
     }
 
     return (
-      currentRound.matches.find((match) => match.matchId === editingMatchId) ??
-      null
+      currentRound.matches.find(
+        (match) => match.matchId === editingMatch.matchId,
+      ) ?? null
     );
-  }, [currentRound, editingMatchId]);
+  }, [currentRound, editingMatch, safeRoundIndex]);
 
   const handleToggleHighlight = (playerId: string) => {
     setHighlightedPlayer(highlightedPlayerId === playerId ? null : playerId);
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-headline-lg text-ink-primary dark:text-dark-ink font-bold tracking-tight">
-          {t.match.title}
-        </h1>
+  const handleReshuffle = () => {
+    if (!canReshuffle) {
+      return;
+    }
 
-        {!isInsufficientOrEmpty ? (
-          highlightedPlayer !== undefined ? (
+    reshuffle();
+    setReshuffleToastSeed(useSessionStore.getState().config.seed);
+  };
+
+  const showReshuffleToast =
+    reshuffleToastSeed !== null && reshuffleToastSeed === config.seed;
+  const reshuffleToastMessage = showReshuffleToast
+    ? '残り試合を再シャッフルしました'
+    : null;
+  const rosterTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  return (
+    <div className="bg-surface text-ink-primary flex flex-1 flex-col">
+      <header className="border-border-subtle bg-surface-card/95 safe-top safe-x sticky top-0 z-30 border-b backdrop-blur-sm">
+        <div className="mx-auto flex min-h-[56px] w-full max-w-[520px] items-center justify-between gap-1.5 px-4 sm:gap-2 md:max-w-[920px]">
+          <Link
+            to="/"
+            className="text-ink-secondary hover:text-ink-primary inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-1 rounded-xl pr-1.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 sm:pr-2 sm:text-sm"
+          >
+            ← 条件設定
+          </Link>
+
+          <span
+            data-testid="header-active-summary"
+            className="bg-surface-subtle text-ink-secondary inline-flex shrink-0 items-center rounded-full px-2 py-1 font-mono text-[11px] font-bold whitespace-nowrap tabular-nums sm:px-2.5 sm:text-xs"
+          >
+            {activeCount}名・{effectiveCourts.length}面
+          </span>
+
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button
+              ref={rosterTriggerRef}
+              type="button"
+              onClick={() => setRosterOpen(true)}
+              aria-label="メンバー"
+              className="bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 inline-flex h-11 min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 min-[360px]:px-3.5"
+            >
+              <Users
+                className="text-ink-secondary h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span className="hidden min-[360px]:inline">メンバー</span>
+            </button>
+
+            <button
+              ref={menuTriggerRef}
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="メニュー"
+              className="bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 inline-flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-full transition-colors duration-150"
+            >
+              <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4 pt-4 pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(2rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] md:max-w-[920px]">
+        {!isInsufficientOrEmpty && highlightedPlayer !== undefined ? (
+          <div className="flex min-w-0 items-center justify-center">
             <button
               type="button"
               onClick={() => setHighlightedPlayer(null)}
-              className="border-primary bg-primary text-secondary text-mono-badge hover:bg-primary/90 dark:border-secondary dark:bg-secondary dark:text-dark-bg dark:hover:bg-secondary/90 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-bold transition-colors duration-150 motion-reduce:transition-none"
+              aria-label={
+                isDefaultPlayerLabel(highlightedPlayer)
+                  ? `${formatPlayerLabel(highlightedPlayer)} のハイライトを解除（${highlightedPlayer.name}）`
+                  : `${formatPlayerLabel(highlightedPlayer)} のハイライトを解除`
+              }
+              className="border-primary/25 bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] max-w-full min-w-0 items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-bold tabular-nums transition-colors duration-150"
             >
-              <span>
-                {highlightedPlayer.name} · {t.match.clearHighlight}
+              <span className="min-w-0 truncate">
+                {formatPlayerLabel(highlightedPlayer)} のハイライトを解除
               </span>
               <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </button>
-          ) : (
-            <p className="text-body-sm text-ink-secondary dark:text-dark-ink-muted">
-              {t.match.tapToHighlightHint}
-            </p>
-          )
+          </div>
         ) : null}
-      </div>
 
-      {isInsufficientOrEmpty ? (
-        <section
-          aria-labelledby="match-empty-title"
-          className="border-border-subtle bg-surface-card dark:border-dark-border dark:bg-dark-card flex flex-col items-center gap-4 rounded-lg border p-6 text-center"
-        >
-          <span
-            className="bg-resting-bg text-resting-ink dark:bg-dark-surface-elevated inline-flex h-12 w-12 items-center justify-center rounded-full dark:text-amber-200"
-            aria-hidden="true"
+        {isInsufficientOrEmpty ? (
+          <section
+            aria-labelledby="match-empty-title"
+            className="border-border-subtle bg-surface-card flex flex-col items-center gap-4 rounded-2xl border p-6 text-center"
           >
-            <AlertCircle className="h-6 w-6" />
-          </span>
-
-          <div className="flex max-w-sm flex-col gap-1.5">
-            <h2
-              id="match-empty-title"
-              className="text-headline-md text-ink-primary dark:text-dark-ink font-bold"
+            <span
+              className="bg-resting-bg text-resting-ink inline-flex h-12 w-12 items-center justify-center rounded-full"
+              aria-hidden="true"
             >
-              {t.match.emptyTitle}
-            </h2>
-            <p className="text-body-md text-ink-secondary dark:text-dark-ink-muted">
-              {t.match.emptyDescription}
-            </p>
-          </div>
+              <AlertCircle className="h-6 w-6" />
+            </span>
 
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to="/settings"
-              className="bg-primary text-secondary text-body-md hover:bg-primary/90 dark:bg-secondary dark:text-dark-bg dark:hover:bg-secondary/90 inline-flex min-h-[44px] items-center gap-2 rounded-md px-4 py-2.5 font-bold transition-colors duration-150 motion-reduce:transition-none"
-            >
-              <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.match.goToSetupCta}</span>
-            </Link>
+            <div className="flex max-w-sm flex-col gap-1.5">
+              <h1
+                id="match-empty-title"
+                className="text-ink-primary text-base font-bold"
+              >
+                対戦を組める人数・コートがありません
+              </h1>
+              <p className="text-ink-secondary text-sm">
+                参加中のメンバーを増やすか、条件設定を確認してください。
+              </p>
+            </div>
 
-            <Link
-              to="/players"
-              className="border-border-subtle bg-surface-subtle text-ink-primary text-body-md hover:bg-border-subtle/60 dark:border-dark-border dark:bg-dark-surface-elevated dark:text-dark-ink dark:hover:bg-dark-border inline-flex min-h-[44px] items-center gap-2 rounded-md border px-4 py-2.5 font-semibold transition-colors duration-150 motion-reduce:transition-none"
-            >
-              <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.match.goToPlayersCta}</span>
-            </Link>
-          </div>
-        </section>
-      ) : (
-        <>
-          <RoundStrip
-            rounds={rounds}
-            currentRoundIndex={safeRoundIndex}
-            onSelectRound={setRound}
-            onPrevRound={prevRound}
-            onNextRound={nextRound}
-            onExtendRounds={() => extendRounds(5)}
-            onReshuffle={reshuffle}
-            t={t.match}
-          />
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to="/"
+                className="bg-primary text-surface-card hover:bg-primary/90 inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors duration-150"
+              >
+                <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>条件設定へ</span>
+              </Link>
 
-          <div
-            id="round-tabpanel"
-            role="tabpanel"
-            aria-labelledby={`round-tab-${safeRoundIndex}`}
-            className="flex flex-col gap-4"
-          >
-            <RoundTimerBar t={t.match} />
+              <button
+                type="button"
+                onClick={() => setRosterOpen(true)}
+                className="border-border-subtle bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors duration-150"
+              >
+                <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>メンバー調整</span>
+              </button>
+            </div>
+          </section>
+        ) : (
+          <>
+            <RoundStrip
+              rounds={rounds}
+              currentRoundIndex={safeRoundIndex}
+              onSelectRound={setRound}
+              onPrevRound={prevRound}
+              onNextRound={nextRound}
+              onExtendRounds={() => extendRounds(5)}
+            />
+
+            {timerEnabled ? (
+              <RoundTimerBar returnFocusRef={menuTriggerRef} />
+            ) : null}
 
             <section
-              aria-label={t.match.title}
+              aria-label="コート対戦表"
               className={cn(
-                'grid gap-4',
+                'grid gap-3.5',
                 currentRound.matches.length > 1
                   ? 'grid-cols-1 md:grid-cols-2'
                   : 'grid-cols-1',
@@ -246,14 +388,17 @@ export function MatchPage() {
                   key={match.matchId}
                   match={match}
                   mode={config.mode}
+                  balanceTiers={config.balanceTiers}
                   playerById={playerById}
                   gamesCountByPlayerId={gamesCountByPlayerId}
                   highlightedPlayerId={highlightedPlayerId}
                   onToggleHighlight={handleToggleHighlight}
                   onOpenScoreModal={(target) =>
-                    setEditingMatchId(target.matchId)
+                    setEditingMatch({
+                      roundIndex: safeRoundIndex,
+                      matchId: target.matchId,
+                    })
                   }
-                  t={t.match}
                 />
               ))}
             </section>
@@ -265,23 +410,89 @@ export function MatchPage() {
               consecutiveRestByPlayerId={consecutiveRestByPlayerId}
               gamesCountByPlayerId={gamesCountByPlayerId}
               allowedConsecutiveRests={allowedConsecutiveRests}
+              balanceTiers={config.balanceTiers}
               highlightedPlayerId={highlightedPlayerId}
               onToggleHighlight={handleToggleHighlight}
-              t={t.match}
+              onOpenRoster={() => setRosterOpen(true)}
             />
-          </div>
+          </>
+        )}
+      </div>
 
-          <ScoreEntryModal
-            match={editingMatch}
-            roundIndex={safeRoundIndex}
-            playerById={playerById}
-            onSave={recordMatchScore}
-            onClear={clearMatchScore}
-            onClose={() => setEditingMatchId(null)}
-            t={t.match}
-          />
-        </>
-      )}
+      <ScoreEntryModal
+        open={activeEditingMatch !== null}
+        match={activeEditingMatch}
+        roundIndex={activeEditingMatch !== null ? safeRoundIndex : null}
+        playerById={playerById}
+        onSave={recordMatchScore}
+        onClear={clearMatchScore}
+        onClose={() => setEditingMatch(null)}
+      />
+
+      <RosterSheet
+        open={rosterOpen}
+        onOpenChange={setRosterOpen}
+        returnFocusRef={rosterTriggerRef}
+      />
+
+      <MatchMenuSheet
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        timerEnabled={timerEnabled}
+        totalRounds={rounds.length}
+        canReshuffle={canReshuffle}
+        returnFocusRef={menuTriggerRef}
+        onOpenAnalytics={(tab) => {
+          setAnalyticsTab(tab);
+          setAnalyticsOpen(true);
+        }}
+        onOpenShare={() => setShareOpen(true)}
+        onToggleTimer={() => setTimerEnabled(!timerEnabled)}
+        onExtendRounds={() => extendRounds(5)}
+        onReshuffle={handleReshuffle}
+        onNavigateSetup={() => {
+          void navigate('/');
+        }}
+        onResetSession={() => {
+          resetSession();
+          void navigate('/');
+        }}
+      />
+
+      <AnalyticsSheet
+        open={analyticsOpen}
+        onOpenChange={setAnalyticsOpen}
+        initialTab={analyticsTab}
+        canReshuffle={canReshuffle}
+        statusMessage={reshuffleToastMessage}
+        returnFocusRef={menuTriggerRef}
+        onOpenShare={() => {
+          setAnalyticsOpen(false);
+          setShareOpen(true);
+        }}
+        onReshuffle={handleReshuffle}
+      />
+
+      <ShareSessionDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        returnFocusRef={menuTriggerRef}
+      />
+
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="reshuffle-toast-region"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center pr-[calc(1rem+env(safe-area-inset-right))] pl-[calc(1rem+env(safe-area-inset-left))]"
+      >
+        {reshuffleToastMessage !== null && !analyticsOpen ? (
+          <div className="bg-primary text-surface-card flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold shadow-lg">
+            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{reshuffleToastMessage}</span>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

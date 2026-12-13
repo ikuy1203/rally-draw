@@ -5,12 +5,15 @@ import {
   type SkillTier,
 } from '@/domain';
 
-export const MAX_PLAYER_ID_LENGTH = 64;
 export const MAX_PLAYER_NAME_LENGTH = 64;
 export const MAX_PLAYER_NUMBER = 999_999;
-export const PLAYER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-export const HISTORICAL_PLAYER_ID_PATTERN = /^p[1-9]\d{0,5}$/;
-export const FORBIDDEN_OBJECT_KEYS = new Set([
+export const MIN_TARGET_ROUNDS = 1;
+export const MAX_TARGET_ROUNDS = 40;
+export const MAX_TIMER_SECONDS = 7_200;
+export const MAX_SEED = 2_147_483_647;
+export const MAX_GAMES_OFFSET = 100;
+const PLAYER_ID_PATTERN = /^p[1-9]\d{0,5}$/;
+const FORBIDDEN_OBJECT_KEYS = new Set([
   '__proto__',
   'constructor',
   'prototype',
@@ -53,11 +56,7 @@ export function isCourtId(value: unknown): value is CourtId {
 }
 
 export function isValidPlayerIdString(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    PLAYER_ID_PATTERN.test(value) &&
-    !FORBIDDEN_OBJECT_KEYS.has(value)
-  );
+  return typeof value === 'string' && PLAYER_ID_PATTERN.test(value);
 }
 
 function isUnsafeNameCodePoint(code: number): boolean {
@@ -88,11 +87,26 @@ export function stripUnsafeNameChars(input: string): string {
   return result;
 }
 
-export function isAllowedRoundPlayerId(
-  id: string,
-  knownPlayerIds: ReadonlySet<string>,
-): boolean {
-  return knownPlayerIds.has(id) || HISTORICAL_PLAYER_ID_PATTERN.test(id);
+export function truncatePlayerName(
+  input: string,
+  maxLength = MAX_PLAYER_NAME_LENGTH,
+): string {
+  if (maxLength <= 0) {
+    return '';
+  }
+
+  if (input.length <= maxLength) {
+    return input;
+  }
+
+  const sliced = input.slice(0, maxLength);
+  const lastCode = sliced.charCodeAt(sliced.length - 1);
+
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    return sliced.slice(0, -1);
+  }
+
+  return sliced;
 }
 
 export function arraysEqual(
