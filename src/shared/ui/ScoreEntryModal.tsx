@@ -1,4 +1,10 @@
-import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { type CourtMatch, MAX_SCORE_VALUE, type Player } from '@/domain';
@@ -10,6 +16,7 @@ export interface ScoreEntryModalProps {
   readonly match: CourtMatch | null;
   readonly roundIndex: number | null;
   readonly playerById: ReadonlyMap<string, Player>;
+  readonly returnFocusRef?: RefObject<HTMLElement | null>;
   readonly onSave: (
     roundIndex: number,
     matchId: string,
@@ -303,6 +310,7 @@ export function ScoreEntryModal({
   match,
   roundIndex,
   playerById,
+  returnFocusRef,
   onSave,
   onClear,
   onClose,
@@ -317,9 +325,8 @@ export function ScoreEntryModal({
 
     const active = document.activeElement;
 
-    if (active instanceof HTMLElement && active !== document.body) {
-      capturedOpenerRef.current = active;
-    }
+    capturedOpenerRef.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
   }, [isOpen]);
 
   return (
@@ -336,7 +343,11 @@ export function ScoreEntryModal({
         <Dialog.Content
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            const target = capturedOpenerRef.current;
+            const captured = capturedOpenerRef.current;
+            capturedOpenerRef.current = null;
+            const fallback = returnFocusRef?.current ?? null;
+            const target =
+              captured && captured.isConnected ? captured : fallback;
 
             if (target && target.isConnected) {
               target.focus();

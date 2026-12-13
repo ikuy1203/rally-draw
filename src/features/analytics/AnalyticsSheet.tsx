@@ -64,6 +64,7 @@ export function AnalyticsSheet({
     fairness: null,
     standings: null,
   });
+  const standingsTabRef = useRef<HTMLButtonElement | null>(null);
 
   if (open !== prevOpen || initialTab !== prevInitialTab) {
     setPrevOpen(open);
@@ -202,6 +203,7 @@ export function AnalyticsSheet({
               <button
                 ref={(node) => {
                   tabRefs.current.standings = node;
+                  standingsTabRef.current = node;
                 }}
                 type="button"
                 role="tab"
@@ -327,6 +329,7 @@ export function AnalyticsSheet({
         roundIndex={editingTarget?.roundIndex ?? null}
         match={activeEditingMatch}
         playerById={playerById}
+        returnFocusRef={standingsTabRef}
         onSave={recordMatchScore}
         onClear={clearMatchScore}
         onClose={() => setEditingTarget(null)}

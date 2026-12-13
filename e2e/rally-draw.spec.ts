@@ -205,22 +205,49 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       page.getByRole('button', { name: '第1コート スコア入力' }),
     );
 
-    // Narrow 320px viewport check for header, sheets (including inner scroll containers), and setup rows
+    // Narrow 320px viewport check for header, 64-char unbroken waiting/paused/court chips, sheets, and setup rows
     await page.setViewportSize({ width: 320, height: 667 });
     await assertNoHorizontalOverflow(page);
     await page.getByRole('button', { name: 'メンバー', exact: true }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await assertNoHorizontalOverflow(page);
-    const rosterScrollOverflow = await page
-      .getByRole('dialog')
-      .evaluate((dialog) => {
-        const scroller = dialog.querySelector<HTMLElement>('.overflow-y-auto');
+    const rosterDialog = page.getByRole('dialog');
+    await expect(rosterDialog).toBeVisible();
 
-        return scroller ? scroller.scrollWidth > scroller.clientWidth : false;
+    const lateNameInput = rosterDialog.getByRole('textbox', {
+      name: '途中参加の名前',
+    });
+    const addMemberBtn = rosterDialog.getByRole('button', {
+      name: '+ 追加',
+      exact: true,
+    });
+
+    await lateNameInput.fill('A'.repeat(64));
+    await addMemberBtn.click();
+    await lateNameInput.fill('B'.repeat(64));
+    await addMemberBtn.click();
+
+    for (let num = 1; num <= 8; num += 1) {
+      const input = rosterDialog.getByRole('textbox', {
+        name: `#${num} の名前`,
       });
+      await input.fill(`${String.fromCharCode(66 + num)}`.repeat(64));
+    }
+    await rosterDialog
+      .getByRole('textbox', { name: '#8 の名前' })
+      .press('Enter');
+
+    await rosterDialog
+      .getByRole('button', { name: `参加中：${'B'.repeat(64)}を休憩中にする` })
+      .click();
+    await assertNoHorizontalOverflow(page);
+    const rosterScrollOverflow = await rosterDialog.evaluate((dialog) => {
+      const scroller = dialog.querySelector<HTMLElement>('.overflow-y-auto');
+
+      return scroller ? scroller.scrollWidth > scroller.clientWidth : false;
+    });
     expect(rosterScrollOverflow).toBe(false);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
 
     await page.getByRole('button', { name: 'メニュー', exact: true }).click();
     await page
@@ -334,10 +361,10 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
 
     // Open round picker by tapping the round heading button
     await roundHeading.getByRole('button').click();
-    const picker = page.getByRole('tablist', { name: '試合番号一覧' });
+    const picker = page.getByRole('group', { name: '試合番号一覧' });
 
     await expect(picker).toBeVisible();
-    await picker.getByRole('tab', { name: '第1試合' }).click();
+    await picker.getByRole('button', { name: '第1試合' }).click();
     await expect(roundHeading).toContainText('第 1 試合');
   });
 

@@ -1,8 +1,8 @@
 import type { Player } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import {
-  formatPlayerAccessibleLabel,
   formatPlayerLabel,
+  isDefaultPlayerLabel,
   resolvePlayerById,
 } from '@/state';
 
@@ -77,17 +77,18 @@ export function WaitingQueueCard({
             const streak = consecutiveRestByPlayerId.get(player.id) ?? 1;
             const gamesCount = gamesCountByPlayerId.get(player.id) ?? 0;
             const playerLabel = formatPlayerLabel(player);
-            const accessiblePlayer = formatPlayerAccessibleLabel(player);
+            const isNumberOnly = isDefaultPlayerLabel(player);
             const showTier = balanceTiers && player.tier !== undefined;
             const exceedsAllowed = streak > allowedLimit;
             const showStreakBadge = streak >= 2 || exceedsAllowed;
 
             const labelParts = [
-              accessiblePlayer,
-              showTier ? `(${player.tier})` : null,
-              `${gamesCount}試合`,
+              playerLabel,
+              showTier ? player.tier : null,
+              `(${gamesCount}試合)`,
               showStreakBadge ? `${streak}連続休` : null,
               !player.active ? '休憩中' : null,
+              isNumberOnly ? player.name : null,
             ].filter((part): part is string => part !== null);
 
             return (
@@ -99,20 +100,20 @@ export function WaitingQueueCard({
                 aria-label={labelParts.join(' ')}
                 data-highlighted={isHighlighted ? 'true' : 'false'}
                 className={cn(
-                  'inline-flex min-h-[44px] min-w-[44px] flex-wrap items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none',
+                  'inline-flex min-h-[44px] max-w-full min-w-[44px] flex-wrap items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none',
                   isHighlighted
                     ? 'border-primary bg-primary text-surface-card ring-primary ring-2'
                     : 'border-border-subtle bg-surface-card text-ink-primary hover:bg-surface',
                 )}
               >
-                <span className="font-semibold tabular-nums">
+                <span className="max-w-full truncate font-semibold tabular-nums">
                   {playerLabel}
                 </span>
 
                 {showTier ? (
                   <span
                     className={cn(
-                      'rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold',
+                      'shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold',
                       isHighlighted
                         ? 'bg-surface-card/20 text-surface-card'
                         : 'bg-surface-subtle text-ink-secondary',
@@ -124,7 +125,7 @@ export function WaitingQueueCard({
 
                 <span
                   className={cn(
-                    'text-xs tabular-nums',
+                    'shrink-0 text-xs tabular-nums',
                     isHighlighted
                       ? 'text-surface-card/85'
                       : 'text-ink-secondary',
@@ -136,7 +137,7 @@ export function WaitingQueueCard({
                 {showStreakBadge ? (
                   <span
                     className={cn(
-                      'rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
+                      'shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
                       exceedsAllowed
                         ? 'bg-danger text-white'
                         : 'bg-resting-bg text-resting-ink',
@@ -147,7 +148,7 @@ export function WaitingQueueCard({
                 ) : null}
 
                 {!player.active ? (
-                  <span className="bg-resting-bg text-resting-ink rounded-full px-2 py-0.5 text-[11px] font-bold">
+                  <span className="bg-resting-bg text-resting-ink shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold">
                     休憩中
                   </span>
                 ) : null}
@@ -159,7 +160,7 @@ export function WaitingQueueCard({
 
       {pausedPlayers.length > 0 ? (
         <div className="border-border-subtle flex flex-wrap items-center gap-2 border-t pt-2.5">
-          <span className="bg-resting-bg text-resting-ink inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold">
+          <span className="bg-resting-bg text-resting-ink inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-bold">
             休憩中
           </span>
 
@@ -167,7 +168,10 @@ export function WaitingQueueCard({
             const isHighlighted = highlightedPlayerId === player.id;
             const gamesCount = gamesCountByPlayerId.get(player.id) ?? 0;
             const playerLabel = formatPlayerLabel(player);
-            const accessiblePlayer = formatPlayerAccessibleLabel(player);
+            const isNumberOnly = isDefaultPlayerLabel(player);
+            const ariaLabel = isNumberOnly
+              ? `${playerLabel} (${gamesCount}試合) 休憩中 ${player.name}`
+              : `${playerLabel} (${gamesCount}試合) 休憩中`;
 
             return (
               <button
@@ -175,19 +179,21 @@ export function WaitingQueueCard({
                 type="button"
                 onClick={() => onToggleHighlight(player.id)}
                 aria-pressed={isHighlighted}
-                aria-label={`${accessiblePlayer} 休憩中 ${gamesCount}試合`}
+                aria-label={ariaLabel}
                 data-highlighted={isHighlighted ? 'true' : 'false'}
                 className={cn(
-                  'inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none',
+                  'inline-flex min-h-[44px] max-w-full min-w-[44px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none',
                   isHighlighted
                     ? 'border-primary bg-primary text-surface-card ring-primary ring-2'
                     : 'border-border-subtle bg-surface-card/90 text-ink-secondary hover:bg-surface-card',
                 )}
               >
-                <span className="font-medium tabular-nums">{playerLabel}</span>
+                <span className="min-w-0 truncate font-medium tabular-nums">
+                  {playerLabel}
+                </span>
                 <span
                   className={cn(
-                    'text-xs tabular-nums',
+                    'shrink-0 text-xs tabular-nums',
                     isHighlighted
                       ? 'text-surface-card/85'
                       : 'text-ink-secondary',

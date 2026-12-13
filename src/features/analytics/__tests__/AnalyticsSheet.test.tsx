@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_SCORE_VALUE, type Player, type Round } from '@/domain';
@@ -380,9 +386,15 @@ describe('AnalyticsSheet', () => {
     expect(within(updatedCard).getByText('18')).toBeInTheDocument();
     expect(within(updatedCard).getByText('21')).toBeInTheDocument();
 
-    await user.click(
-      within(updatedCard).getByRole('button', { name: /スコア編集/ }),
-    );
+    const updatedEditBtn = within(updatedCard).getByRole('button', {
+      name: /スコア編集/,
+    });
+
+    await waitFor(() => {
+      expect(updatedEditBtn).toHaveFocus();
+    });
+
+    await user.click(updatedEditBtn);
     const reopenDialog = screen
       .getByRole('heading', { name: '第1コート スコア入力' })
       .closest('[role="dialog"]');
@@ -403,6 +415,9 @@ describe('AnalyticsSheet', () => {
     expect(
       screen.getByText('記録済みのスコアはまだありません'),
     ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: '戦績・履歴' })).toHaveFocus();
+    });
   });
 
   it('displays healthy fairness metrics, opponent variety, and per-player games/rests bars', () => {

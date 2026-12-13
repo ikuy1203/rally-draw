@@ -22,9 +22,9 @@ import { RosterSheet } from '@/features/roster';
 import { cn } from '@/shared/lib/cn';
 import { ScoreEntryModal, ShareSessionDialog } from '@/shared/ui';
 import {
-  formatPlayerAccessibleLabel,
   formatPlayerLabel,
   getLockedRoundsCount,
+  isDefaultPlayerLabel,
   useSessionStore,
 } from '@/state';
 import { CourtCard } from './CourtCard';
@@ -215,6 +215,7 @@ export function MatchPage() {
   const reshuffleToastMessage = showReshuffleToast
     ? '残り試合を再シャッフルしました'
     : null;
+  const rosterTriggerRef = useRef<HTMLButtonElement | null>(null);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   return (
@@ -237,6 +238,7 @@ export function MatchPage() {
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
+              ref={rosterTriggerRef}
               type="button"
               onClick={() => setRosterOpen(true)}
               aria-label="メンバー"
@@ -268,7 +270,11 @@ export function MatchPage() {
             <button
               type="button"
               onClick={() => setHighlightedPlayer(null)}
-              aria-label={`${formatPlayerAccessibleLabel(highlightedPlayer)} のハイライトを解除`}
+              aria-label={
+                isDefaultPlayerLabel(highlightedPlayer)
+                  ? `${formatPlayerLabel(highlightedPlayer)} のハイライトを解除（${highlightedPlayer.name}）`
+                  : `${formatPlayerLabel(highlightedPlayer)} のハイライトを解除`
+              }
               className="border-primary/25 bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-bold tabular-nums transition-colors duration-150"
             >
               <span>
@@ -333,7 +339,9 @@ export function MatchPage() {
               onExtendRounds={() => extendRounds(5)}
             />
 
-            {timerEnabled ? <RoundTimerBar /> : null}
+            {timerEnabled ? (
+              <RoundTimerBar returnFocusRef={menuTriggerRef} />
+            ) : null}
 
             <section
               aria-label="コート対戦表"
@@ -387,7 +395,11 @@ export function MatchPage() {
         onClose={() => setEditingMatchId(null)}
       />
 
-      <RosterSheet open={rosterOpen} onOpenChange={setRosterOpen} />
+      <RosterSheet
+        open={rosterOpen}
+        onOpenChange={setRosterOpen}
+        returnFocusRef={rosterTriggerRef}
+      />
 
       <MatchMenuSheet
         open={menuOpen}

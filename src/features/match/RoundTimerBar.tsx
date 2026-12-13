@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import { AlertTriangle, Clock, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { unlockTimerAudio } from '@/shared/lib/timerAudio';
@@ -11,7 +12,11 @@ function formatCountdown(totalSeconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
-export function RoundTimerBar() {
+export interface RoundTimerBarProps {
+  readonly returnFocusRef?: RefObject<HTMLElement | null>;
+}
+
+export function RoundTimerBar({ returnFocusRef }: RoundTimerBarProps) {
   const timerRemainingSeconds = useSessionStore((s) => s.timerRemainingSeconds);
   const timerRunning = useSessionStore((s) => s.timerRunning);
   const startTimer = useSessionStore((s) => s.startTimer);
@@ -83,7 +88,10 @@ export function RoundTimerBar() {
 
           <button
             type="button"
-            onClick={() => setTimerEnabled(false)}
+            onClick={() => {
+              returnFocusRef?.current?.focus();
+              setTimerEnabled(false);
+            }}
             aria-label="タイマーを隠す"
             className="text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary inline-flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-full transition-colors duration-150"
           >

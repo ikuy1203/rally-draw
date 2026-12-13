@@ -22,14 +22,14 @@ export function RoundStrip({
 }: RoundStripProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerToggleRef = useRef<HTMLButtonElement | null>(null);
-  const tabRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const roundButtonRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const totalRounds = rounds.length;
   const isFirstRound = currentRoundIndex <= 0;
   const isFinalRound = totalRounds > 0 && currentRoundIndex >= totalRounds - 1;
   const canExtend = totalRounds < MAX_TARGET_ROUNDS;
 
-  const handleTabKeyDown = (
+  const handlePickerKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
   ) => {
@@ -69,7 +69,7 @@ export function RoundStrip({
     }
 
     onSelectRound(targetRound.roundIndex);
-    tabRefs.current.get(targetRound.roundIndex)?.focus();
+    roundButtonRefs.current.get(targetRound.roundIndex)?.focus();
   };
 
   return (
@@ -141,6 +141,7 @@ export function RoundStrip({
 
         {isFinalRound && canExtend ? (
           <button
+            key="extend-rounds"
             type="button"
             onClick={onExtendRounds}
             aria-label="+5試合追加"
@@ -150,8 +151,19 @@ export function RoundStrip({
           </button>
         ) : (
           <button
+            key="next-round"
             type="button"
-            onClick={onNextRound}
+            onClick={(event) => {
+              const willReachFinalRound =
+                totalRounds > 0 && currentRoundIndex + 1 >= totalRounds - 1;
+              const hadFocus = document.activeElement === event.currentTarget;
+
+              if (willReachFinalRound && hadFocus) {
+                pickerToggleRef.current?.focus();
+              }
+
+              onNextRound();
+            }}
             disabled={isFinalRound}
             aria-label="次の試合"
             className="bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-3.5 text-sm font-bold whitespace-nowrap transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100"
@@ -164,7 +176,7 @@ export function RoundStrip({
       {pickerOpen ? (
         <div
           id="round-number-picker"
-          role="tablist"
+          role="group"
           aria-label="試合番号一覧"
           className="border-border-subtle bg-surface-card flex items-center gap-1.5 overflow-x-auto rounded-2xl border p-2"
         >
@@ -179,23 +191,20 @@ export function RoundStrip({
                 key={round.roundIndex}
                 ref={(node) => {
                   if (node) {
-                    tabRefs.current.set(round.roundIndex, node);
+                    roundButtonRefs.current.set(round.roundIndex, node);
                   } else {
-                    tabRefs.current.delete(round.roundIndex);
+                    roundButtonRefs.current.delete(round.roundIndex);
                   }
                 }}
-                id={`round-tab-${round.roundIndex}`}
                 type="button"
-                role="tab"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
                 aria-label={`第${round.roundIndex + 1}試合`}
-                tabIndex={isSelected ? 0 : -1}
                 onClick={() => {
                   onSelectRound(round.roundIndex);
                   setPickerOpen(false);
                   pickerToggleRef.current?.focus();
                 }}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                onKeyDown={(event) => handlePickerKeyDown(event, index)}
                 className={cn(
                   'relative inline-flex h-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border px-3 font-mono text-sm font-bold tabular-nums transition-colors duration-150 motion-reduce:transition-none',
                   isSelected

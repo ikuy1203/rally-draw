@@ -2,7 +2,6 @@ import type { CourtMatch, MatchMode, Player } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import {
   formatCourtName,
-  formatPlayerAccessibleLabel,
   formatPlayerLabel,
   isDefaultPlayerLabel,
   resolvePlayerById,
@@ -42,12 +41,16 @@ function PlayerSlotButton({
   onToggleHighlight,
 }: PlayerSlotButtonProps) {
   const playerLabel = formatPlayerLabel(player);
-  const accessiblePlayer = formatPlayerAccessibleLabel(player);
   const isNumberOnly = isDefaultPlayerLabel(player);
   const showTier = balanceTiers && player.tier !== undefined;
-  const ariaLabel = showTier
-    ? `${accessiblePlayer} (${player.tier}) ${gamesCount}試合`
-    : `${accessiblePlayer} ${gamesCount}試合`;
+  const ariaLabel = [
+    playerLabel,
+    showTier ? player.tier : null,
+    `${gamesCount}試合`,
+    isNumberOnly ? player.name : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' ');
 
   return (
     <button
@@ -151,6 +154,8 @@ export function CourtCard({
 
       <div className="flex flex-col gap-2.5">
         <div
+          role="group"
+          aria-label="上段"
           className={cn(
             'grid gap-2',
             isDoubles ? 'grid-cols-2' : 'grid-cols-1',
@@ -168,17 +173,19 @@ export function CourtCard({
           ))}
         </div>
 
-        <div
-          className="relative flex items-center justify-center py-1"
-          aria-hidden="true"
-        >
-          <div className="border-border-subtle w-full border-t border-dashed" />
+        <div className="relative flex items-center justify-center py-1">
+          <div
+            className="border-border-subtle w-full border-t border-dashed"
+            aria-hidden="true"
+          />
           <span className="border-border-subtle bg-surface-card text-ink-secondary absolute rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold">
             VS
           </span>
         </div>
 
         <div
+          role="group"
+          aria-label="下段"
           className={cn(
             'grid gap-2',
             isDoubles ? 'grid-cols-2' : 'grid-cols-1',

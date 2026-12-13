@@ -42,6 +42,8 @@ export function BottomSheet({
       active.closest('[role="dialog"]') === null
     ) {
       capturedOpenerRef.current = active;
+    } else {
+      capturedOpenerRef.current = null;
     }
   }, [open]);
 
@@ -53,6 +55,9 @@ export function BottomSheet({
           {...(description ? {} : { 'aria-describedby': undefined })}
           onEscapeKeyDown={onEscapeKeyDown}
           onCloseAutoFocus={(event) => {
+            const captured = capturedOpenerRef.current;
+            capturedOpenerRef.current = null;
+
             onCloseAutoFocus?.(event);
 
             if (event.defaultPrevented) {
@@ -65,7 +70,9 @@ export function BottomSheet({
               return;
             }
 
-            const target = returnFocusRef?.current ?? capturedOpenerRef.current;
+            const fallback = returnFocusRef?.current ?? null;
+            const target =
+              captured && captured.isConnected ? captured : fallback;
 
             if (target && target.isConnected) {
               target.focus();
