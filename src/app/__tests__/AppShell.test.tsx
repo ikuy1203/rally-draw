@@ -1077,9 +1077,17 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     const alert = screen.getByRole('alert');
 
     expect(alert).toBeVisible();
-    expect(alert.parentElement?.className).toContain('py-4');
-    expect(alert.parentElement?.className).toContain('px-4');
-    expect(alert.parentElement?.className).toContain('safe-x');
+    expect(alert.parentElement?.className).toContain(
+      'pt-[max(1rem,env(safe-area-inset-top))]',
+    );
+    expect(alert.parentElement?.className).toContain(
+      'pr-[max(1rem,env(safe-area-inset-right))]',
+    );
+    expect(alert.parentElement?.className).toContain('pb-4');
+    expect(alert.parentElement?.className).toContain(
+      'pl-[max(1rem,env(safe-area-inset-left))]',
+    );
+    expect(alert.parentElement?.className).not.toContain('px-4');
     expect(alert.parentElement?.className).not.toContain('min-h-dvh');
     expect(screen.getByText(COPY.errorBoundary.title)).toBeVisible();
     expect(screen.getByText('Route crashed')).toBeVisible();

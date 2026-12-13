@@ -381,6 +381,40 @@ describe('MatchPage', () => {
     });
     expect(defaultClearBtn).toHaveTextContent('#2 のハイライトを解除');
     await user.click(defaultClearBtn);
+
+    // Deleted historical player on a locked/scored round still shows "p4 のハイライトを解除" and clears highlight
+    const round0Match = useSessionStore.getState().rounds[0]?.matches[0];
+
+    if (!round0Match) {
+      throw new Error('Expected round 0 match');
+    }
+
+    act(() => {
+      useSessionStore
+        .getState()
+        .recordMatchScore(0, round0Match.matchId, 21, 15);
+      useSessionStore.getState().removePlayer('p4');
+    });
+
+    const deletedPlayerBtn = screen.getByRole('button', {
+      name: /^p4 \d+試合$/,
+    });
+
+    await user.click(deletedPlayerBtn);
+    expect(useSessionStore.getState().highlightedPlayerId).toBe('p4');
+    expect(deletedPlayerBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const deletedClearBtn = screen.getByRole('button', {
+      name: 'p4 のハイライトを解除',
+    });
+    expect(deletedClearBtn).toHaveTextContent('p4 のハイライトを解除');
+
+    await user.click(deletedClearBtn);
+    expect(useSessionStore.getState().highlightedPlayerId).toBeNull();
+    expect(deletedPlayerBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.queryByRole('button', { name: /ハイライトを解除/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('records, updates, and clears match scores through ScoreEntryModal and clears stale modal on round change', async () => {

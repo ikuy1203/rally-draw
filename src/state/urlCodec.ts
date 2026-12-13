@@ -14,19 +14,19 @@ import {
   arraysEqual,
   clampInt,
   hasForbiddenObjectKey,
-  isAllowedRoundPlayerId,
+  isCourtId,
   isFiniteNumber,
   isRecord,
   isSkillTier,
   isValidPlayerIdString,
   MAX_GAMES_OFFSET,
-  MAX_PLAYER_NAME_LENGTH,
   MAX_PLAYER_NUMBER,
   MAX_SEED,
   MAX_TARGET_ROUNDS,
   MAX_TIMER_SECONDS,
   MIN_TARGET_ROUNDS,
   stripUnsafeNameChars,
+  truncatePlayerName,
 } from './playerValidation';
 
 export const SHARE_WIRE_VERSION = 1 as const;
@@ -143,6 +143,178 @@ function normalizeTeamIds(
   return null;
 }
 
+interface NormalizedRoundsResult {
+  readonly rounds: Round[];
+  readonly embeddedScores: readonly {
+    readonly matchId: string;
+    readonly teamAScore: number;
+    readonly teamBScore: number;
+  }[];
+}
+
+function normalizeRoundsForEncode(
+  rawRounds: readonly Round[] | undefined,
+  idMap: ReadonlyMap<string, string>,
+  mode: MatchMode,
+  targetRounds: number,
+): NormalizedRoundsResult | undefined {
+  if (rawRounds === undefined) {
+    return undefined;
+  }
+
+  if (
+    !Array.isArray(rawRounds) ||
+    rawRounds.length === 0 ||
+    rawRounds.length > targetRounds
+  ) {
+    return undefined;
+  }
+
+  const expectedTeamSize = mode === 'doubles' ? 2 : 1;
+  const rounds: Round[] = [];
+  const embeddedScores: {
+    readonly matchId: string;
+    readonly teamAScore: number;
+    readonly teamBScore: number;
+  }[] = [];
+
+  for (let idx = 0; idx < rawRounds.length; idx += 1) {
+    const round: unknown = rawRounds[idx];
+
+    if (
+      !isRecord(round) ||
+      !Array.isArray(round['matches']) ||
+      round['matches'].length === 0 ||
+      round['matches'].length > ALL_COURT_IDS.length ||
+      !Array.isArray(round['restingPlayerIds']) ||
+      round['restingPlayerIds'].length > MAX_PLAYERS
+    ) {
+      return undefined;
+    }
+
+    const seenCourts = new Set<CourtId>();
+    const seenPlayers = new Set<string>();
+    const normalizedMatches: CourtMatch[] = [];
+
+    for (const rawMatch of round['matches'] as unknown[]) {
+      if (!isRecord(rawMatch)) {
+        return undefined;
+      }
+
+      const courtId = rawMatch['courtId'];
+
+      if (!isCourtId(courtId) || seenCourts.has(courtId)) {
+        return undefined;
+      }
+
+      seenCourts.add(courtId);
+
+      const rawTeamA = rawMatch['teamA'];
+      const rawTeamB = rawMatch['teamB'];
+
+      if (
+        !isRecord(rawTeamA) ||
+        !Array.isArray(rawTeamA['playerIds']) ||
+        rawTeamA['playerIds'].length !== expectedTeamSize ||
+        !isRecord(rawTeamB) ||
+        !Array.isArray(rawTeamB['playerIds']) ||
+        rawTeamB['playerIds'].length !== expectedTeamSize
+      ) {
+        return undefined;
+      }
+
+      const remappedA: string[] = [];
+
+      for (const rawId of rawTeamA['playerIds'] as unknown[]) {
+        if (typeof rawId !== 'string') {
+          return undefined;
+        }
+
+        const mapped = idMap.get(rawId) ?? rawId;
+
+        if (!isValidPlayerIdString(mapped) || seenPlayers.has(mapped)) {
+          return undefined;
+        }
+
+        seenPlayers.add(mapped);
+        remappedA.push(mapped);
+      }
+
+      const remappedB: string[] = [];
+
+      for (const rawId of rawTeamB['playerIds'] as unknown[]) {
+        if (typeof rawId !== 'string') {
+          return undefined;
+        }
+
+        const mapped = idMap.get(rawId) ?? rawId;
+
+        if (!isValidPlayerIdString(mapped) || seenPlayers.has(mapped)) {
+          return undefined;
+        }
+
+        seenPlayers.add(mapped);
+        remappedB.push(mapped);
+      }
+
+      const normalizedA = normalizeTeamIds(remappedA);
+      const normalizedB = normalizeTeamIds(remappedB);
+
+      if (!normalizedA || !normalizedB) {
+        return undefined;
+      }
+
+      const canonicalMatchId = `r${idx}-${courtId}`;
+      const rawScore = rawMatch['score'];
+
+      if (
+        isRecord(rawScore) &&
+        MATCH_ID_PATTERN.test(canonicalMatchId) &&
+        isFiniteNumber(rawScore['teamAScore']) &&
+        isFiniteNumber(rawScore['teamBScore'])
+      ) {
+        embeddedScores.push({
+          matchId: canonicalMatchId,
+          teamAScore: rawScore['teamAScore'],
+          teamBScore: rawScore['teamBScore'],
+        });
+      }
+
+      normalizedMatches.push({
+        matchId: canonicalMatchId,
+        courtId,
+        teamA: { playerIds: normalizedA },
+        teamB: { playerIds: normalizedB },
+      });
+    }
+
+    const remappedRest: string[] = [];
+
+    for (const rawId of round['restingPlayerIds'] as unknown[]) {
+      if (typeof rawId !== 'string') {
+        return undefined;
+      }
+
+      const mapped = idMap.get(rawId) ?? rawId;
+
+      if (!isValidPlayerIdString(mapped) || seenPlayers.has(mapped)) {
+        return undefined;
+      }
+
+      seenPlayers.add(mapped);
+      remappedRest.push(mapped);
+    }
+
+    rounds.push({
+      roundIndex: idx,
+      matches: normalizedMatches,
+      restingPlayerIds: remappedRest,
+    });
+  }
+
+  return { rounds, embeddedScores };
+}
+
 function normalizeSnapshotForEncode(
   snapshot: SharedSessionSnapshot,
 ): SharedSessionSnapshot {
@@ -153,11 +325,19 @@ function normalizeSnapshotForEncode(
     MIN_TARGET_ROUNDS,
     MAX_TARGET_ROUNDS,
   );
+  const mode: MatchMode =
+    snapshot.config.mode === 'singles' ? 'singles' : 'doubles';
   const config: SessionConfig = {
-    mode: snapshot.config.mode,
+    mode,
     courtIds: ALL_COURT_IDS.slice(
       0,
-      clampInt(snapshot.config.courtIds.length, 1, ALL_COURT_IDS.length),
+      clampInt(
+        Array.isArray(snapshot.config.courtIds)
+          ? snapshot.config.courtIds.length
+          : 1,
+        1,
+        ALL_COURT_IDS.length,
+      ),
     ),
     targetRounds,
     timerSeconds: clampInt(
@@ -175,57 +355,99 @@ function normalizeSnapshotForEncode(
     ),
   };
 
-  const players: SharedPlayerSnapshot[] = snapshot.players
-    .slice(0, MAX_PLAYERS)
-    .map((player) => {
-      const number = clampInt(
-        Number.isFinite(player.number) ? player.number : 1,
-        1,
-        MAX_PLAYER_NUMBER,
-      );
-      const compact: {
-        id: string;
-        number: number;
-        name: string;
-        tier?: SkillTier;
-        active: boolean;
-        joinedAtRound?: number;
-        gamesOffset?: number;
-      } = {
-        id: isValidPlayerIdString(player.id) ? player.id : `p${number}`,
-        number,
-        name:
-          stripUnsafeNameChars(player.name)
-            .trim()
-            .slice(0, MAX_PLAYER_NAME_LENGTH) ||
-          formatDefaultPlayerName(number),
-        active: Boolean(player.active),
-      };
+  const seenNumbers = new Set<number>();
+  const seenIds = new Set<string>();
+  const idMap = new Map<string, string>();
+  const rawPlayersList: readonly SharedPlayerSnapshot[] = Array.isArray(
+    snapshot.players,
+  )
+    ? (snapshot.players as readonly SharedPlayerSnapshot[]).slice(
+        0,
+        MAX_PLAYERS,
+      )
+    : [];
+  const players: SharedPlayerSnapshot[] = rawPlayersList.map((player) => {
+    let number = clampInt(
+      Number.isFinite(player.number) ? player.number : 1,
+      1,
+      MAX_PLAYER_NUMBER,
+    );
 
-      if (player.tier !== undefined) {
-        compact.tier = player.tier;
+    while (seenNumbers.has(number)) {
+      number = number >= MAX_PLAYER_NUMBER ? 1 : number + 1;
+    }
+
+    seenNumbers.add(number);
+
+    let canonicalId: string;
+
+    if (isValidPlayerIdString(player.id) && !seenIds.has(player.id)) {
+      canonicalId = player.id;
+    } else {
+      let seq = number;
+
+      while (seenIds.has(`p${seq}`)) {
+        seq = seq >= MAX_PLAYER_NUMBER ? 1 : seq + 1;
       }
 
-      if (
-        player.joinedAtRound !== undefined &&
-        Number.isFinite(player.joinedAtRound)
-      ) {
-        compact.joinedAtRound = clampInt(
-          player.joinedAtRound,
-          0,
-          MAX_TARGET_ROUNDS,
-        );
-      }
+      canonicalId = `p${seq}`;
+    }
 
-      if (
-        player.gamesOffset !== undefined &&
-        Number.isFinite(player.gamesOffset)
-      ) {
-        compact.gamesOffset = clampInt(player.gamesOffset, 0, MAX_GAMES_OFFSET);
-      }
+    seenIds.add(canonicalId);
 
-      return compact;
-    });
+    if (
+      typeof player.id === 'string' &&
+      player.id.length > 0 &&
+      !idMap.has(player.id)
+    ) {
+      idMap.set(player.id, canonicalId);
+    }
+
+    const rawName = typeof player.name === 'string' ? player.name : '';
+    const compact: {
+      id: string;
+      number: number;
+      name: string;
+      tier?: SkillTier;
+      active: boolean;
+      joinedAtRound?: number;
+      gamesOffset?: number;
+    } = {
+      id: canonicalId,
+      number,
+      name:
+        truncatePlayerName(stripUnsafeNameChars(rawName).trim()) ||
+        formatDefaultPlayerName(number),
+      active: Boolean(player.active),
+    };
+
+    if (isSkillTier(player.tier)) {
+      compact.tier = player.tier;
+    }
+
+    if (
+      player.joinedAtRound !== undefined &&
+      Number.isFinite(player.joinedAtRound)
+    ) {
+      compact.joinedAtRound = clampInt(player.joinedAtRound, 0, targetRounds);
+    }
+
+    if (
+      player.gamesOffset !== undefined &&
+      Number.isFinite(player.gamesOffset)
+    ) {
+      compact.gamesOffset = clampInt(player.gamesOffset, 0, MAX_GAMES_OFFSET);
+    }
+
+    return compact;
+  });
+
+  const normalizedRoundsResult = normalizeRoundsForEncode(
+    snapshot.rounds,
+    idMap,
+    config.mode,
+    targetRounds,
+  );
 
   const normalizedScores: Record<string, SharedScoreEntry> = {};
   let scoreCount = 0;
@@ -249,62 +471,24 @@ function normalizeSnapshotForEncode(
     };
   };
 
-  const slicedRounds =
-    snapshot.rounds !== undefined
-      ? snapshot.rounds.slice(0, targetRounds)
-      : undefined;
-
-  if (slicedRounds !== undefined) {
-    for (const [idx, round] of slicedRounds.entries()) {
-      for (const match of round.matches) {
-        const canonicalMatchId = `r${idx}-${match.courtId}`;
-
-        if (
-          match.score &&
-          MATCH_ID_PATTERN.test(canonicalMatchId) &&
-          Number.isFinite(match.score.teamAScore) &&
-          Number.isFinite(match.score.teamBScore)
-        ) {
-          setNormalizedScore(
-            canonicalMatchId,
-            match.score.teamAScore,
-            match.score.teamBScore,
-          );
-        }
-      }
+  if (normalizedRoundsResult !== undefined) {
+    for (const entry of normalizedRoundsResult.embeddedScores) {
+      setNormalizedScore(entry.matchId, entry.teamAScore, entry.teamBScore);
     }
   }
 
-  if (snapshot.scores) {
+  if (isRecord(snapshot.scores) && !hasForbiddenObjectKey(snapshot.scores)) {
     for (const [matchId, entry] of Object.entries(snapshot.scores)) {
       if (
         MATCH_ID_PATTERN.test(matchId) &&
-        Number.isFinite(entry.a) &&
-        Number.isFinite(entry.b)
+        isRecord(entry) &&
+        Number.isFinite(entry['a']) &&
+        Number.isFinite(entry['b'])
       ) {
-        setNormalizedScore(matchId, entry.a, entry.b);
+        setNormalizedScore(matchId, entry['a'], entry['b']);
       }
     }
   }
-
-  const normalizedRounds: Round[] | undefined =
-    slicedRounds !== undefined &&
-    slicedRounds.every((round) => round.matches.length > 0)
-      ? slicedRounds.map((round, idx) => ({
-          roundIndex: idx,
-          matches: round.matches.map((match) => ({
-            matchId: `r${idx}-${match.courtId}`,
-            courtId: match.courtId,
-            teamA: {
-              playerIds: [...match.teamA.playerIds],
-            },
-            teamB: {
-              playerIds: [...match.teamB.playerIds],
-            },
-          })),
-          restingPlayerIds: [...round.restingPlayerIds],
-        }))
-      : undefined;
 
   const maxRoundIndex = targetRounds - 1;
   const currentRoundIndex = clampInt(
@@ -327,8 +511,8 @@ function normalizeSnapshotForEncode(
     currentRoundIndex,
   };
 
-  if (normalizedRounds !== undefined) {
-    result.rounds = normalizedRounds;
+  if (normalizedRoundsResult !== undefined) {
+    result.rounds = normalizedRoundsResult.rounds;
   }
 
   if (scoreCount > 0) {
@@ -583,6 +767,7 @@ function validateCompactConfig(rawConfig: unknown): SessionConfig | null {
 
 function validateCompactPlayers(
   rawPlayers: unknown,
+  maxJoinedAtRound: number,
 ): SharedPlayerSnapshot[] | null {
   if (!Array.isArray(rawPlayers) || rawPlayers.length > MAX_PLAYERS) {
     return null;
@@ -669,9 +854,7 @@ function validateCompactPlayers(
       const name =
         rawName === ''
           ? formatDefaultPlayerName(num)
-          : stripUnsafeNameChars(rawName)
-              .trim()
-              .slice(0, MAX_PLAYER_NAME_LENGTH);
+          : truncatePlayerName(stripUnsafeNameChars(rawName).trim());
 
       if (name.length === 0) {
         return null;
@@ -721,7 +904,7 @@ function validateCompactPlayers(
       }
 
       if (rawJoinedAt !== null && rawJoinedAt !== undefined) {
-        built.joinedAtRound = clampInt(rawJoinedAt, 0, MAX_TARGET_ROUNDS);
+        built.joinedAtRound = clampInt(rawJoinedAt, 0, maxJoinedAtRound);
       }
 
       if (rawGamesOffset !== null && rawGamesOffset !== undefined) {
@@ -853,7 +1036,6 @@ function parseCompactMatchString(
 function resolveCompactPlayerRef(
   ref: unknown,
   players: readonly SharedPlayerSnapshot[],
-  knownPlayerIds: ReadonlySet<string>,
 ): string | null {
   if (typeof ref === 'number') {
     if (!Number.isInteger(ref) || ref < 0 || ref >= players.length) {
@@ -863,10 +1045,7 @@ function resolveCompactPlayerRef(
     return players[ref]?.id ?? null;
   }
 
-  if (
-    isValidPlayerIdString(ref) &&
-    isAllowedRoundPlayerId(ref, knownPlayerIds)
-  ) {
+  if (isValidPlayerIdString(ref)) {
     return ref;
   }
 
@@ -888,7 +1067,6 @@ function validateCompactRounds(
   }
 
   const expectedTeamSize = mode === 'doubles' ? 2 : 1;
-  const knownPlayerIds = new Set(players.map((player) => player.id));
   const rounds: Round[] = [];
 
   for (let idx = 0; idx < rawRounds.length; idx += 1) {
@@ -969,7 +1147,7 @@ function validateCompactRounds(
         }
 
         for (const ref of rawRest) {
-          const id = resolveCompactPlayerRef(ref, players, knownPlayerIds);
+          const id = resolveCompactPlayerRef(ref, players);
 
           if (!id || seenInRound.has(id)) {
             return null;
@@ -1050,7 +1228,7 @@ function validateCompactRounds(
       const teamBIds: string[] = [];
 
       for (const ref of rawTeamA) {
-        const id = resolveCompactPlayerRef(ref, players, knownPlayerIds);
+        const id = resolveCompactPlayerRef(ref, players);
 
         if (!id || seenInRound.has(id)) {
           return null;
@@ -1061,7 +1239,7 @@ function validateCompactRounds(
       }
 
       for (const ref of rawTeamB) {
-        const id = resolveCompactPlayerRef(ref, players, knownPlayerIds);
+        const id = resolveCompactPlayerRef(ref, players);
 
         if (!id || seenInRound.has(id)) {
           return null;
@@ -1089,7 +1267,7 @@ function validateCompactRounds(
     const restingPlayerIds: string[] = [];
 
     for (const ref of rawRest) {
-      const id = resolveCompactPlayerRef(ref, players, knownPlayerIds);
+      const id = resolveCompactPlayerRef(ref, players);
 
       if (!id || seenInRound.has(id)) {
         return null;
@@ -1223,7 +1401,7 @@ export function decodeSessionShare(
     return null;
   }
 
-  const players = validateCompactPlayers(parsed['p']);
+  const players = validateCompactPlayers(parsed['p'], config.targetRounds);
 
   if (!players) {
     return null;

@@ -69,6 +69,46 @@ describe('RosterSheet', () => {
     expect(addInput).toHaveFocus();
   });
 
+  it('resets custom names cleanly at MAX_PLAYERS and moves focus to close button without capturing stale edit value', async () => {
+    const user = userEvent.setup();
+
+    while (useSessionStore.getState().players.length < MAX_PLAYERS) {
+      useSessionStore.getState().addPlayer('');
+    }
+
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
+
+    expect(useSessionStore.getState().players).toHaveLength(MAX_PLAYERS);
+
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+    const addInput = screen.getByLabelText('途中参加の名前');
+    const closeBtn = screen.getByRole('button', { name: '閉じる' });
+
+    expect(addInput).toBeDisabled();
+    expect(player1Input).toHaveValue('佐藤');
+
+    await user.click(
+      screen.getByRole('button', { name: '名前を初期状態に戻す' }),
+    );
+
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(
+      screen.queryByRole('button', { name: '名前を初期状態に戻す' }),
+    ).not.toBeInTheDocument();
+    expect(closeBtn).toHaveFocus();
+
+    await user.click(player1Input);
+    expect(player1Input).toHaveFocus();
+
+    await user.tab();
+    expect(player1Input).not.toHaveFocus();
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+  });
+
   it('ignores Enter and Escape during IME composition and reverts character-by-character clearing to pre-edit name on blur', async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();

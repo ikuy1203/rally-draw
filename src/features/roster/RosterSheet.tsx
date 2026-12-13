@@ -107,19 +107,20 @@ export function RosterSheet({
             <button
               type="button"
               onClick={() => {
+                resetPlayerNames();
+
                 const addInput = addPlayerInputRef.current;
 
                 if (addInput && !addInput.disabled) {
                   addInput.focus();
                 } else {
                   rosterListRef.current
-                    ?.querySelector<HTMLInputElement>(
-                      'input[data-player-name-input="true"]',
+                    ?.closest('[role="dialog"]')
+                    ?.querySelector<HTMLButtonElement>(
+                      'button[aria-label="閉じる"]',
                     )
                     ?.focus();
                 }
-
-                resetPlayerNames();
               }}
               className="text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors duration-150"
             >

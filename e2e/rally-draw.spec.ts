@@ -114,6 +114,9 @@ async function readCourtPlayerLabels(
   const pills = page
     .locator(`[data-court="${courtId}"]`)
     .locator('button[data-highlighted] span.truncate');
+
+  await expect(pills.first()).toBeVisible();
+
   const count = await pills.count();
   const labels: string[] = [];
 

@@ -87,11 +87,26 @@ export function stripUnsafeNameChars(input: string): string {
   return result;
 }
 
-export function isAllowedRoundPlayerId(
-  id: string,
-  knownPlayerIds: ReadonlySet<string>,
-): boolean {
-  return knownPlayerIds.has(id) || PLAYER_ID_PATTERN.test(id);
+export function truncatePlayerName(
+  input: string,
+  maxLength = MAX_PLAYER_NAME_LENGTH,
+): string {
+  if (maxLength <= 0) {
+    return '';
+  }
+
+  if (input.length <= maxLength) {
+    return input;
+  }
+
+  const sliced = input.slice(0, maxLength);
+  const lastCode = sliced.charCodeAt(sliced.length - 1);
+
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    return sliced.slice(0, -1);
+  }
+
+  return sliced;
 }
 
 export function arraysEqual(

@@ -25,6 +25,7 @@ import {
   formatPlayerLabel,
   getLockedRoundsCount,
   isDefaultPlayerLabel,
+  resolvePlayerById,
   useSessionStore,
 } from '@/state';
 import { CourtCard } from './CourtCard';
@@ -208,7 +209,7 @@ export function MatchPage() {
 
   const highlightedPlayer =
     highlightedPlayerId !== null
-      ? playerById.get(highlightedPlayerId)
+      ? resolvePlayerById(playerById, highlightedPlayerId)
       : undefined;
 
   const activeEditingMatch: CourtMatch | null = useMemo(() => {

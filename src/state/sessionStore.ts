@@ -27,7 +27,6 @@ import { formatDefaultPlayerName, isDefaultPlayerName } from './labels';
 import {
   arraysEqual,
   clampInt,
-  isAllowedRoundPlayerId,
   isCourtId,
   isFiniteNumber,
   isMatchMode,
@@ -35,13 +34,13 @@ import {
   isSkillTier,
   isValidPlayerIdString,
   MAX_GAMES_OFFSET,
-  MAX_PLAYER_NAME_LENGTH,
   MAX_PLAYER_NUMBER,
   MAX_SEED,
   MAX_TARGET_ROUNDS,
   MAX_TIMER_SECONDS,
   MIN_TARGET_ROUNDS,
   stripUnsafeNameChars,
+  truncatePlayerName,
 } from './playerValidation';
 import {
   decodeSessionShare,
@@ -566,7 +565,7 @@ function roundsMatchConfig(
   );
 }
 
-function sanitizePlayer(raw: unknown): Player | null {
+function sanitizePlayer(raw: unknown, maxJoinedAtRound: number): Player | null {
   if (!isRecord(raw)) {
     return null;
   }
@@ -592,9 +591,7 @@ function sanitizePlayer(raw: unknown): Player | null {
     return null;
   }
 
-  const trimmedName = stripUnsafeNameChars(name)
-    .trim()
-    .slice(0, MAX_PLAYER_NAME_LENGTH);
+  const trimmedName = truncatePlayerName(stripUnsafeNameChars(name).trim());
 
   if (trimmedName.length === 0) {
     return null;
@@ -620,7 +617,7 @@ function sanitizePlayer(raw: unknown): Player | null {
   }
 
   if (isFiniteNumber(joinedAtRound)) {
-    player.joinedAtRound = clampInt(joinedAtRound, 0, MAX_TARGET_ROUNDS);
+    player.joinedAtRound = clampInt(joinedAtRound, 0, maxJoinedAtRound);
   }
 
   if (isFiniteNumber(gamesOffset)) {
@@ -721,11 +718,7 @@ function sanitizeMatchScore(raw: unknown): MatchScore | undefined | null {
   };
 }
 
-function sanitizeRound(
-  raw: unknown,
-  expectedIndex: number,
-  knownPlayerIds: ReadonlySet<string>,
-): Round | null {
+function sanitizeRound(raw: unknown, expectedIndex: number): Round | null {
   if (!isRecord(raw)) {
     return null;
   }
@@ -775,10 +768,7 @@ function sanitizeRound(
     }
 
     for (const playerId of [...teamAIds, ...teamBIds]) {
-      if (
-        !isAllowedRoundPlayerId(playerId, knownPlayerIds) ||
-        seenPlayersInRound.has(playerId)
-      ) {
+      if (seenPlayersInRound.has(playerId)) {
         return null;
       }
 
@@ -814,11 +804,7 @@ function sanitizeRound(
   const restingPlayerIds: string[] = [];
 
   for (const id of restingRaw) {
-    if (
-      !isValidPlayerIdString(id) ||
-      !isAllowedRoundPlayerId(id, knownPlayerIds) ||
-      seenPlayersInRound.has(id)
-    ) {
+    if (!isValidPlayerIdString(id) || seenPlayersInRound.has(id)) {
       return null;
     }
 
@@ -871,7 +857,7 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     let valid = true;
 
     for (const item of raw['players']) {
-      const player = sanitizePlayer(item);
+      const player = sanitizePlayer(item, config.targetRounds);
 
       if (!player || seenIds.has(player.id) || seenNumbers.has(player.number)) {
         valid = false;
@@ -889,7 +875,6 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     }
   }
 
-  const playerIdSet = new Set(players.map((p) => p.id));
   let rounds: Round[] | null = null;
 
   if (
@@ -901,7 +886,7 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     let valid = true;
 
     for (let idx = 0; idx < raw['rounds'].length; idx += 1) {
-      const round = sanitizeRound(raw['rounds'][idx], idx, playerIdSet);
+      const round = sanitizeRound(raw['rounds'][idx], idx);
 
       if (!round) {
         valid = false;
@@ -921,6 +906,10 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     }
   }
 
+  if (rounds === null || rounds.length === 0) {
+    players = players.map(stripPlayerJoinMetadata);
+  }
+
   const finalRounds = rounds ?? generateSchedule(players, config);
 
   const rawRoundIndex = raw['currentRoundIndex'];
@@ -928,6 +917,7 @@ function sanitizePersistedState(raw: unknown): PersistedSessionState {
     ? clampRound(rawRoundIndex, finalRounds.length)
     : 0;
 
+  const playerIdSet = new Set(players.map((p) => p.id));
   const rawHighlight = raw['highlightedPlayerId'];
   const highlightedPlayerId =
     typeof rawHighlight === 'string' && playerIdSet.has(rawHighlight)
@@ -1043,11 +1033,14 @@ export const useSessionStore = create<SessionStore>()(
         set((state) => {
           const nextMode = partial.mode ?? state.config.mode;
           const modeChanged = nextMode !== state.config.mode;
-          const lockedRounds = modeChanged
-            ? []
-            : getLockedRounds(state.rounds, state.playedRoundIndices);
+          const priorLockedRounds = getLockedRounds(
+            state.rounds,
+            state.playedRoundIndices,
+          );
+          const hadLockedRounds = priorLockedRounds.length > 0;
+          const lockedRounds = modeChanged ? [] : priorLockedRounds;
 
-          if (lockedRounds.length > 0) {
+          if (hadLockedRounds || modeChanged) {
             preLockTailStash = null;
           }
 
@@ -1194,7 +1187,7 @@ export const useSessionStore = create<SessionStore>()(
 
               nextPlayers = retained;
 
-              if (lockedRounds.length === 0) {
+              if (!hadLockedRounds && !modeChanged) {
                 const newTail = [...droppedActive, ...droppedInactive];
                 const currentIds = state.players.map((p) => p.id);
                 const existingTail =
@@ -1228,7 +1221,8 @@ export const useSessionStore = create<SessionStore>()(
 
               const currentIds = state.players.map((p) => p.id);
               const remainingStash: Player[] =
-                lockedRounds.length === 0 &&
+                !hadLockedRounds &&
+                !modeChanged &&
                 preLockTailStash !== null &&
                 arraysEqual(preLockTailStash.expectedPlayerIds, currentIds)
                   ? [...preLockTailStash.tail]
@@ -1282,7 +1276,11 @@ export const useSessionStore = create<SessionStore>()(
 
               nextPlayers = appended;
 
-              if (lockedRounds.length === 0 && remainingStash.length > 0) {
+              if (
+                !hadLockedRounds &&
+                !modeChanged &&
+                remainingStash.length > 0
+              ) {
                 preLockTailStash = {
                   expectedPlayerIds: appended.map((p) => p.id),
                   tail: remainingStash,
@@ -1295,13 +1293,6 @@ export const useSessionStore = create<SessionStore>()(
 
           if (modeChanged) {
             nextPlayers = nextPlayers.map(stripPlayerJoinMetadata);
-
-            if (preLockTailStash !== null) {
-              preLockTailStash = {
-                expectedPlayerIds: preLockTailStash.expectedPlayerIds,
-                tail: preLockTailStash.tail.map(stripPlayerJoinMetadata),
-              };
-            }
           }
 
           let nextConfig: SessionConfig = {
@@ -1389,9 +1380,12 @@ export const useSessionStore = create<SessionStore>()(
             highlightedPlayerId: hasHighlighted
               ? state.highlightedPlayerId
               : null,
-            timerRemainingSeconds: shouldUpdateTimer
-              ? nextTimerSeconds
-              : state.timerRemainingSeconds,
+            timerRunning: modeChanged ? false : state.timerRunning,
+            timerEndsAt: modeChanged ? null : state.timerEndsAt,
+            timerRemainingSeconds:
+              modeChanged || shouldUpdateTimer
+                ? nextTimerSeconds
+                : state.timerRemainingSeconds,
             nextPlayerSeq,
             playedRoundIndices: nextPlayedRoundIndices,
             previousSessionBackup: hasSetupChange
@@ -1560,9 +1554,9 @@ export const useSessionStore = create<SessionStore>()(
             usedNumbers,
             effectiveSeq,
           );
-          const trimmedName = stripUnsafeNameChars(name)
-            .trim()
-            .slice(0, MAX_PLAYER_NAME_LENGTH);
+          const trimmedName = truncatePlayerName(
+            stripUnsafeNameChars(name).trim(),
+          );
           const validTier: SkillTier = isSkillTier(tier) ? tier : 'B';
 
           const newPlayer: Player = {
@@ -1616,9 +1610,8 @@ export const useSessionStore = create<SessionStore>()(
             found = true;
             const nextName =
               patch.name !== undefined
-                ? stripUnsafeNameChars(patch.name)
-                    .trim()
-                    .slice(0, MAX_PLAYER_NAME_LENGTH) || player.name
+                ? truncatePlayerName(stripUnsafeNameChars(patch.name).trim()) ||
+                  player.name
                 : player.name;
             const nextTier =
               patch.tier !== undefined && isSkillTier(patch.tier)
@@ -1906,6 +1899,8 @@ export const useSessionStore = create<SessionStore>()(
             return state;
           }
 
+          preLockTailStash = null;
+
           return {
             rounds: nextRounds,
             playedRoundIndices: addPlayedRoundIndex(
@@ -1991,7 +1986,64 @@ export const useSessionStore = create<SessionStore>()(
             return state;
           }
 
+          const prevLockedCount = getLockedRounds(
+            state.rounds,
+            state.playedRoundIndices,
+          ).length;
+          const nextLockedRounds = getLockedRounds(
+            nextRounds,
+            nextPlayedRoundIndices,
+          );
+          const nextLockedCount = nextLockedRounds.length;
+          let nextPlayers = state.players;
+
+          if (shouldUnlockFutureRound && nextLockedCount < prevLockedCount) {
+            const hasStaleJoiner = state.players.some(
+              (player) => (player.joinedAtRound ?? 0) > nextLockedCount,
+            );
+
+            if (hasStaleJoiner) {
+              if (nextLockedCount === 0) {
+                nextPlayers = state.players.map((player) =>
+                  (player.joinedAtRound ?? 0) > 0
+                    ? stripPlayerJoinMetadata(player)
+                    : player,
+                );
+              } else {
+                const baselinePlayers = state.players.filter(
+                  (player) => (player.joinedAtRound ?? 0) <= nextLockedCount,
+                );
+                const minActiveEffective = computeMinActiveEffectiveGames(
+                  baselinePlayers,
+                  nextLockedRounds,
+                );
+
+                nextPlayers = state.players.map((player) => {
+                  if ((player.joinedAtRound ?? 0) <= nextLockedCount) {
+                    return player;
+                  }
+
+                  const scheduledInLocked = countScheduledGamesForPlayer(
+                    player.id,
+                    nextLockedRounds,
+                  );
+                  const recomputedOffset = Math.min(
+                    MAX_GAMES_OFFSET,
+                    Math.max(0, minActiveEffective - scheduledInLocked),
+                  );
+
+                  return {
+                    ...player,
+                    joinedAtRound: nextLockedCount,
+                    gamesOffset: recomputedOffset,
+                  };
+                });
+              }
+            }
+          }
+
           return {
+            players: nextPlayers,
             rounds: nextRounds,
             playedRoundIndices: nextPlayedRoundIndices,
             previousSessionBackup: null,
@@ -2138,7 +2190,16 @@ export const useSessionStore = create<SessionStore>()(
             }
           : null;
 
-        const players: Player[] = snapshot.players.map((p) => {
+        const config: SessionConfig = {
+          mode: snapshot.config.mode,
+          courtIds: [...snapshot.config.courtIds],
+          targetRounds: snapshot.config.targetRounds,
+          timerSeconds: snapshot.config.timerSeconds,
+          balanceTiers: snapshot.config.balanceTiers,
+          seed: snapshot.config.seed,
+        };
+
+        let players: Player[] = snapshot.players.map((p) => {
           const player: {
             id: string;
             number: number;
@@ -2159,7 +2220,11 @@ export const useSessionStore = create<SessionStore>()(
           }
 
           if (p.joinedAtRound !== undefined) {
-            player.joinedAtRound = p.joinedAtRound;
+            player.joinedAtRound = clampInt(
+              p.joinedAtRound,
+              0,
+              config.targetRounds,
+            );
           }
 
           if (p.gamesOffset !== undefined) {
@@ -2169,22 +2234,36 @@ export const useSessionStore = create<SessionStore>()(
           return player;
         });
 
-        const config: SessionConfig = {
-          mode: snapshot.config.mode,
-          courtIds: [...snapshot.config.courtIds],
-          targetRounds: snapshot.config.targetRounds,
-          timerSeconds: snapshot.config.timerSeconds,
-          balanceTiers: snapshot.config.balanceTiers,
-          seed: snapshot.config.seed,
-        };
+        const providedRounds = snapshot.rounds;
+        const usedProvidedRounds =
+          providedRounds !== undefined &&
+          roundsMatchConfig(providedRounds, players, config);
+        const hadExplicitRounds =
+          typeof encodedOrSnapshot === 'string'
+            ? providedRounds !== undefined
+            : encodedOrSnapshot.rounds !== undefined;
+        const rejectedProvidedRounds =
+          hadExplicitRounds &&
+          !usedProvidedRounds &&
+          !(
+            typeof encodedOrSnapshot !== 'string' &&
+            Array.isArray(encodedOrSnapshot.rounds) &&
+            encodedOrSnapshot.rounds.length === 0 &&
+            roundsMatchConfig([], players, config)
+          );
+
+        if (rejectedProvidedRounds) {
+          players = players.map(stripPlayerJoinMetadata);
+        }
 
         const baseRounds: readonly Round[] =
-          snapshot.rounds !== undefined &&
-          roundsMatchConfig(snapshot.rounds, players, config)
-            ? snapshot.rounds
+          usedProvidedRounds && providedRounds !== undefined
+            ? providedRounds
             : generateSchedule(players, config);
         const importedAt = Date.now();
-        const sharedScores = snapshot.scores;
+        const sharedScores = rejectedProvidedRounds
+          ? undefined
+          : snapshot.scores;
 
         const rounds: Round[] = baseRounds.map((round) => ({
           roundIndex: round.roundIndex,
@@ -2234,12 +2313,15 @@ export const useSessionStore = create<SessionStore>()(
 
         let maxJoinedAtRound = 0;
 
-        for (const player of players) {
-          if (
-            player.joinedAtRound !== undefined &&
-            player.joinedAtRound > maxJoinedAtRound
-          ) {
-            maxJoinedAtRound = player.joinedAtRound;
+        if (usedProvidedRounds) {
+          for (const player of players) {
+            if (
+              player.joinedAtRound !== undefined &&
+              player.joinedAtRound <= rounds.length &&
+              player.joinedAtRound > maxJoinedAtRound
+            ) {
+              maxJoinedAtRound = player.joinedAtRound;
+            }
           }
         }
 

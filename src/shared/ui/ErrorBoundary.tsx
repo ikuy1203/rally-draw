@@ -113,7 +113,11 @@ export class ErrorBoundary extends Component<
     );
 
     if (isInline) {
-      return <div className="safe-x px-4 py-4">{card}</div>;
+      return (
+        <div className="pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-4 pl-[max(1rem,env(safe-area-inset-left))]">
+          {card}
+        </div>
+      );
     }
 
     return (

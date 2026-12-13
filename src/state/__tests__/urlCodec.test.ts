@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { generateSchedule, type Round, type SessionConfig } from '@/domain';
+import {
+  generateSchedule,
+  type Round,
+  type SessionConfig,
+  type SkillTier,
+} from '@/domain';
+import {
+  MAX_PLAYER_NAME_LENGTH,
+  truncatePlayerName,
+} from '../playerValidation';
 import { createDefaultPlayers } from '../sessionStore';
 import {
   decodeSessionShare,
@@ -1018,5 +1027,205 @@ describe('urlCodec', () => {
 
     expect(decodedEmptyCourts?.config.courtIds).toEqual(['C1']);
     expect(decodedEmptyCourts?.config.targetRounds).toBe(1);
+  });
+
+  it('remaps non-canonical player IDs across rounds, deduplicates colliding post-clamp numbers/IDs, clamps joinedAtRound to targetRounds, and drops invalid rounds without extracting embedded scores', () => {
+    const encodedRemapped = encodeSessionShare({
+      config: {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 2,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 7,
+      },
+      players: [
+        {
+          id: 'p2',
+          number: -5,
+          name: 'Alpha',
+          tier: 'A',
+          active: true,
+        },
+        {
+          id: 'beta-id',
+          number: 0,
+          name: 'Beta',
+          tier: 'INVALID' as unknown as SkillTier,
+          active: true,
+          joinedAtRound: 99,
+          gamesOffset: 2,
+        },
+        {
+          id: 'gamma-id',
+          number: 999_999,
+          name: 'Gamma',
+          tier: 'B',
+          active: true,
+        },
+        {
+          id: 'delta-id',
+          number: 1_500_000,
+          name: 'Delta',
+          tier: 'C',
+          active: true,
+        },
+        {
+          id: 'p2',
+          number: 2,
+          name: 'Epsilon',
+          tier: 'B',
+          active: true,
+        },
+      ],
+      currentRoundIndex: 1,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'custom-m0',
+              courtId: 'C1',
+              teamA: { playerIds: ['p2', 'beta-id'] },
+              teamB: { playerIds: ['gamma-id', 'delta-id'] },
+              score: { teamAScore: 21, teamBScore: 18, updatedAt: 10 },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'custom-m1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p2', 'gamma-id'] },
+              teamB: { playerIds: ['beta-id', 'p5'] },
+            },
+          ],
+          restingPlayerIds: ['delta-id'],
+        },
+      ],
+    });
+
+    const decodedRemapped = decodeSessionShare(encodedRemapped);
+
+    expect(decodedRemapped).not.toBeNull();
+    expect(decodedRemapped?.players.map((p) => [p.id, p.number])).toEqual([
+      ['p2', 1],
+      ['p3', 2],
+      ['p999999', 999_999],
+      ['p4', 3],
+      ['p5', 4],
+    ]);
+    expect(decodedRemapped?.players[1]?.tier).toBeUndefined();
+    expect(decodedRemapped?.players[1]?.joinedAtRound).toBe(2);
+    expect(decodedRemapped?.rounds?.[0]?.matches[0]?.teamA.playerIds).toEqual([
+      'p2',
+      'p3',
+    ]);
+    expect(decodedRemapped?.rounds?.[0]?.matches[0]?.teamB.playerIds).toEqual([
+      'p999999',
+      'p4',
+    ]);
+    expect(decodedRemapped?.rounds?.[0]?.restingPlayerIds).toEqual(['p5']);
+    expect(decodedRemapped?.rounds?.[1]?.restingPlayerIds).toEqual(['p4']);
+    expect(decodedRemapped?.scores).toEqual({ 'r0-C1': { a: 21, b: 18 } });
+
+    // Raw compact decode also clamps joinedAtRound to config.targetRounds
+    const rawClampedJoin = decodeSessionShare(
+      encodeRawObject({
+        w: SHARE_WIRE_VERSION,
+        c: [0, [1], 4, 600, 0, 1],
+        p: [['p1', 1, 'Late', 'B', 1, 25, 3], 2, 3, 4],
+        i: 0,
+      }),
+    );
+
+    expect(rawClampedJoin?.players[0]?.joinedAtRound).toBe(4);
+
+    // Invalid rounds (wrong singles team size + embedded score) are dropped without failing decode or extracting invalid scores
+    const encodedInvalidRounds = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 2,
+        timerSeconds: 300,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        { id: 'u1', number: 1, name: 'One', active: true },
+        { id: 'u2', number: 2, name: 'Two', active: true },
+      ],
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['u1', 'u2'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+              score: { teamAScore: 21, teamBScore: 9, updatedAt: 10 },
+            },
+          ],
+          restingPlayerIds: [],
+        },
+      ],
+    });
+
+    const decodedInvalidRounds = decodeSessionShare(encodedInvalidRounds);
+
+    expect(decodedInvalidRounds).not.toBeNull();
+    expect(decodedInvalidRounds?.rounds).toBeUndefined();
+    expect(decodedInvalidRounds?.scores).toBeUndefined();
+  });
+
+  it('truncates player names at 64 UTF-16 code units without leaving trailing lone high surrogates', () => {
+    const splitEmojiName = `${'A'.repeat(MAX_PLAYER_NAME_LENGTH - 1)}🏸`;
+    const intactEmojiName = `${'A'.repeat(MAX_PLAYER_NAME_LENGTH - 2)}🏸Z`;
+
+    expect(splitEmojiName).toHaveLength(65);
+    expect(intactEmojiName).toHaveLength(65);
+    expect(truncatePlayerName(splitEmojiName)).toBe('A'.repeat(63));
+    expect(truncatePlayerName(intactEmojiName)).toBe(`${'A'.repeat(62)}🏸`);
+
+    const encoded = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 2,
+        timerSeconds: 300,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        { id: 'p1', number: 1, name: splitEmojiName, tier: 'B', active: true },
+        { id: 'p2', number: 2, name: intactEmojiName, tier: 'B', active: true },
+      ],
+      currentRoundIndex: 0,
+    });
+    const decoded = decodeSessionShare(encoded);
+
+    expect(decoded?.players[0]?.name).toBe('A'.repeat(63));
+    expect(decoded?.players[0]?.name).not.toContain('\uFFFD');
+    expect(decoded?.players[1]?.name).toBe(`${'A'.repeat(62)}🏸`);
+
+    const rawDecoded = decodeSessionShare(
+      encodeRawObject({
+        w: SHARE_WIRE_VERSION,
+        c: [1, [1], 2, 300, 0, 1],
+        p: [
+          ['p1', 1, splitEmojiName, 'B', 1],
+          ['p2', 2, intactEmojiName, 'B', 1],
+        ],
+        i: 0,
+      }),
+    );
+
+    expect(rawDecoded?.players[0]?.name).toBe('A'.repeat(63));
+    expect(rawDecoded?.players[1]?.name).toBe(`${'A'.repeat(62)}🏸`);
   });
 });
