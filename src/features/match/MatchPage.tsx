@@ -9,7 +9,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  calculatePlayerStats,
   clampRound,
   type CourtMatch,
   getEffectiveCourts,
@@ -62,6 +61,34 @@ function computeConsecutiveRestMap(
   }
 
   return streakMap;
+}
+
+function computeGamesCountMap(
+  rounds: readonly Round[],
+  currentRoundIndex: number,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  const limit = Math.min(currentRoundIndex + 1, rounds.length);
+
+  for (let r = 0; r < limit; r += 1) {
+    const round = rounds[r];
+
+    if (!round) {
+      continue;
+    }
+
+    for (const match of round.matches) {
+      for (const playerId of match.teamA.playerIds) {
+        counts.set(playerId, (counts.get(playerId) ?? 0) + 1);
+      }
+
+      for (const playerId of match.teamB.playerIds) {
+        counts.set(playerId, (counts.get(playerId) ?? 0) + 1);
+      }
+    }
+  }
+
+  return counts;
 }
 
 export function MatchPage() {
@@ -171,17 +198,10 @@ export function MatchPage() {
     return map;
   }, [players]);
 
-  const gamesCountByPlayerId = useMemo(() => {
-    const roundsUpToCurrent = rounds.slice(0, safeRoundIndex + 1);
-    const stats = calculatePlayerStats(players, roundsUpToCurrent);
-    const map = new Map<string, number>();
-
-    for (const stat of stats) {
-      map.set(stat.playerId, stat.gamesScheduled);
-    }
-
-    return map;
-  }, [players, rounds, safeRoundIndex]);
+  const gamesCountByPlayerId = useMemo(
+    () => computeGamesCountMap(rounds, safeRoundIndex),
+    [rounds, safeRoundIndex],
+  );
 
   const consecutiveRestByPlayerId = useMemo(
     () => computeConsecutiveRestMap(rounds, safeRoundIndex),
