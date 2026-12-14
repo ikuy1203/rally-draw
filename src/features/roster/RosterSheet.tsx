@@ -107,8 +107,9 @@ export function RosterSheet({
             <button
               type="button"
               onClick={() => {
-                resetPlayerNames();
-
+                // Move focus before resetting so Safari/touch/AT activations flush any
+                // focused PlayerRow input's onBlur before the store reset instead of
+                // overwriting reset names with stale editing state.
                 const addInput = addPlayerInputRef.current;
 
                 if (addInput && !addInput.disabled) {
@@ -121,6 +122,17 @@ export function RosterSheet({
                     )
                     ?.focus();
                 }
+
+                const activeEl = document.activeElement;
+
+                if (
+                  activeEl instanceof HTMLElement &&
+                  activeEl.dataset.playerNameInput === 'true'
+                ) {
+                  activeEl.blur();
+                }
+
+                resetPlayerNames();
               }}
               className="text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors duration-150"
             >
