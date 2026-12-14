@@ -96,6 +96,7 @@ export function AppShell() {
 
   const handledShareTokenRef = useRef<string | null>(null);
   const confirmingShareTokenRef = useRef<string | null>(null);
+  const pendingTimeUpFeedbackRef = useRef(false);
   const shareBannerStatus = getShareBannerStatus(location.state);
   const pendingShareToken = getPendingShareToken(location.state);
 
@@ -106,13 +107,36 @@ export function AppShell() {
       return;
     }
 
+    pendingTimeUpFeedbackRef.current = false;
+
     const reconcileTimer = (): void => {
       const prevRemaining = useSessionStore.getState().timerRemainingSeconds;
       useSessionStore.getState().tickTimer(Date.now());
       const nextRemaining = useSessionStore.getState().timerRemainingSeconds;
 
       if (prevRemaining > 0 && nextRemaining === 0) {
+        pendingTimeUpFeedbackRef.current = false;
         triggerTimeUpFeedback();
+      }
+    };
+
+    const syncRunningTimerOnHide = (): void => {
+      const prevState = useSessionStore.getState();
+
+      if (!prevState.timerRunning) {
+        return;
+      }
+
+      const prevRemaining = prevState.timerRemainingSeconds;
+      prevState.syncTimerToStorage();
+      const nextState = useSessionStore.getState();
+
+      if (
+        prevRemaining > 0 &&
+        nextState.timerRemainingSeconds === 0 &&
+        !nextState.timerRunning
+      ) {
+        pendingTimeUpFeedbackRef.current = true;
       }
     };
 
@@ -206,12 +230,12 @@ export function AppShell() {
       }
 
       if (document.visibilityState === 'hidden') {
-        useSessionStore.getState().syncTimerToStorage();
+        syncRunningTimerOnHide();
       }
     };
 
     const handlePageHide = (): void => {
-      useSessionStore.getState().syncTimerToStorage();
+      syncRunningTimerOnHide();
     };
 
     void acquireWakeLock();
@@ -242,6 +266,66 @@ export function AppShell() {
       detachSentinel();
     };
   }, [timerRunning]);
+
+  // Deliver deferred time-up feedback once the tab becomes visible again if
+  // syncTimerToStorage() stopped an already-expired timer on hide/pagehide.
+  useEffect(() => {
+    const flushPendingTimeUpFeedback = (): void => {
+      if (!pendingTimeUpFeedbackRef.current) {
+        return;
+      }
+
+      pendingTimeUpFeedbackRef.current = false;
+
+      const { timerRemainingSeconds, timerRunning: isRunning } =
+        useSessionStore.getState();
+
+      if (timerRemainingSeconds === 0 && !isRunning) {
+        triggerTimeUpFeedback();
+      }
+    };
+
+    const handleVisibilityReturn = (): void => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible'
+      ) {
+        flushPendingTimeUpFeedback();
+      }
+    };
+
+    const handlePageShow = (): void => {
+      if (
+        typeof document === 'undefined' ||
+        document.visibilityState === 'visible'
+      ) {
+        flushPendingTimeUpFeedback();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityReturn);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pageshow', handlePageShow);
+    }
+
+    return () => {
+      pendingTimeUpFeedbackRef.current = false;
+
+      if (typeof document !== 'undefined') {
+        document.removeEventListener(
+          'visibilitychange',
+          handleVisibilityReturn,
+        );
+      }
+
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pageshow', handlePageShow);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (pendingShareToken === null) {

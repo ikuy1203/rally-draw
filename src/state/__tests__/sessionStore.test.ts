@@ -1062,6 +1062,88 @@ describe('sessionStore', () => {
     expect(setItemSpy).toHaveBeenCalledTimes(5);
   });
 
+  it('stops a running timer cleanly and persists zero when syncTimerToStorage reaches or passes timerEndsAt', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    let fakeNow = 200_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => fakeNow);
+
+    // 1. Exact boundary (Date.now() === timerEndsAt)
+    useSessionStore.getState().resetTimer(5);
+    useSessionStore.getState().startTimer();
+    setItemSpy.mockClear();
+
+    fakeNow = 205_000;
+    useSessionStore.getState().syncTimerToStorage();
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().timerEndsAt).toBeNull();
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    const exactBoundaryStored = JSON.parse(
+      localStorage.getItem(SESSION_STORAGE_KEY) ?? '{}',
+    ) as { state?: Record<string, unknown> };
+
+    expect(exactBoundaryStored.state?.['timerRemainingSeconds']).toBe(0);
+    expect(exactBoundaryStored.state).not.toHaveProperty('timerEndsAt');
+    expect(exactBoundaryStored.state).not.toHaveProperty('timerRunning');
+
+    // 2. Past expiry (Date.now() > timerEndsAt)
+    useSessionStore.getState().resetTimer(5);
+    useSessionStore.getState().startTimer();
+    setItemSpy.mockClear();
+
+    fakeNow = 212_400;
+    useSessionStore.getState().syncTimerToStorage();
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().timerEndsAt).toBeNull();
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    // 3. Before expiry keeps running and flushes storage even when integer seconds match tickTimer
+    useSessionStore.getState().resetTimer(10);
+    useSessionStore.getState().startTimer();
+    fakeNow = 215_400;
+    useSessionStore.getState().tickTimer(fakeNow);
+    setItemSpy.mockClear();
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(7);
+    expect(useSessionStore.getState().timerRunning).toBe(true);
+
+    useSessionStore.getState().syncTimerToStorage();
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(7);
+    expect(useSessionStore.getState().timerRunning).toBe(true);
+    expect(useSessionStore.getState().timerEndsAt).toBe(222_400);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    const midCountdownStored = JSON.parse(
+      localStorage.getItem(SESSION_STORAGE_KEY) ?? '{}',
+    ) as { state?: Record<string, unknown> };
+
+    expect(midCountdownStored.state?.['timerRemainingSeconds']).toBe(7);
+
+    // 4. Defensive repair for inconsistent zero-remaining running state and no-op on stopped timer
+    useSessionStore.setState({
+      timerRemainingSeconds: 0,
+      timerRunning: true,
+      timerEndsAt: null,
+    });
+    useSessionStore.getState().syncTimerToStorage();
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().timerEndsAt).toBeNull();
+
+    useSessionStore.getState().resetTimer(42);
+    useSessionStore.getState().syncTimerToStorage();
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(42);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().timerEndsAt).toBeNull();
+  });
+
   it('assigns fair catch-up gamesOffset when a paused player returns after locked rounds', () => {
     for (const match of useSessionStore.getState().rounds[0]?.matches ?? []) {
       useSessionStore.getState().recordMatchScore(0, match.matchId, 21, 16);
