@@ -122,9 +122,9 @@ export interface SessionActions {
   readonly setTimerEnabled: (enabled: boolean) => void;
 
   /**
-   * Reconciles remaining time from `timerEndsAt` and flushes it to storage
-   * without stopping the timer; required on page hide while ticks suppress
-   * persistence.
+   * Reconciles remaining time from `timerEndsAt` and flushes it to storage,
+   * keeping active timers running unless remaining time reaches zero; required
+   * on page hide while ticks suppress persistence.
    */
   readonly syncTimerToStorage: () => void;
   readonly importSharedSession: (
@@ -2148,8 +2148,13 @@ export const useSessionStore = create<SessionStore>()(
           state.timerRunning && state.timerEndsAt !== null
             ? Math.max(0, Math.ceil((state.timerEndsAt - Date.now()) / 1000))
             : state.timerRemainingSeconds;
+        const stillRunning = state.timerRunning && nextRemaining > 0;
 
-        set({ timerRemainingSeconds: nextRemaining });
+        set({
+          timerRemainingSeconds: nextRemaining,
+          timerRunning: stillRunning,
+          timerEndsAt: stillRunning ? state.timerEndsAt : null,
+        });
       },
 
       importSharedSession: (encodedOrSnapshot) => {
