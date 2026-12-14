@@ -72,6 +72,14 @@ function formatPointDiff(pointDiff: number): string {
   return String(pointDiff);
 }
 
+function formatRecord(stats: PlayerStats, showDraws: boolean): string {
+  if (showDraws) {
+    return `${stats.wins}-${stats.losses}-${stats.draws}`;
+  }
+
+  return `${stats.wins}-${stats.losses}`;
+}
+
 function getPointDiffClass(pointDiff: number): string {
   if (pointDiff > 0) {
     return 'text-primary font-semibold';
@@ -104,6 +112,8 @@ export function StandingsTable({
 
     return entries;
   }, [players, playerStats]);
+
+  const hasDraws = sortedStandings.some(({ stats }) => stats.draws > 0);
 
   return (
     <section
@@ -152,9 +162,10 @@ export function StandingsTable({
               </th>
               <th
                 scope="col"
+                title={hasDraws ? '勝-敗-引分' : undefined}
                 className="text-label-sm text-ink-secondary px-1.5 py-2 text-right font-semibold whitespace-nowrap"
               >
-                勝敗
+                {hasDraws ? '勝敗分' : '勝敗'}
               </th>
               <th
                 scope="col"
@@ -211,7 +222,7 @@ export function StandingsTable({
                     {stats.completedMatches}
                   </td>
                   <td className="text-mono-badge text-ink-primary px-1.5 py-2 text-right font-mono font-semibold whitespace-nowrap tabular-nums">
-                    {stats.wins}-{stats.losses}
+                    {formatRecord(stats, hasDraws)}
                   </td>
                   <td className="text-mono-badge text-ink-secondary px-1.5 py-2 text-right font-mono whitespace-nowrap tabular-nums">
                     {winRateDisplay}
