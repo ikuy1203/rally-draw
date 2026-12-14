@@ -397,7 +397,7 @@ describe('MatchPage', () => {
     });
 
     const deletedPlayerBtn = screen.getByRole('button', {
-      name: /^p4 \d+試合$/,
+      name: 'p4 1試合',
     });
 
     await user.click(deletedPlayerBtn);
@@ -711,5 +711,146 @@ describe('MatchPage', () => {
     const excessBadge = screen.getByText('2連続休');
 
     expect(excessBadge).toHaveClass('bg-danger');
+  });
+
+  it('displays actual cumulative scheduled game counts for deleted historical players on locked rounds across CourtCard and WaitingQueueCard', () => {
+    // 1. Reproduction flow: score Round 1 to lock it, remove a participating player, and verify CourtCard count
+    useSessionStore.getState().updateSetup({
+      playerCount: 8,
+      courtCount: 2,
+      targetRounds: 4,
+    });
+
+    const round0Match = useSessionStore.getState().rounds[0]?.matches[0];
+
+    if (!round0Match) {
+      throw new Error('Expected round 0 match');
+    }
+
+    const reproductionView = renderMatchPage();
+
+    act(() => {
+      useSessionStore
+        .getState()
+        .recordMatchScore(0, round0Match.matchId, 21, 15);
+      useSessionStore.getState().removePlayer('p4');
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'p4 1試合' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'p4 0試合' }),
+    ).not.toBeInTheDocument();
+
+    reproductionView.unmount();
+
+    // 2. Multi-round cumulative counts across CourtCard (teamA / teamB) and WaitingQueueCard (resting / paused)
+    useSessionStore.setState({
+      config: {
+        ...useSessionStore.getState().config,
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 3,
+      },
+      players: [
+        { id: 'p1', number: 1, name: 'メンバー 1', tier: 'B', active: true },
+        { id: 'p2', number: 2, name: 'メンバー 2', tier: 'B', active: true },
+        { id: 'p3', number: 3, name: 'メンバー 3', tier: 'B', active: true },
+        { id: 'p6', number: 6, name: 'メンバー 6', tier: 'B', active: false },
+      ],
+      currentRoundIndex: 0,
+      playedRoundIndices: [0, 1, 2],
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p2'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+              score: { teamAScore: 21, teamBScore: 15, updatedAt: 100 },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'r1-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p5', 'p1'] },
+              teamB: { playerIds: ['p2', 'p3'] },
+              score: { teamAScore: 19, teamBScore: 21, updatedAt: 200 },
+            },
+          ],
+          restingPlayerIds: ['p4'],
+        },
+        {
+          roundIndex: 2,
+          matches: [
+            {
+              matchId: 'r2-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p4', 'p1'] },
+              teamB: { playerIds: ['p2', 'p3'] },
+              score: { teamAScore: 21, teamBScore: 18, updatedAt: 300 },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+      ],
+    });
+
+    renderMatchPage();
+
+    // Round 1 (index 0): p4 plays in teamB (1 game), p5 rests (0 games), p6 is paused (0 games)
+    expect(
+      screen.getByRole('button', { name: 'p4 1試合' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '#1 1試合 メンバー 1' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'p5 (0試合) 休憩中' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '#6 (0試合) 休憩中 メンバー 6' }),
+    ).toBeInTheDocument();
+
+    // Round 2 (index 1): p5 plays in teamA (1 game), p4 rests with cumulative 1 game from Round 1
+    act(() => {
+      useSessionStore.getState().setRound(1);
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'p5 1試合' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '#1 2試合 メンバー 1' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'p4 (1試合) 休憩中' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'p4 (0試合) 休憩中' }),
+    ).not.toBeInTheDocument();
+
+    // Round 3 (index 2): p4 plays in teamA (2 cumulative games), p5 rests with 1 game from Round 2
+    act(() => {
+      useSessionStore.getState().setRound(2);
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'p4 2試合' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '#1 3試合 メンバー 1' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'p5 (1試合) 休憩中' }),
+    ).toBeInTheDocument();
   });
 });
