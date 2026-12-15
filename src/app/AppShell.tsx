@@ -275,6 +275,25 @@ export function AppShell() {
   // Deliver deferred time-up feedback once the tab becomes visible again if
   // syncTimerToStorage() stopped an already-expired timer on hide/pagehide.
   useEffect(() => {
+    const unsubscribeStore = useSessionStore.subscribe(
+      (nextState, prevState) => {
+        if (!pendingTimeUpFeedbackRef.current) {
+          return;
+        }
+
+        if (
+          nextState.timerRunning ||
+          nextState.timerRemainingSeconds !== 0 ||
+          (prevState.timerEnabled && !nextState.timerEnabled) ||
+          nextState.timerResetSeq !== prevState.timerResetSeq ||
+          nextState.config !== prevState.config ||
+          nextState.rounds !== prevState.rounds
+        ) {
+          pendingTimeUpFeedbackRef.current = false;
+        }
+      },
+    );
+
     const flushPendingTimeUpFeedback = (): void => {
       if (!pendingTimeUpFeedbackRef.current) {
         return;
@@ -318,6 +337,7 @@ export function AppShell() {
 
     return () => {
       pendingTimeUpFeedbackRef.current = false;
+      unsubscribeStore();
 
       if (typeof document !== 'undefined') {
         document.removeEventListener(

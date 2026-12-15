@@ -1221,7 +1221,46 @@ describe('sessionStore', () => {
     expect(rehydrated.playedRoundIndices).toEqual([0, 2]);
     expect(rehydrated.timerRunning).toBe(false);
     expect(rehydrated.timerEndsAt).toBeNull();
+    expect(rehydrated.timerResetSeq).toBe(0);
     expect(rehydrated.previousSessionBackup).toBeNull();
+  });
+
+  it('increments transient timerResetSeq on resetTimer(0) without persisting it', async () => {
+    useSessionStore.setState({
+      timerRemainingSeconds: 0,
+      timerRunning: false,
+      timerEndsAt: null,
+    });
+
+    const initialSeq = useSessionStore.getState().timerResetSeq;
+
+    useSessionStore.getState().resetTimer(0);
+
+    const firstResetState = useSessionStore.getState();
+
+    expect(firstResetState.timerRemainingSeconds).toBe(0);
+    expect(firstResetState.timerRunning).toBe(false);
+    expect(firstResetState.timerResetSeq).toBe(initialSeq + 1);
+
+    useSessionStore.getState().resetTimer(0);
+
+    const secondResetState = useSessionStore.getState();
+
+    expect(secondResetState.timerRemainingSeconds).toBe(0);
+    expect(secondResetState.timerResetSeq).toBe(initialSeq + 2);
+
+    const rawStored = localStorage.getItem(SESSION_STORAGE_KEY);
+
+    expect(rawStored).not.toBeNull();
+    expect(rawStored).not.toContain('timerResetSeq');
+
+    useSessionStore.setState({
+      ...createInitialSessionState(),
+      timerResetSeq: 99,
+    });
+    await useSessionStore.persist.rehydrate();
+
+    expect(useSessionStore.getState().timerResetSeq).toBe(0);
   });
 
   it('locks rounds 0..currentRoundIndex-1 when importing an unscored shared session', () => {
