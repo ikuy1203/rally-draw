@@ -10,6 +10,7 @@ export interface BottomSheetProps {
   readonly headerRight?: ReactNode;
   readonly hideHeader?: boolean;
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
+  readonly closeButtonRef?: RefObject<HTMLButtonElement | null>;
   readonly onEscapeKeyDown?: Dialog.DialogContentProps['onEscapeKeyDown'];
   readonly onCloseAutoFocus?: Dialog.DialogContentProps['onCloseAutoFocus'];
   readonly children: ReactNode;
@@ -23,6 +24,7 @@ export function BottomSheet({
   headerRight,
   hideHeader = false,
   returnFocusRef,
+  closeButtonRef,
   onEscapeKeyDown,
   onCloseAutoFocus,
   children,
@@ -114,6 +116,7 @@ export function BottomSheet({
 
               <Dialog.Close asChild>
                 <button
+                  ref={closeButtonRef}
                   type="button"
                   aria-label="閉じる"
                   className="transition-fast bg-surface-subtle text-ink-primary hover:bg-border-subtle/60 focus-visible:outline-primary inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"

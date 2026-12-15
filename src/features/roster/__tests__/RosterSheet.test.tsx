@@ -51,6 +51,7 @@ describe('RosterSheet', () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
   });
 
   it('renders sheet header, active count pill, game counts, and hides tiers & reset button by default', () => {
@@ -204,6 +205,8 @@ describe('RosterSheet', () => {
     const player1Input = screen.getByLabelText('#1 の名前');
     const closeBtn = screen.getByRole('button', { name: '閉じる' });
 
+    expect(screen.getByLabelText('途中参加の名前')).toBeDisabled();
+
     await user.clear(player1Input);
     await user.type(player1Input, '佐藤');
     expect(player1Input).toHaveFocus();
@@ -226,6 +229,142 @@ describe('RosterSheet', () => {
 
     expect(player1Input).toHaveValue('メンバー 1');
     expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+  });
+
+  it('falls back focus to the dialog container at MAX_PLAYERS when close button focus is unavailable', async () => {
+    const user = userEvent.setup();
+
+    while (useSessionStore.getState().players.length < MAX_PLAYERS) {
+      useSessionStore.getState().addPlayer('');
+    }
+
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+    const closeBtn = screen.getByRole('button', { name: '閉じる' });
+    const dialog = screen.getByRole('dialog');
+
+    expect(screen.getByLabelText('途中参加の名前')).toBeDisabled();
+
+    await user.clear(player1Input);
+    await user.type(player1Input, '佐藤');
+    expect(player1Input).toHaveFocus();
+
+    vi.spyOn(closeBtn, 'focus').mockImplementation(() => undefined);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: '名前を初期状態に戻す' }),
+    );
+
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(
+      screen.queryByRole('button', { name: '名前を初期状態に戻す' }),
+    ).not.toBeInTheDocument();
+    expect(dialog).toHaveFocus();
+
+    await user.click(player1Input);
+    await user.tab();
+
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+  });
+
+  it('falls back to blurring active player name input when all focus targets fail', async () => {
+    const user = userEvent.setup();
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+
+    await user.clear(player1Input);
+    await user.type(player1Input, '佐藤');
+    expect(player1Input).toHaveFocus();
+
+    const focusSpy = vi
+      .spyOn(HTMLElement.prototype, 'focus')
+      .mockImplementation(() => undefined);
+    const blurSpy = vi.spyOn(player1Input, 'blur');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: '名前を初期状態に戻す' }),
+    );
+
+    expect(blurSpy).toHaveBeenCalledTimes(1);
+    expect(player1Input).not.toHaveFocus();
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(
+      screen.queryByRole('button', { name: '名前を初期状態に戻す' }),
+    ).not.toBeInTheDocument();
+
+    focusSpy.mockRestore();
+
+    await user.click(player1Input);
+    await user.tab();
+
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+  });
+
+  it('resets multiple customized players simultaneously while focused input holds whitespace-only text', async () => {
+    const user = userEvent.setup();
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
+    useSessionStore.getState().updatePlayer('p2', { name: '鈴木' });
+
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+    const player2Input = screen.getByLabelText('#2 の名前');
+    const addInput = screen.getByLabelText('途中参加の名前');
+
+    await user.click(player1Input);
+    fireEvent.change(player1Input, { target: { value: '   ' } });
+
+    expect(player1Input).toHaveFocus();
+    expect(player1Input).toHaveValue('   ');
+    expect(player2Input).toHaveValue('鈴木');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: '名前を初期状態に戻す' }),
+    );
+
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+    expect(useSessionStore.getState().players[1]?.name).toBe('メンバー 2');
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(player2Input).toHaveValue('メンバー 2');
+    expect(
+      screen.queryByRole('button', { name: '名前を初期状態に戻す' }),
+    ).not.toBeInTheDocument();
+    expect(addInput).toHaveFocus();
+  });
+
+  it('resets multiple customized players simultaneously while another input is actively edited', async () => {
+    const user = userEvent.setup();
+    useSessionStore.getState().updatePlayer('p2', { name: '鈴木' });
+
+    render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+    const player2Input = screen.getByLabelText('#2 の名前');
+    const addInput = screen.getByLabelText('途中参加の名前');
+
+    await user.clear(player1Input);
+    await user.type(player1Input, '佐藤');
+    expect(player1Input).toHaveFocus();
+    expect(player2Input).toHaveValue('鈴木');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: '名前を初期状態に戻す' }),
+    );
+
+    expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
+    expect(useSessionStore.getState().players[1]?.name).toBe('メンバー 2');
+    expect(player1Input).toHaveValue('メンバー 1');
+    expect(player2Input).toHaveValue('メンバー 2');
+    expect(
+      screen.queryByRole('button', { name: '名前を初期状態に戻す' }),
+    ).not.toBeInTheDocument();
+    expect(addInput).toHaveFocus();
   });
 
   it('ignores Enter and Escape during IME composition and reverts character-by-character clearing to pre-edit name on blur', async () => {
@@ -564,6 +703,9 @@ describe('RosterSheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(useSessionStore.getState().players[0]?.name).toBe('佐藤');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メンバー' })).toHaveFocus();
+    });
   });
 
   it('preserves valid non-empty player name edits when closing RosterSheet without prior blur', async () => {
@@ -586,5 +728,61 @@ describe('RosterSheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(useSessionStore.getState().players[0]?.name).toBe('鈴木');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'メンバー' })).toHaveFocus();
+    });
+  });
+
+  it('flushes active player name input onBlur before dismissing RosterSheet via overlay interaction without prior blur', async () => {
+    const user = userEvent.setup();
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
+
+    let nameAtClose: string | undefined;
+    const onOpenChange = vi.fn((nextOpen: boolean) => {
+      if (!nextOpen) {
+        nameAtClose = useSessionStore.getState().players[0]?.name;
+      }
+    });
+
+    render(<ControlledRosterSheet onOpenChange={onOpenChange} />);
+
+    const triggerBtn = screen.getByRole('button', { name: 'メンバー' });
+
+    await user.click(triggerBtn);
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+
+    await user.click(player1Input);
+    fireEvent.change(player1Input, { target: { value: '佐' } });
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐');
+
+    fireEvent.change(player1Input, { target: { value: '   ' } });
+    expect(player1Input).toHaveFocus();
+    expect(player1Input).toHaveValue('   ');
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐');
+
+    const dialog = screen.getByRole('dialog');
+    const overlay = dialog.previousElementSibling;
+
+    expect(overlay).toBeInstanceOf(HTMLElement);
+    expect(overlay).toHaveAttribute('data-state', 'open');
+
+    if (!(overlay instanceof HTMLElement)) {
+      throw new Error('Expected BottomSheet overlay element');
+    }
+
+    fireEvent.pointerDown(overlay, { button: 0 });
+    expect(player1Input).toHaveFocus();
+
+    fireEvent.click(overlay);
+
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(triggerBtn).toHaveFocus();
+    });
+
+    expect(nameAtClose).toBe('佐藤');
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐藤');
   });
 });
