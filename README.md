@@ -80,7 +80,7 @@ pnpm typecheck
 pnpm lint
 pnpm format:check
 
-# Run Prettier formatting and ESLint auto-fix together
+# Run ESLint auto-fix and Prettier formatting together
 pnpm fix
 
 pnpm design:lint

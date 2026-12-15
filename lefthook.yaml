@@ -1,11 +1,13 @@
 pre-commit:
-  parallel: true
+  piped: true
   commands:
     eslint:
+      priority: 1
       glob: '*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'
-      run: pnpm exec eslint {staged_files} --fix --quiet
+      run: pnpm exec eslint {staged_files} --fix --max-warnings=0 --no-warn-ignored
       stage_fixed: true
     prettier:
+      priority: 2
       glob: '*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,html,css,scss,sass,less,json,jsonc,yaml,yml,graphql,md,mdx}'
       exclude:
         - '**/*.min.js'
