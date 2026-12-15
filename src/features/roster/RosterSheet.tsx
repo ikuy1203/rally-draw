@@ -12,6 +12,12 @@ export interface RosterSheetProps {
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
+function isPlayerNameInput(element: Element | null): element is HTMLElement {
+  return (
+    element instanceof HTMLElement && element.dataset.playerNameInput === 'true'
+  );
+}
+
 export function RosterSheet({
   open,
   onOpenChange,
@@ -51,18 +57,30 @@ export function RosterSheet({
     );
   }, [players, rounds]);
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      const activeEl = document.activeElement;
+
+      if (
+        isPlayerNameInput(activeEl) &&
+        rosterListRef.current?.contains(activeEl)
+      ) {
+        // Flush PlayerRow's onBlur before BottomSheet unmounts it so
+        // Safari/touch/AT closes revert empty edits to preEditNameRef.
+        activeEl.blur();
+      }
+    }
+
+    onOpenChange(nextOpen);
+  };
+
   return (
     <BottomSheet
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       returnFocusRef={returnFocusRef}
       onEscapeKeyDown={(event) => {
-        const activeEl = document.activeElement;
-
-        if (
-          activeEl instanceof HTMLElement &&
-          activeEl.dataset.playerNameInput === 'true'
-        ) {
+        if (isPlayerNameInput(document.activeElement)) {
           event.preventDefault();
         }
       }}
@@ -125,10 +143,7 @@ export function RosterSheet({
 
                 const activeEl = document.activeElement;
 
-                if (
-                  activeEl instanceof HTMLElement &&
-                  activeEl.dataset.playerNameInput === 'true'
-                ) {
+                if (isPlayerNameInput(activeEl)) {
                   activeEl.blur();
                 }
 
