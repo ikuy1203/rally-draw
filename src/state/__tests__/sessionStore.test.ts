@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { evaluateFairness, MAX_PLAYERS, type Round } from '@/domain';
+import {
+  calculatePlayerStats,
+  evaluateFairness,
+  MAX_PLAYERS,
+  type Round,
+} from '@/domain';
 import {
   COPY,
   formatCourtName,
@@ -2324,6 +2329,331 @@ describe('sessionStore', () => {
 
     expect(partialFairness.gamesSpread).toBeLessThanOrEqual(1);
     expect(partialFairness.minGames).toBeGreaterThanOrEqual(7);
+  });
+
+  it('clears or recomputes gamesOffset for unpaused players when clearMatchScore unlocks future rounds', () => {
+    // 1. nextLockedCount === 0: original player paused -> future lock -> unpaused -> cleared back to 0 locked rounds
+    useSessionStore.getState().updateSetup({ playerCount: 9 });
+    useSessionStore.getState().togglePlayerActive('p1');
+    useSessionStore.getState().setRound(4);
+    const jumpedMatch = useSessionStore.getState().rounds[4]?.matches[0];
+
+    expect(jumpedMatch).toBeDefined();
+
+    if (!jumpedMatch) {
+      return;
+    }
+
+    useSessionStore.getState().recordMatchScore(4, jumpedMatch.matchId, 21, 15);
+    useSessionStore.getState().togglePlayerActive('p1');
+
+    const beforeZeroClear = useSessionStore
+      .getState()
+      .players.find((p) => p.id === 'p1');
+
+    expect(beforeZeroClear?.active).toBe(true);
+    expect(beforeZeroClear?.joinedAtRound).toBe(5);
+    expect(beforeZeroClear?.gamesOffset).toBe(5);
+
+    useSessionStore.getState().clearMatchScore(4, jumpedMatch.matchId);
+
+    const afterUnlockZero = useSessionStore.getState();
+    const cleanedZero = afterUnlockZero.players.find((p) => p.id === 'p1');
+
+    expect(afterUnlockZero.playedRoundIndices).toEqual([]);
+    expect(
+      getLockedRoundsCount(
+        afterUnlockZero.rounds,
+        afterUnlockZero.playedRoundIndices,
+      ),
+    ).toBe(0);
+    expect(cleanedZero?.joinedAtRound).toBeUndefined();
+    expect(cleanedZero?.gamesOffset).toBeUndefined();
+    expect(cleanedZero ? 'joinedAtRound' in cleanedZero : true).toBe(false);
+    expect(cleanedZero ? 'gamesOffset' in cleanedZero : true).toBe(false);
+
+    useSessionStore.getState().reshuffle();
+    const postZeroReshuffle = useSessionStore.getState();
+    const zeroStats = calculatePlayerStats(
+      postZeroReshuffle.players,
+      postZeroReshuffle.rounds,
+    );
+    const p1ZeroStats = zeroStats.find((s) => s.playerId === 'p1');
+    const zeroFairness = evaluateFairness(
+      postZeroReshuffle.players,
+      postZeroReshuffle.rounds,
+      postZeroReshuffle.config.mode,
+    );
+
+    expect(zeroFairness.gamesSpread).toBeLessThanOrEqual(1);
+    expect(zeroFairness.maxGames - zeroFairness.minGames).toBeLessThanOrEqual(
+      1,
+    );
+    expect(zeroFairness.minGames).toBeGreaterThanOrEqual(8);
+    expect(p1ZeroStats?.gamesScheduled).toBeGreaterThanOrEqual(8);
+
+    // 2. nextLockedCount > 0 (played Round 0): strips stale offset when recomputedOffset === 0
+    useSessionStore.getState().resetSession();
+    const r0m0Played = useSessionStore.getState().rounds[0]?.matches[0];
+
+    expect(r0m0Played).toBeDefined();
+
+    if (!r0m0Played) {
+      return;
+    }
+
+    useSessionStore.getState().recordMatchScore(0, r0m0Played.matchId, 21, 14);
+    useSessionStore.getState().togglePlayerActive('p1');
+    useSessionStore.getState().setRound(4);
+    const r4m0Played = useSessionStore.getState().rounds[4]?.matches[0];
+
+    expect(r4m0Played).toBeDefined();
+
+    if (!r4m0Played) {
+      return;
+    }
+
+    useSessionStore.getState().recordMatchScore(4, r4m0Played.matchId, 21, 12);
+    useSessionStore.getState().togglePlayerActive('p1');
+
+    const beforePlayedUnlock = useSessionStore
+      .getState()
+      .players.find((p) => p.id === 'p1');
+
+    expect(beforePlayedUnlock?.joinedAtRound).toBe(5);
+    expect(beforePlayedUnlock?.gamesOffset).toBe(2);
+
+    useSessionStore.getState().clearMatchScore(4, r4m0Played.matchId);
+
+    const afterPlayedUnlock = useSessionStore.getState();
+    const cleanedPlayed = afterPlayedUnlock.players.find((p) => p.id === 'p1');
+
+    expect(afterPlayedUnlock.playedRoundIndices).toEqual([0]);
+    expect(cleanedPlayed?.joinedAtRound).toBeUndefined();
+    expect(cleanedPlayed?.gamesOffset).toBeUndefined();
+    expect(cleanedPlayed ? 'joinedAtRound' in cleanedPlayed : true).toBe(false);
+    expect(cleanedPlayed ? 'gamesOffset' in cleanedPlayed : true).toBe(false);
+
+    useSessionStore.getState().reshuffle();
+    useSessionStore.getState().addPlayer('After Unlock');
+    const postPlayedRosterChange = useSessionStore.getState();
+    const playedStats = calculatePlayerStats(
+      postPlayedRosterChange.players,
+      postPlayedRosterChange.rounds,
+    );
+    const p1Stats = playedStats.find((s) => s.playerId === 'p1');
+    const playedFairness = evaluateFairness(
+      postPlayedRosterChange.players,
+      postPlayedRosterChange.rounds,
+      postPlayedRosterChange.config.mode,
+    );
+
+    expect(playedFairness.gamesSpread).toBeLessThanOrEqual(1);
+    expect(playedFairness.minGames).toBe(8);
+    expect(
+      playedFairness.maxGames - playedFairness.minGames,
+    ).toBeLessThanOrEqual(1);
+    expect(p1Stats?.gamesScheduled).toBe(9);
+
+    // 3. nextLockedCount > 0 (missed Round 0): recomputes gamesOffset against remaining locked rounds
+    useSessionStore.getState().resetSession();
+    useSessionStore.getState().updateSetup({ playerCount: 9 });
+    useSessionStore.getState().togglePlayerActive('p1');
+
+    const r0m0Missed = useSessionStore.getState().rounds[0]?.matches[0];
+
+    expect(r0m0Missed).toBeDefined();
+
+    if (!r0m0Missed) {
+      return;
+    }
+
+    useSessionStore.getState().recordMatchScore(0, r0m0Missed.matchId, 21, 16);
+    useSessionStore.getState().setRound(4);
+    const r4m0Missed = useSessionStore.getState().rounds[4]?.matches[0];
+
+    expect(r4m0Missed).toBeDefined();
+
+    if (!r4m0Missed) {
+      return;
+    }
+
+    useSessionStore.getState().recordMatchScore(4, r4m0Missed.matchId, 21, 13);
+    useSessionStore.getState().togglePlayerActive('p1');
+
+    const beforeMissedUnlock = useSessionStore
+      .getState()
+      .players.find((p) => p.id === 'p1');
+
+    expect(beforeMissedUnlock?.joinedAtRound).toBe(5);
+    expect(beforeMissedUnlock?.gamesOffset).toBe(5);
+
+    useSessionStore.getState().clearMatchScore(4, r4m0Missed.matchId);
+
+    const afterMissedUnlock = useSessionStore.getState();
+    const cleanedMissed = afterMissedUnlock.players.find((p) => p.id === 'p1');
+
+    expect(afterMissedUnlock.playedRoundIndices).toEqual([0]);
+    expect(cleanedMissed?.joinedAtRound).toBe(1);
+    expect(cleanedMissed?.gamesOffset).toBe(1);
+
+    useSessionStore.getState().reshuffle();
+    const postMissedReshuffle = useSessionStore.getState();
+    const missedFairness = evaluateFairness(
+      postMissedReshuffle.players,
+      postMissedReshuffle.rounds,
+      postMissedReshuffle.config.mode,
+    );
+
+    expect(missedFairness.gamesSpread).toBeLessThanOrEqual(1);
+    expect(missedFairness.minGames).toBeGreaterThanOrEqual(7);
+
+    // 4a. Unpaused player does not skew baselinePlayers for co-occurring late joiners
+    useSessionStore.getState().resetSession();
+    useSessionStore.getState().updateSetup({
+      mode: 'singles',
+      playerCount: 4,
+      courtCount: 1,
+    });
+
+    const singlesR0 = useSessionStore.getState().rounds[0];
+    const singlesR0Match = singlesR0?.matches[0];
+    const restingId = singlesR0?.restingPlayerIds[0];
+
+    expect(singlesR0Match).toBeDefined();
+    expect(restingId).toBeDefined();
+
+    if (!singlesR0Match || !restingId) {
+      return;
+    }
+
+    useSessionStore
+      .getState()
+      .recordMatchScore(0, singlesR0Match.matchId, 21, 17);
+    useSessionStore.getState().togglePlayerActive(restingId);
+    useSessionStore.getState().setRound(4);
+    const singlesR4Match = useSessionStore.getState().rounds[4]?.matches[0];
+
+    expect(singlesR4Match).toBeDefined();
+
+    if (!singlesR4Match) {
+      return;
+    }
+
+    useSessionStore
+      .getState()
+      .recordMatchScore(4, singlesR4Match.matchId, 21, 11);
+    useSessionStore.getState().togglePlayerActive(restingId);
+
+    // Pause all other original players so only the inflated unpaused player would remain active in baselinePlayers
+    for (const p of useSessionStore.getState().players) {
+      if (p.id !== restingId && p.active) {
+        useSessionStore.getState().togglePlayerActive(p.id);
+      }
+    }
+
+    useSessionStore.getState().addPlayer('Co-occurring Late');
+    useSessionStore.getState().clearMatchScore(4, singlesR4Match.matchId);
+
+    const afterSkewCheck = useSessionStore.getState();
+    const unpausedResting = afterSkewCheck.players.find(
+      (p) => p.id === restingId,
+    );
+    const coOccurringLate = afterSkewCheck.players.find(
+      (p) => p.name === 'Co-occurring Late',
+    );
+
+    expect(unpausedResting?.joinedAtRound).toBeUndefined();
+    expect(unpausedResting?.gamesOffset).toBeUndefined();
+    expect(coOccurringLate?.joinedAtRound).toBeUndefined();
+    expect(coOccurringLate?.gamesOffset).toBeUndefined();
+
+    // 4b. Unpaused player who is paused again before clear still has stale metadata stripped
+    useSessionStore.getState().resetSession();
+    useSessionStore.getState().togglePlayerActive('p1');
+    useSessionStore.getState().setRound(4);
+    const pausedAgainMatch = useSessionStore.getState().rounds[4]?.matches[0];
+
+    expect(pausedAgainMatch).toBeDefined();
+
+    if (!pausedAgainMatch) {
+      return;
+    }
+
+    useSessionStore
+      .getState()
+      .recordMatchScore(4, pausedAgainMatch.matchId, 21, 15);
+    useSessionStore.getState().togglePlayerActive('p1');
+    useSessionStore.getState().togglePlayerActive('p1');
+    useSessionStore.getState().clearMatchScore(4, pausedAgainMatch.matchId);
+
+    const afterPausedAgainClear = useSessionStore
+      .getState()
+      .players.find((p) => p.id === 'p1');
+
+    expect(afterPausedAgainClear?.active).toBe(false);
+    expect(afterPausedAgainClear?.joinedAtRound).toBeUndefined();
+    expect(afterPausedAgainClear?.gamesOffset).toBeUndefined();
+    expect(
+      afterPausedAgainClear ? 'joinedAtRound' in afterPausedAgainClear : true,
+    ).toBe(false);
+    expect(
+      afterPausedAgainClear ? 'gamesOffset' in afterPausedAgainClear : true,
+    ).toBe(false);
+
+    useSessionStore.getState().togglePlayerActive('p1');
+    const afterReEnable = useSessionStore
+      .getState()
+      .players.find((p) => p.id === 'p1');
+
+    expect(afterReEnable?.active).toBe(true);
+    expect(afterReEnable?.joinedAtRound).toBeUndefined();
+    expect(afterReEnable?.gamesOffset).toBeUndefined();
+
+    // 4c. Preserves legitimate earlier unpause offset when unlocking only later jumped rounds
+    useSessionStore.getState().resetSession();
+    useSessionStore.getState().updateSetup({ playerCount: 9 });
+    useSessionStore.getState().togglePlayerActive('p1');
+
+    const earlyR0 = useSessionStore.getState().rounds[0]?.matches[0];
+
+    if (earlyR0) {
+      useSessionStore.getState().recordMatchScore(0, earlyR0.matchId, 21, 15);
+    }
+
+    useSessionStore.getState().togglePlayerActive('p1');
+
+    const earlyR1 = useSessionStore.getState().rounds[1]?.matches[0];
+
+    if (earlyR1) {
+      useSessionStore.getState().recordMatchScore(1, earlyR1.matchId, 21, 18);
+    }
+
+    useSessionStore.getState().setRound(5);
+    const jumpedR5 = useSessionStore.getState().rounds[5]?.matches[0];
+
+    expect(jumpedR5).toBeDefined();
+
+    if (!jumpedR5) {
+      return;
+    }
+
+    useSessionStore.getState().recordMatchScore(5, jumpedR5.matchId, 21, 10);
+    useSessionStore.getState().addPlayer('Later Joiner');
+    useSessionStore.getState().clearMatchScore(5, jumpedR5.matchId);
+
+    const afterEarlierPreserved = useSessionStore.getState();
+    const earlierP1 = afterEarlierPreserved.players.find((p) => p.id === 'p1');
+    const laterJoiner = afterEarlierPreserved.players.find(
+      (p) => p.name === 'Later Joiner',
+    );
+
+    expect(afterEarlierPreserved.playedRoundIndices).toEqual([0, 1]);
+    expect(earlierP1?.joinedAtRound).toBe(1);
+    expect(earlierP1?.gamesOffset).toBe(1);
+    expect(laterJoiner?.joinedAtRound).toBe(2);
+    // With 9 active players on 2 courts (8 slots), one baseline player rests in Round 1, yielding minActiveEffective = 1
+    expect(laterJoiner?.gamesOffset).toBe(1);
   });
 
   it('strips stale joinedAtRound and gamesOffset on generateSchedule fallback in sanitizePersistedState and importSharedSession while keeping seed-only score overlays', async () => {

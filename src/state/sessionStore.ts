@@ -1754,6 +1754,7 @@ export const useSessionStore = create<SessionStore>()(
           );
           const nextActive = !targetPlayer.active;
           let nextGamesOffset = targetPlayer.gamesOffset;
+          let nextJoinedAtRound = targetPlayer.joinedAtRound;
 
           if (nextActive && lockedRounds.length > 0) {
             const otherActive = state.players.filter(
@@ -1778,6 +1779,9 @@ export const useSessionStore = create<SessionStore>()(
                   MAX_GAMES_OFFSET,
                   minActiveEffective - scheduledInLocked,
                 );
+                // Anchor the catch-up offset to lockedRounds.length so future-round
+                // unlocks in clearMatchScore and rewound share imports handle it consistently.
+                nextJoinedAtRound = lockedRounds.length;
               }
             }
           }
@@ -1787,18 +1791,34 @@ export const useSessionStore = create<SessionStore>()(
               return player;
             }
 
-            if (nextGamesOffset !== undefined) {
-              return {
-                ...player,
-                active: nextActive,
-                gamesOffset: nextGamesOffset,
-              };
-            }
-
-            return {
-              ...player,
+            const updated: {
+              id: string;
+              number: number;
+              name: string;
+              tier?: SkillTier;
+              active: boolean;
+              joinedAtRound?: number;
+              gamesOffset?: number;
+            } = {
+              id: player.id,
+              number: player.number,
+              name: player.name,
               active: nextActive,
             };
+
+            if (player.tier !== undefined) {
+              updated.tier = player.tier;
+            }
+
+            if (nextJoinedAtRound !== undefined) {
+              updated.joinedAtRound = nextJoinedAtRound;
+            }
+
+            if (nextGamesOffset !== undefined) {
+              updated.gamesOffset = nextGamesOffset;
+            }
+
+            return updated;
           });
 
           const nextRounds = regenerateRemainingRounds(
@@ -1998,47 +2018,53 @@ export const useSessionStore = create<SessionStore>()(
           let nextPlayers = state.players;
 
           if (shouldUnlockFutureRound && nextLockedCount < prevLockedCount) {
-            const hasStaleJoiner = state.players.some(
-              (player) => (player.joinedAtRound ?? 0) > nextLockedCount,
-            );
+            if (nextLockedCount === 0) {
+              const hasJoinOrOffsetMetadata = state.players.some(
+                (player) =>
+                  player.joinedAtRound !== undefined ||
+                  player.gamesOffset !== undefined,
+              );
 
-            if (hasStaleJoiner) {
-              if (nextLockedCount === 0) {
-                nextPlayers = state.players.map((player) =>
-                  (player.joinedAtRound ?? 0) > 0
-                    ? stripPlayerJoinMetadata(player)
-                    : player,
-                );
-              } else {
-                const baselinePlayers = state.players.filter(
-                  (player) => (player.joinedAtRound ?? 0) <= nextLockedCount,
-                );
-                const minActiveEffective = computeMinActiveEffectiveGames(
-                  baselinePlayers,
+              if (hasJoinOrOffsetMetadata) {
+                nextPlayers = state.players.map(stripPlayerJoinMetadata);
+              }
+            } else if (
+              state.players.some(
+                (player) => (player.joinedAtRound ?? 0) > nextLockedCount,
+              )
+            ) {
+              const baselinePlayers = state.players.filter(
+                (player) => (player.joinedAtRound ?? 0) <= nextLockedCount,
+              );
+              const minActiveEffective = computeMinActiveEffectiveGames(
+                baselinePlayers,
+                nextLockedRounds,
+              );
+
+              nextPlayers = state.players.map((player) => {
+                if ((player.joinedAtRound ?? 0) <= nextLockedCount) {
+                  return player;
+                }
+
+                const scheduledInLocked = countScheduledGamesForPlayer(
+                  player.id,
                   nextLockedRounds,
                 );
+                const recomputedOffset = Math.min(
+                  MAX_GAMES_OFFSET,
+                  Math.max(0, minActiveEffective - scheduledInLocked),
+                );
 
-                nextPlayers = state.players.map((player) => {
-                  if ((player.joinedAtRound ?? 0) <= nextLockedCount) {
-                    return player;
-                  }
+                if (recomputedOffset === 0) {
+                  return stripPlayerJoinMetadata(player);
+                }
 
-                  const scheduledInLocked = countScheduledGamesForPlayer(
-                    player.id,
-                    nextLockedRounds,
-                  );
-                  const recomputedOffset = Math.min(
-                    MAX_GAMES_OFFSET,
-                    Math.max(0, minActiveEffective - scheduledInLocked),
-                  );
-
-                  return {
-                    ...player,
-                    joinedAtRound: nextLockedCount,
-                    gamesOffset: recomputedOffset,
-                  };
-                });
-              }
+                return {
+                  ...player,
+                  joinedAtRound: nextLockedCount,
+                  gamesOffset: recomputedOffset,
+                };
+              });
             }
           }
 
