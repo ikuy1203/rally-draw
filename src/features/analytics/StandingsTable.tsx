@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { Trophy } from 'lucide-react';
 import type { Player, PlayerStats } from '@/domain';
 import { cn } from '@/shared/lib/cn';
@@ -92,26 +91,31 @@ function getPointDiffClass(pointDiff: number): string {
   return 'text-ink-secondary';
 }
 
+function buildSortedStandings(
+  players: readonly Player[],
+  playerStats: readonly PlayerStats[],
+): StandingEntry[] {
+  const statsByPlayerId = new Map(playerStats.map((s) => [s.playerId, s]));
+
+  const entries: StandingEntry[] = players.map((player) => ({
+    player,
+    stats: statsByPlayerId.get(player.id) ?? {
+      playerId: player.id,
+      ...EMPTY_STATS,
+    },
+  }));
+
+  entries.sort(compareStandings);
+
+  return entries;
+}
+
 export function StandingsTable({
   players,
   playerStats,
   roundsCount,
 }: StandingsTableProps) {
-  const sortedStandings = useMemo(() => {
-    const statsByPlayerId = new Map(playerStats.map((s) => [s.playerId, s]));
-
-    const entries: StandingEntry[] = players.map((player) => ({
-      player,
-      stats: statsByPlayerId.get(player.id) ?? {
-        playerId: player.id,
-        ...EMPTY_STATS,
-      },
-    }));
-
-    entries.sort(compareStandings);
-
-    return entries;
-  }, [players, playerStats]);
+  const sortedStandings = buildSortedStandings(players, playerStats);
 
   const hasDraws = sortedStandings.some(({ stats }) => stats.draws > 0);
 

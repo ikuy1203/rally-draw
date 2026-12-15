@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { FairnessMetrics, MatchMode, Player, PlayerStats } from '@/domain';
 import { cn } from '@/shared/lib/cn';
@@ -10,6 +9,40 @@ export interface FairnessSummaryCardProps {
   readonly playerStats: readonly PlayerStats[];
   readonly roundsCount: number;
   readonly mode: MatchMode;
+}
+
+function buildPlayerBars(
+  players: readonly Player[],
+  playerStats: readonly PlayerStats[],
+  roundsCount: number,
+) {
+  const statsById = new Map(playerStats.map((s) => [s.playerId, s]));
+  const orderedPlayers = [...players].sort((a, b) => a.number - b.number);
+  const hasDetailedLabels = orderedPlayers.some(
+    (player) => !isDefaultPlayerLabel(player) || !player.active,
+  );
+
+  let scaleMax = Math.max(1, roundsCount);
+
+  for (const stat of playerStats) {
+    scaleMax = Math.max(scaleMax, stat.gamesScheduled + stat.restCount);
+  }
+
+  return {
+    scaleMax,
+    hasDetailedLabels,
+    rows: orderedPlayers.map((player) => {
+      const stat = statsById.get(player.id);
+      const gamesScheduled = stat?.gamesScheduled ?? 0;
+      const restCount = stat?.restCount ?? 0;
+
+      return {
+        player,
+        gamesScheduled,
+        restCount,
+      };
+    }),
+  };
 }
 
 export function FairnessSummaryCard({
@@ -51,35 +84,7 @@ export function FairnessSummaryCard({
     ? `実出場 ${fairness.minGames}〜${fairness.maxGames}試合`
     : `${fairness.minGames}〜${fairness.maxGames}試合`;
 
-  const playerBars = useMemo(() => {
-    const statsById = new Map(playerStats.map((s) => [s.playerId, s]));
-    const orderedPlayers = [...players].sort((a, b) => a.number - b.number);
-    const hasDetailedLabels = orderedPlayers.some(
-      (player) => !isDefaultPlayerLabel(player) || !player.active,
-    );
-
-    let scaleMax = Math.max(1, roundsCount);
-
-    for (const stat of playerStats) {
-      scaleMax = Math.max(scaleMax, stat.gamesScheduled + stat.restCount);
-    }
-
-    return {
-      scaleMax,
-      hasDetailedLabels,
-      rows: orderedPlayers.map((player) => {
-        const stat = statsById.get(player.id);
-        const gamesScheduled = stat?.gamesScheduled ?? 0;
-        const restCount = stat?.restCount ?? 0;
-
-        return {
-          player,
-          gamesScheduled,
-          restCount,
-        };
-      }),
-    };
-  }, [players, playerStats, roundsCount]);
+  const playerBars = buildPlayerBars(players, playerStats, roundsCount);
 
   return (
     <section aria-labelledby="fairness-heading" className="flex flex-col gap-4">

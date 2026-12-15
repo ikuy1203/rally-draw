@@ -2160,7 +2160,7 @@ export const useSessionStore = create<SessionStore>()(
       },
 
       importSharedSession: (encodedOrSnapshot) => {
-        let snapshot: SharedSessionSnapshot | null = null;
+        let snapshot: SharedSessionSnapshot | null;
 
         if (typeof encodedOrSnapshot === 'string') {
           snapshot = decodeSessionShare(encodedOrSnapshot);

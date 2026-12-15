@@ -4,13 +4,13 @@ import {
   type RefObject,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Check, Copy, QrCode, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import type { Player, Round, SessionConfig } from '@/domain';
 import { normalizeAppBasePath } from '@/shared/lib/basePath';
 import {
   COPY,
@@ -70,6 +70,91 @@ class QrErrorBoundary extends Component<
   }
 }
 
+interface BuildShareUrlParams {
+  readonly open: boolean;
+  readonly config: SessionConfig;
+  readonly players: readonly Player[];
+  readonly currentRoundIndex: number;
+  readonly rounds: readonly Round[];
+}
+
+function buildShareUrl({
+  open,
+  config,
+  players,
+  currentRoundIndex,
+  rounds,
+}: BuildShareUrlParams): string {
+  if (!open) {
+    return '';
+  }
+
+  const snapshotPlayers: SharedPlayerSnapshot[] = players.map((player) => {
+    const compact: {
+      id: string;
+      number: number;
+      name: string;
+      tier?: SharedPlayerSnapshot['tier'];
+      active: boolean;
+      joinedAtRound?: number;
+      gamesOffset?: number;
+    } = {
+      id: player.id,
+      number: player.number,
+      name: player.name,
+      active: player.active,
+    };
+
+    if (player.tier !== undefined) {
+      compact.tier = player.tier;
+    }
+
+    if (player.joinedAtRound !== undefined) {
+      compact.joinedAtRound = player.joinedAtRound;
+    }
+
+    if (player.gamesOffset !== undefined) {
+      compact.gamesOffset = player.gamesOffset;
+    }
+
+    return compact;
+  });
+
+  try {
+    const encoded = encodeSessionShare({
+      config,
+      players: snapshotPlayers,
+      currentRoundIndex,
+      rounds,
+      scores: extractScoresFromRounds(rounds),
+    });
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const basePath = normalizeAppBasePath();
+
+    return `${origin}${basePath}/match?share=${encoded}`;
+  } catch {
+    return '';
+  }
+}
+
+async function writeClipboardText(text: string): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard ||
+    typeof navigator.clipboard.writeText !== 'function'
+  ) {
+    return false;
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function ShareSessionDialog({
   open,
   onOpenChange,
@@ -124,64 +209,17 @@ export function ShareSessionDialog({
     onOpenChange(nextOpen);
   };
 
-  const shareUrl = useMemo(() => {
-    if (!open) {
-      return '';
-    }
+  const shareUrl = buildShareUrl({
+    open,
+    config,
+    players,
+    currentRoundIndex,
+    rounds,
+  });
 
-    const snapshotPlayers: SharedPlayerSnapshot[] = players.map((player) => {
-      const compact: {
-        id: string;
-        number: number;
-        name: string;
-        tier?: SharedPlayerSnapshot['tier'];
-        active: boolean;
-        joinedAtRound?: number;
-        gamesOffset?: number;
-      } = {
-        id: player.id,
-        number: player.number,
-        name: player.name,
-        active: player.active,
-      };
-
-      if (player.tier !== undefined) {
-        compact.tier = player.tier;
-      }
-
-      if (player.joinedAtRound !== undefined) {
-        compact.joinedAtRound = player.joinedAtRound;
-      }
-
-      if (player.gamesOffset !== undefined) {
-        compact.gamesOffset = player.gamesOffset;
-      }
-
-      return compact;
-    });
-
-    try {
-      const encoded = encodeSessionShare({
-        config,
-        players: snapshotPlayers,
-        currentRoundIndex,
-        rounds,
-        scores: extractScoresFromRounds(rounds),
-      });
-      const origin =
-        typeof window !== 'undefined' ? window.location.origin : '';
-      const basePath = normalizeAppBasePath();
-
-      return `${origin}${basePath}/match?share=${encoded}`;
-    } catch {
-      return '';
-    }
-  }, [open, config, players, currentRoundIndex, rounds]);
-
-  const shareUrlByteLength = useMemo(
-    () => (shareUrl ? new TextEncoder().encode(shareUrl).length : 0),
-    [shareUrl],
-  );
+  const shareUrlByteLength = shareUrl
+    ? new TextEncoder().encode(shareUrl).length
+    : 0;
 
   const scheduleFeedbackReset = (): void => {
     if (feedbackTimerRef.current !== null) {
@@ -202,25 +240,10 @@ export function ShareSessionDialog({
       return;
     }
 
-    try {
-      if (
-        typeof navigator === 'undefined' ||
-        !navigator.clipboard ||
-        typeof navigator.clipboard.writeText !== 'function'
-      ) {
-        setCopyStatus('failed');
-        scheduleFeedbackReset();
+    const copied = await writeClipboardText(shareUrl);
 
-        return;
-      }
-
-      await navigator.clipboard.writeText(shareUrl);
-      setCopyStatus('copied');
-      scheduleFeedbackReset();
-    } catch {
-      setCopyStatus('failed');
-      scheduleFeedbackReset();
-    }
+    setCopyStatus(copied ? 'copied' : 'failed');
+    scheduleFeedbackReset();
   };
 
   const qrTooLongNotice = (

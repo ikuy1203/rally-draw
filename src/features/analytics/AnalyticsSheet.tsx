@@ -1,12 +1,11 @@
-import {
-  type KeyboardEvent,
-  type RefObject,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, type RefObject, useRef, useState } from 'react';
 import { Check, QrCode, Shuffle, X } from 'lucide-react';
-import { calculatePlayerStats, evaluateFairness } from '@/domain';
+import {
+  calculatePlayerStats,
+  type CourtMatch,
+  evaluateFairness,
+  type Round,
+} from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { BottomSheet, ScoreEntryModal } from '@/shared/ui';
 import { useSessionStore } from '@/state';
@@ -37,12 +36,51 @@ interface EditingTarget {
   readonly matchId: string;
 }
 
+function collectCompletedMatches(
+  rounds: readonly Round[],
+): CompletedMatchEntry[] {
+  const entries: CompletedMatchEntry[] = [];
+
+  for (const round of rounds) {
+    for (const match of round.matches) {
+      if (match.score !== undefined) {
+        entries.push({
+          roundIndex: round.roundIndex,
+          match,
+        });
+      }
+    }
+  }
+
+  return entries;
+}
+
+function findEditingMatch(
+  rounds: readonly Round[],
+  editingTarget: EditingTarget | null,
+): CourtMatch | null {
+  if (editingTarget === null) {
+    return null;
+  }
+
+  const round = rounds[editingTarget.roundIndex];
+
+  if (!round) {
+    return null;
+  }
+
+  return (
+    round.matches.find((match) => match.matchId === editingTarget.matchId) ??
+    null
+  );
+}
+
 export function AnalyticsSheet({
   open,
   onOpenChange,
   initialTab,
-  canReshuffle = true,
-  statusMessage = null,
+  canReshuffle,
+  statusMessage,
   returnFocusRef,
   onOpenShare,
   onReshuffle,
@@ -54,13 +92,15 @@ export function AnalyticsSheet({
   const clearMatchScore = useSessionStore((state) => state.clearMatchScore);
 
   const resolvedInitialTab: AnalyticsTab = initialTab ?? 'fairness';
+  const resolvedCanReshuffle = canReshuffle ?? true;
+  const resolvedStatusMessage = statusMessage ?? null;
   const [activeTab, setActiveTab] = useState<AnalyticsTab>(resolvedInitialTab);
   const [prevOpen, setPrevOpen] = useState(open);
   const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
   const [editingTarget, setEditingTarget] = useState<EditingTarget | null>(
     null,
   );
-  const tabRefs = useRef<Record<AnalyticsTab, HTMLButtonElement | null>>({
+  const tabMapRef = useRef<Record<AnalyticsTab, HTMLButtonElement | null>>({
     fairness: null,
     standings: null,
   });
@@ -108,57 +148,18 @@ export function AnalyticsSheet({
 
     event.preventDefault();
     setActiveTab(nextTab);
-    tabRefs.current[nextTab]?.focus();
+    tabMapRef.current[nextTab]?.focus();
   };
 
-  const playerStats = useMemo(
-    () => calculatePlayerStats(players, rounds),
-    [players, rounds],
-  );
+  const playerStats = calculatePlayerStats(players, rounds);
 
-  const fairness = useMemo(
-    () => evaluateFairness(players, rounds, config.mode),
-    [players, rounds, config.mode],
-  );
+  const fairness = evaluateFairness(players, rounds, config.mode);
 
-  const playerById = useMemo(
-    () => new Map(players.map((player) => [player.id, player])),
-    [players],
-  );
+  const playerById = new Map(players.map((player) => [player.id, player]));
 
-  const completedMatches = useMemo<CompletedMatchEntry[]>(() => {
-    const entries: CompletedMatchEntry[] = [];
+  const completedMatches = collectCompletedMatches(rounds);
 
-    for (const round of rounds) {
-      for (const match of round.matches) {
-        if (match.score !== undefined) {
-          entries.push({
-            roundIndex: round.roundIndex,
-            match,
-          });
-        }
-      }
-    }
-
-    return entries;
-  }, [rounds]);
-
-  const activeEditingMatch = useMemo(() => {
-    if (editingTarget === null) {
-      return null;
-    }
-
-    const round = rounds[editingTarget.roundIndex];
-
-    if (!round) {
-      return null;
-    }
-
-    return (
-      round.matches.find((match) => match.matchId === editingTarget.matchId) ??
-      null
-    );
-  }, [editingTarget, rounds]);
+  const activeEditingMatch = findEditingMatch(rounds, editingTarget);
 
   const sheetTitle = activeTab === 'fairness' ? '公平性チェック' : '戦績・履歴';
 
@@ -180,7 +181,7 @@ export function AnalyticsSheet({
             >
               <button
                 ref={(node) => {
-                  tabRefs.current.fairness = node;
+                  tabMapRef.current.fairness = node;
                 }}
                 type="button"
                 role="tab"
@@ -202,7 +203,7 @@ export function AnalyticsSheet({
 
               <button
                 ref={(node) => {
-                  tabRefs.current.standings = node;
+                  tabMapRef.current.standings = node;
                   standingsTabRef.current = node;
                 }}
                 type="button"
@@ -297,7 +298,7 @@ export function AnalyticsSheet({
               {onReshuffle ? (
                 <button
                   type="button"
-                  disabled={!canReshuffle}
+                  disabled={!resolvedCanReshuffle}
                   onClick={onReshuffle}
                   className="bg-primary-subtle text-primary hover:bg-primary-subtle/80 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45"
                 >
@@ -315,10 +316,10 @@ export function AnalyticsSheet({
           aria-atomic="true"
           className="pointer-events-none sticky bottom-14 z-10 flex h-0 items-end justify-center overflow-visible"
         >
-          {statusMessage ? (
+          {resolvedStatusMessage ? (
             <div className="bg-primary text-surface-card flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold shadow-lg">
               <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{statusMessage}</span>
+              <span>{resolvedStatusMessage}</span>
             </div>
           ) : null}
         </div>

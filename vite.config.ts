@@ -1,28 +1,22 @@
 import path from 'node:path';
+import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const REACT_VENDOR_PACKAGES = [
-  'react/',
-  'react-dom/',
-  'react-router/',
-  'scheduler/',
-  'zustand/',
-];
+const REACT_VENDOR_PATTERN =
+  /[/\\]node_modules[/\\](?:react|react-dom|react-router|scheduler|zustand)[/\\]/;
 
-const UI_VENDOR_PACKAGES = [
-  '@radix-ui/',
-  'lucide-react/',
-  'qrcode.react/',
-  'clsx/',
-  'tailwind-merge/',
-];
+const UI_VENDOR_PATTERN =
+  /[/\\]node_modules[/\\](?:@radix-ui|lucide-react|qrcode\.react|clsx|tailwind-merge)[/\\]/;
 
 export default defineConfig({
   plugins: [
     react(),
+    babel({
+      presets: [reactCompilerPreset()],
+    }),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -93,30 +87,25 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          const normalized = id.replace(/\\/g, '/');
-
-          if (!normalized.includes('/node_modules/')) {
-            return undefined;
-          }
-
-          const pkgPath = normalized.split('/node_modules/').pop() ?? '';
-
-          if (REACT_VENDOR_PACKAGES.some((pkg) => pkgPath.startsWith(pkg))) {
-            return 'vendor-react';
-          }
-
-          if (UI_VENDOR_PACKAGES.some((pkg) => pkgPath.startsWith(pkg))) {
-            return 'vendor-ui';
-          }
-
-          return undefined;
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: REACT_VENDOR_PATTERN,
+              priority: 20,
+            },
+            {
+              name: 'vendor-ui',
+              test: UI_VENDOR_PATTERN,
+              priority: 10,
+            },
+          ],
         },
       },
     },

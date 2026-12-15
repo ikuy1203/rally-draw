@@ -13,6 +13,7 @@ import {
   type CourtMatch,
   getEffectiveCourts,
   getExpectedMaxConsecutiveSitOuts,
+  type MatchMode,
   type Player,
   type Round,
 } from '@/domain';
@@ -91,6 +92,60 @@ function computeGamesCountMap(
   return counts;
 }
 
+function buildPlayerByIdMap(players: readonly Player[]): Map<string, Player> {
+  const map = new Map<string, Player>();
+
+  for (const player of players) {
+    map.set(player.id, player);
+  }
+
+  return map;
+}
+
+function computeAllowedConsecutiveRests(
+  currentRound: Round | undefined,
+  mode: MatchMode,
+): number {
+  if (currentRound === undefined) {
+    return 0;
+  }
+
+  let playingCount = 0;
+
+  for (const match of currentRound.matches) {
+    playingCount += match.teamA.playerIds.length + match.teamB.playerIds.length;
+  }
+
+  return getExpectedMaxConsecutiveSitOuts(
+    playingCount + currentRound.restingPlayerIds.length,
+    currentRound.matches.length,
+    mode,
+  );
+}
+
+function findActiveEditingMatch(
+  currentRound: Round | undefined,
+  editingMatch: {
+    readonly roundIndex: number;
+    readonly matchId: string;
+  } | null,
+  safeRoundIndex: number,
+): CourtMatch | null {
+  if (
+    editingMatch === null ||
+    editingMatch.roundIndex !== safeRoundIndex ||
+    currentRound === undefined
+  ) {
+    return null;
+  }
+
+  return (
+    currentRound.matches.find(
+      (match) => match.matchId === editingMatch.matchId,
+    ) ?? null
+  );
+}
+
 export function MatchPage() {
   const navigate = useNavigate();
 
@@ -140,20 +195,15 @@ export function MatchPage() {
     };
   }, [reshuffleToastSeed]);
 
-  const activeCount = useMemo(
-    () => players.filter((player) => player.active).length,
-    [players],
+  const activeCount = players.filter((player) => player.active).length;
+
+  const effectiveCourts = getEffectiveCourts(
+    config.courtIds,
+    activeCount,
+    config.mode,
   );
 
-  const effectiveCourts = useMemo(
-    () => getEffectiveCourts(config.courtIds, activeCount, config.mode),
-    [config.courtIds, activeCount, config.mode],
-  );
-
-  const lockedRoundsCount = useMemo(
-    () => getLockedRoundsCount(rounds, playedRoundIndices),
-    [rounds, playedRoundIndices],
-  );
+  const lockedRoundsCount = getLockedRoundsCount(rounds, playedRoundIndices);
 
   const canReshuffle =
     effectiveCourts.length > 0 && lockedRoundsCount < config.targetRounds;
@@ -188,15 +238,7 @@ export function MatchPage() {
     currentRound === undefined ||
     currentRound.matches.length === 0;
 
-  const playerById = useMemo(() => {
-    const map = new Map<string, Player>();
-
-    for (const player of players) {
-      map.set(player.id, player);
-    }
-
-    return map;
-  }, [players]);
+  const playerById = useMemo(() => buildPlayerByIdMap(players), [players]);
 
   const gamesCountByPlayerId = useMemo(
     () => computeGamesCountMap(rounds, safeRoundIndex),
@@ -208,45 +250,21 @@ export function MatchPage() {
     [rounds, safeRoundIndex],
   );
 
-  const allowedConsecutiveRests = useMemo(() => {
-    if (currentRound === undefined) {
-      return 0;
-    }
-
-    let playingCount = 0;
-
-    for (const match of currentRound.matches) {
-      playingCount +=
-        match.teamA.playerIds.length + match.teamB.playerIds.length;
-    }
-
-    return getExpectedMaxConsecutiveSitOuts(
-      playingCount + currentRound.restingPlayerIds.length,
-      currentRound.matches.length,
-      config.mode,
-    );
-  }, [currentRound, config.mode]);
+  const allowedConsecutiveRests = computeAllowedConsecutiveRests(
+    currentRound,
+    config.mode,
+  );
 
   const highlightedPlayer =
     highlightedPlayerId !== null
       ? resolvePlayerById(playerById, highlightedPlayerId)
       : undefined;
 
-  const activeEditingMatch: CourtMatch | null = useMemo(() => {
-    if (
-      editingMatch === null ||
-      editingMatch.roundIndex !== safeRoundIndex ||
-      currentRound === undefined
-    ) {
-      return null;
-    }
-
-    return (
-      currentRound.matches.find(
-        (match) => match.matchId === editingMatch.matchId,
-      ) ?? null
-    );
-  }, [currentRound, editingMatch, safeRoundIndex]);
+  const activeEditingMatch = findActiveEditingMatch(
+    currentRound,
+    editingMatch,
+    safeRoundIndex,
+  );
 
   const handleToggleHighlight = (playerId: string) => {
     setHighlightedPlayer(highlightedPlayerId === playerId ? null : playerId);

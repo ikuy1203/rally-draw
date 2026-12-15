@@ -782,7 +782,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
   }) => {
     const viewport = page.viewportSize() ?? { width: 390, height: 844 };
     const singlesContext = await browser.newContext({ viewport });
-    let singlesShareUrl = '';
+    let singlesShareUrl: string;
 
     try {
       const singlesPage = await singlesContext.newPage();

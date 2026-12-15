@@ -142,6 +142,7 @@ export function AppShell() {
 
     const intervalId = window.setInterval(reconcileTimer, 1000);
 
+    const wakeLockController = new AbortController();
     let cancelled = false;
     let acquiring = false;
     let sentinel: WakeLockSentinel | null = null;
@@ -200,7 +201,10 @@ export function AppShell() {
 
         sentinel = acquired;
         releaseHandler = onSentinelRelease;
-        acquired.addEventListener('release', onSentinelRelease);
+        acquired.addEventListener('release', onSentinelRelease, {
+          once: true,
+          signal: wakeLockController.signal,
+        });
       } catch {
         // Ignore unsupported or rejected screen wake lock requests
       } finally {
@@ -251,6 +255,7 @@ export function AppShell() {
     return () => {
       window.clearInterval(intervalId);
       cancelled = true;
+      wakeLockController.abort();
 
       if (typeof document !== 'undefined') {
         document.removeEventListener(

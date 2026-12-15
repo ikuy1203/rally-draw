@@ -1,4 +1,4 @@
-import { type RefObject, useMemo, useRef } from 'react';
+import { type RefObject, useRef } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { calculatePlayerStats, MAX_PLAYERS, type PlayerStats } from '@/domain';
 import { BottomSheet } from '@/shared/ui';
@@ -36,26 +36,18 @@ export function RosterSheet({
   const addPlayerInputRef = useRef<HTMLInputElement | null>(null);
   const rosterListRef = useRef<HTMLElement | null>(null);
 
-  const activeCount = useMemo(
-    () => players.filter((player) => player.active).length,
-    [players],
+  const activeCount = players.filter((player) => player.active).length;
+
+  const hasCustomNames = players.some(
+    (player) => !isDefaultPlayerName(player.name, player.number),
   );
 
-  const hasCustomNames = useMemo(
-    () =>
-      players.some(
-        (player) => !isDefaultPlayerName(player.name, player.number),
-      ),
-    [players],
+  const statsByPlayerId = new Map<string, PlayerStats>(
+    calculatePlayerStats(players, rounds).map((entry) => [
+      entry.playerId,
+      entry,
+    ]),
   );
-
-  const statsByPlayerId = useMemo(() => {
-    const stats = calculatePlayerStats(players, rounds);
-
-    return new Map<string, PlayerStats>(
-      stats.map((entry) => [entry.playerId, entry]),
-    );
-  }, [players, rounds]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
