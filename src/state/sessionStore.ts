@@ -85,6 +85,7 @@ export interface SessionState {
   readonly nextPlayerSeq: number;
   readonly playedRoundIndices: number[];
   readonly timerEndsAt: number | null;
+  readonly timerResetSeq: number;
   readonly previousSessionBackup: SessionBackupSnapshot | null;
 }
 
@@ -210,6 +211,7 @@ function buildDefaultSessionState(): SessionState {
     nextPlayerSeq: players.length + 1,
     playedRoundIndices: [],
     timerEndsAt: null,
+    timerResetSeq: 0,
     previousSessionBackup: null,
   };
 }
@@ -2131,16 +2133,18 @@ export const useSessionStore = create<SessionStore>()(
       },
 
       resetTimer: (seconds) => {
-        const currentConfigTimer = get().config.timerSeconds;
-        const targetSeconds =
-          seconds !== undefined && Number.isFinite(seconds)
-            ? clampInt(seconds, 0, MAX_TIMER_SECONDS)
-            : currentConfigTimer;
+        set((state) => {
+          const targetSeconds =
+            seconds !== undefined && Number.isFinite(seconds)
+              ? clampInt(seconds, 0, MAX_TIMER_SECONDS)
+              : state.config.timerSeconds;
 
-        set({
-          timerRemainingSeconds: targetSeconds,
-          timerRunning: false,
-          timerEndsAt: null,
+          return {
+            timerRemainingSeconds: targetSeconds,
+            timerRunning: false,
+            timerEndsAt: null,
+            timerResetSeq: state.timerResetSeq + 1,
+          };
         });
       },
 
@@ -2443,6 +2447,7 @@ export const useSessionStore = create<SessionStore>()(
         ...sanitizePersistedState(persistedState),
         timerRunning: false,
         timerEndsAt: null,
+        timerResetSeq: 0,
         previousSessionBackup: null,
       }),
     },

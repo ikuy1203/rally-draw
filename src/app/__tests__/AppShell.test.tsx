@@ -46,6 +46,230 @@ function LocationDisplay() {
   );
 }
 
+interface MockWakeLockSentinel {
+  released: boolean;
+  readonly type: 'screen';
+  readonly release: ReturnType<typeof vi.fn>;
+  onrelease: null;
+  readonly addEventListener: ReturnType<typeof vi.fn>;
+  readonly removeEventListener: ReturnType<typeof vi.fn>;
+  readonly dispatchEvent: ReturnType<typeof vi.fn>;
+  readonly triggerRelease: () => void;
+}
+
+interface TimerBrowserMockOptions {
+  readonly initialVisibilityState?: DocumentVisibilityState;
+  readonly vibrate?: 'mock' | 'unsupported';
+  readonly wakeLock?: 'mock' | 'unsupported';
+  readonly wakeLockSentinels?: readonly MockWakeLockSentinel[];
+  readonly audioContext?: 'mock' | 'unsupported';
+  readonly initialAudioState?: AudioContextState;
+}
+
+const activePropertyRestorers: (() => void)[] = [];
+
+function defineRestorableProperty(
+  target: object,
+  key: PropertyKey,
+  descriptor: PropertyDescriptor,
+): () => void {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(target, key);
+  Object.defineProperty(target, key, {
+    configurable: true,
+    ...descriptor,
+  });
+
+  let restored = false;
+
+  const restore = (): void => {
+    if (restored) {
+      return;
+    }
+
+    restored = true;
+
+    if (originalDescriptor) {
+      Object.defineProperty(target, key, originalDescriptor);
+    } else {
+      Reflect.deleteProperty(target, key);
+    }
+  };
+
+  activePropertyRestorers.push(restore);
+
+  return restore;
+}
+
+function createMockWakeLockSentinel(): MockWakeLockSentinel {
+  const releaseListeners = new Set<() => void>();
+
+  const sentinel: MockWakeLockSentinel = {
+    released: false,
+    type: 'screen',
+    release: vi.fn().mockResolvedValue(undefined),
+    onrelease: null,
+    addEventListener: vi.fn((type: string, listener: () => void) => {
+      if (type === 'release') {
+        releaseListeners.add(listener);
+      }
+    }),
+    removeEventListener: vi.fn((type: string, listener: () => void) => {
+      if (type === 'release') {
+        releaseListeners.delete(listener);
+      }
+    }),
+    dispatchEvent: vi.fn().mockReturnValue(true),
+    triggerRelease: () => {
+      sentinel.released = true;
+
+      for (const listener of Array.from(releaseListeners)) {
+        listener();
+      }
+    },
+  };
+
+  return sentinel;
+}
+
+function setupTimerBrowserMocks(options: TimerBrowserMockOptions = {}) {
+  let visibilityStateValue: DocumentVisibilityState =
+    options.initialVisibilityState ?? 'visible';
+  const restoreVisibilityState = defineRestorableProperty(
+    document,
+    'visibilityState',
+    {
+      get: () => visibilityStateValue,
+    },
+  );
+
+  const vibrateMock = vi.fn().mockReturnValue(true);
+  const restoreVibrate = defineRestorableProperty(
+    navigator,
+    'vibrate',
+    options.vibrate === 'unsupported'
+      ? { value: undefined }
+      : { value: vibrateMock },
+  );
+
+  const sentinels =
+    options.wakeLockSentinels && options.wakeLockSentinels.length > 0
+      ? [...options.wakeLockSentinels]
+      : [createMockWakeLockSentinel()];
+  const primarySentinel = sentinels[0]!;
+  const fallbackSentinel = sentinels[sentinels.length - 1]!;
+  const requestWakeLockMock = vi.fn().mockResolvedValue(fallbackSentinel);
+
+  for (const sentinel of sentinels) {
+    requestWakeLockMock.mockResolvedValueOnce(sentinel);
+  }
+
+  const restoreWakeLock = defineRestorableProperty(
+    navigator,
+    'wakeLock',
+    options.wakeLock === 'unsupported'
+      ? { value: undefined }
+      : { value: { request: requestWakeLockMock } },
+  );
+
+  const frequencySetValueAtTimeMock = vi.fn();
+  const oscillatorStartMock = vi.fn();
+  const oscillatorStopMock = vi.fn();
+  const createOscillatorMock = vi.fn(() => ({
+    type: 'sine',
+    frequency: {
+      setValueAtTime: frequencySetValueAtTimeMock,
+    },
+    connect: vi.fn(),
+    start: oscillatorStartMock,
+    stop: oscillatorStopMock,
+  }));
+  const createGainMock = vi.fn(() => ({
+    gain: {
+      setValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+    },
+    connect: vi.fn(),
+  }));
+
+  const initialAudioState: AudioContextState =
+    options.initialAudioState ?? 'suspended';
+  const mockAudioContext = {
+    state: initialAudioState,
+    currentTime: 0,
+    destination: {},
+    resume: vi.fn(),
+    createOscillator: createOscillatorMock,
+    createGain: createGainMock,
+  };
+  const resumeMock = vi.fn(() => {
+    mockAudioContext.state = 'running';
+
+    return Promise.resolve();
+  });
+  mockAudioContext.resume = resumeMock;
+
+  const AudioContextMock = vi.fn(function MockAudioContext() {
+    return mockAudioContext;
+  });
+
+  const restoreAudioContext = defineRestorableProperty(
+    window,
+    'AudioContext',
+    options.audioContext === 'unsupported'
+      ? { value: undefined }
+      : { value: AudioContextMock },
+  );
+  const restoreWebkitAudioContext =
+    options.audioContext === 'unsupported'
+      ? defineRestorableProperty(window, 'webkitAudioContext', {
+          value: undefined,
+        })
+      : () => undefined;
+
+  let audioClosed = false;
+
+  const closeMockAudioContext = (): void => {
+    if (audioClosed) {
+      return;
+    }
+
+    audioClosed = true;
+    mockAudioContext.state = 'closed';
+  };
+
+  // Close the mock AudioContext before restoring window.AudioContext so
+  // timerAudio.ts drops its module-scoped singleton between tests.
+  activePropertyRestorers.push(closeMockAudioContext);
+
+  const restore = (): void => {
+    closeMockAudioContext();
+    restoreWebkitAudioContext();
+    restoreAudioContext();
+    restoreWakeLock();
+    restoreVibrate();
+    restoreVisibilityState();
+  };
+
+  return {
+    setVisibilityState: (nextState: DocumentVisibilityState): void => {
+      visibilityStateValue = nextState;
+    },
+    vibrateMock,
+    requestWakeLockMock,
+    sentinel: primarySentinel,
+    audio: {
+      AudioContextMock,
+      resumeMock,
+      createOscillatorMock,
+      createGainMock,
+      frequencySetValueAtTimeMock,
+      oscillatorStartMock,
+      oscillatorStopMock,
+    },
+    restore,
+  };
+}
+
 describe('AppShell, AppRoutes & Shared UI', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -57,6 +281,12 @@ describe('AppShell, AppRoutes & Shared UI', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+
+    while (activePropertyRestorers.length > 0) {
+      const restore = activePropertyRestorers.pop();
+      restore?.();
+    }
+
     vi.restoreAllMocks();
   });
 
@@ -103,8 +333,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
   it('renders ShareSessionDialog with #0f5132 QR code inside white quiet-zone wrapper and handles copy/clipboard failure', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
+    defineRestorableProperty(navigator, 'clipboard', {
       value: { writeText: writeTextMock },
     });
 
@@ -811,28 +1040,10 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(useSessionStore.getState().config.mode).toBe('doubles');
   });
 
-  it('runs a single global timer interval, manages wakeLock, and triggers vibration when reaching zero', async () => {
+  it('runs a single global timer interval, manages wakeLock, and triggers vibration and audio chime when reaching zero', async () => {
     vi.useFakeTimers();
-    const vibrateMock = vi.fn().mockReturnValue(true);
-    Object.defineProperty(navigator, 'vibrate', {
-      configurable: true,
-      value: vibrateMock,
-    });
-
-    const releaseMock = vi.fn().mockResolvedValue(undefined);
-    const requestWakeLockMock = vi.fn().mockResolvedValue({
-      released: false,
-      type: 'screen',
-      release: releaseMock,
-      onrelease: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    });
-    Object.defineProperty(navigator, 'wakeLock', {
-      configurable: true,
-      value: { request: requestWakeLockMock },
-    });
+    const { vibrateMock, requestWakeLockMock, sentinel, audio } =
+      setupTimerBrowserMocks();
 
     render(
       <MemoryRouter initialEntries={['/match']}>
@@ -857,6 +1068,7 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(useSessionStore.getState().timerRemainingSeconds).toBe(1);
     expect(useSessionStore.getState().timerRunning).toBe(true);
     expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
 
     await act(async () => {
       vi.advanceTimersByTime(1000);
@@ -866,391 +1078,761 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
     expect(useSessionStore.getState().timerRunning).toBe(false);
     expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
-    expect(releaseMock).toHaveBeenCalledTimes(1);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
   });
 
   it('reacquires WakeLock on visibilitychange after sentinel release and reconciles wall-clock timer', async () => {
     vi.useFakeTimers();
-    const originalVisibilityDescriptor = Object.getOwnPropertyDescriptor(
-      document,
-      'visibilityState',
-    );
-    let visibilityStateValue: DocumentVisibilityState = 'visible';
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => visibilityStateValue,
-    });
-
-    const vibrateMock = vi.fn().mockReturnValue(true);
-    Object.defineProperty(navigator, 'vibrate', {
-      configurable: true,
-      value: vibrateMock,
-    });
-
-    const releaseListeners = new Set<() => void>();
-    const firstSentinel = {
-      released: false,
-      type: 'screen' as const,
-      release: vi.fn().mockResolvedValue(undefined),
-      onrelease: null,
-      addEventListener: vi.fn((type: string, listener: () => void) => {
-        if (type === 'release') {
-          releaseListeners.add(listener);
-        }
-      }),
-      removeEventListener: vi.fn((type: string, listener: () => void) => {
-        if (type === 'release') {
-          releaseListeners.delete(listener);
-        }
-      }),
-      dispatchEvent: vi.fn(),
-    };
-    const secondSentinel = {
-      released: false,
-      type: 'screen' as const,
-      release: vi.fn().mockResolvedValue(undefined),
-      onrelease: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    };
-    const requestWakeLockMock = vi
-      .fn()
-      .mockResolvedValueOnce(firstSentinel)
-      .mockResolvedValueOnce(secondSentinel);
-    Object.defineProperty(navigator, 'wakeLock', {
-      configurable: true,
-      value: { request: requestWakeLockMock },
-    });
+    const firstSentinel = createMockWakeLockSentinel();
+    const secondSentinel = createMockWakeLockSentinel();
+    const { setVisibilityState, vibrateMock, requestWakeLockMock, audio } =
+      setupTimerBrowserMocks({
+        wakeLockSentinels: [firstSentinel, secondSentinel],
+      });
 
     const syncSpy = vi.spyOn(useSessionStore.getState(), 'syncTimerToStorage');
 
-    try {
-      render(
-        <MemoryRouter initialEntries={['/match']}>
-          <AppRoutes />
-        </MemoryRouter>,
-      );
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
 
-      await act(async () => {
-        useSessionStore.setState({ timerRemainingSeconds: 5 });
-        useSessionStore.getState().startTimer();
-        await Promise.resolve();
-      });
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
 
-      expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
 
-      visibilityStateValue = 'hidden';
-      act(() => {
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
+    setVisibilityState('hidden');
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
 
-      expect(syncSpy).toHaveBeenCalledTimes(1);
+    expect(syncSpy).toHaveBeenCalledTimes(1);
 
-      firstSentinel.released = true;
+    firstSentinel.triggerRelease();
 
-      for (const listener of releaseListeners) {
-        listener();
-      }
+    vi.setSystemTime(Date.now() + 2000);
+    setVisibilityState('visible');
 
-      vi.setSystemTime(Date.now() + 2000);
-      visibilityStateValue = 'visible';
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
 
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        await Promise.resolve();
-      });
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(3);
+    expect(useSessionStore.getState().timerRunning).toBe(true);
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(2);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
 
-      expect(useSessionStore.getState().timerRemainingSeconds).toBe(3);
-      expect(useSessionStore.getState().timerRunning).toBe(true);
-      expect(requestWakeLockMock).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(Date.now() + 4000);
 
-      vi.setSystemTime(Date.now() + 4000);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
 
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        await Promise.resolve();
-      });
-
-      expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
-      expect(useSessionStore.getState().timerRunning).toBe(false);
-      expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
-    } finally {
-      if (originalVisibilityDescriptor) {
-        Object.defineProperty(
-          document,
-          'visibilityState',
-          originalVisibilityDescriptor,
-        );
-      } else {
-        Reflect.deleteProperty(document, 'visibilityState');
-      }
-    }
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
   });
 
   it('stops running timer on hidden visibilitychange after timerEndsAt, persists zero, releases WakeLock, and triggers feedback once on visible return', async () => {
     vi.useFakeTimers();
-    const originalVisibilityDescriptor = Object.getOwnPropertyDescriptor(
-      document,
-      'visibilityState',
+    const {
+      setVisibilityState,
+      vibrateMock,
+      requestWakeLockMock,
+      sentinel,
+      audio,
+    } = setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
     );
-    let visibilityStateValue: DocumentVisibilityState = 'visible';
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => visibilityStateValue,
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
     });
 
-    const vibrateMock = vi.fn().mockReturnValue(true);
-    Object.defineProperty(navigator, 'vibrate', {
-      configurable: true,
-      value: vibrateMock,
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
     });
 
-    const releaseMock = vi.fn().mockResolvedValue(undefined);
-    const requestWakeLockMock = vi.fn().mockResolvedValue({
-      released: false,
-      type: 'screen',
-      release: releaseMock,
-      onrelease: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().timerEndsAt).toBeNull();
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+
+    const stored = JSON.parse(
+      localStorage.getItem(SESSION_STORAGE_KEY) ?? '{}',
+    ) as { state?: Record<string, unknown> };
+
+    expect(stored.state?.['timerRemainingSeconds']).toBe(0);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
     });
-    Object.defineProperty(navigator, 'wakeLock', {
-      configurable: true,
-      value: { request: requestWakeLockMock },
+
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
     });
 
-    try {
-      render(
-        <MemoryRouter initialEntries={['/match']}>
-          <AppRoutes />
-        </MemoryRouter>,
-      );
-
-      await act(async () => {
-        useSessionStore.setState({ timerRemainingSeconds: 5 });
-        useSessionStore.getState().startTimer();
-        await Promise.resolve();
-      });
-
-      expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
-
-      vi.setSystemTime(Date.now() + 6000);
-      visibilityStateValue = 'hidden';
-
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        await Promise.resolve();
-      });
-
-      expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
-      expect(useSessionStore.getState().timerRunning).toBe(false);
-      expect(useSessionStore.getState().timerEndsAt).toBeNull();
-      expect(releaseMock).toHaveBeenCalledTimes(1);
-      expect(vibrateMock).not.toHaveBeenCalled();
-
-      const stored = JSON.parse(
-        localStorage.getItem(SESSION_STORAGE_KEY) ?? '{}',
-      ) as { state?: Record<string, unknown> };
-
-      expect(stored.state?.['timerRemainingSeconds']).toBe(0);
-
-      visibilityStateValue = 'visible';
-
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        await Promise.resolve();
-      });
-
-      expect(vibrateMock).toHaveBeenCalledTimes(1);
-      expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
-      expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        window.dispatchEvent(new Event('pageshow'));
-        await Promise.resolve();
-      });
-
-      expect(vibrateMock).toHaveBeenCalledTimes(1);
-    } finally {
-      if (originalVisibilityDescriptor) {
-        Object.defineProperty(
-          document,
-          'visibilityState',
-          originalVisibilityDescriptor,
-        );
-      } else {
-        Reflect.deleteProperty(document, 'visibilityState');
-      }
-    }
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
   });
 
   it('stops running timer on pagehide after timerEndsAt without vibrating and triggers feedback once across pageshow and visibilitychange return', async () => {
     vi.useFakeTimers();
-    const originalVisibilityDescriptor = Object.getOwnPropertyDescriptor(
-      document,
-      'visibilityState',
+    const { setVisibilityState, vibrateMock, sentinel, audio } =
+      setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
     );
-    let visibilityStateValue: DocumentVisibilityState = 'visible';
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => visibilityStateValue,
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
     });
 
-    const vibrateMock = vi.fn().mockReturnValue(true);
-    Object.defineProperty(navigator, 'vibrate', {
-      configurable: true,
-      value: vibrateMock,
+    vi.setSystemTime(Date.now() + 2000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
     });
 
-    const releaseMock = vi.fn().mockResolvedValue(undefined);
-    const requestWakeLockMock = vi.fn().mockResolvedValue({
-      released: false,
-      type: 'screen',
-      release: releaseMock,
-      onrelease: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    });
-    Object.defineProperty(navigator, 'wakeLock', {
-      configurable: true,
-      value: { request: requestWakeLockMock },
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(3);
+    expect(useSessionStore.getState().timerRunning).toBe(true);
+    expect(useSessionStore.getState().timerEndsAt).not.toBeNull();
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+
+    vi.setSystemTime(Date.now() + 4000);
+
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+      await Promise.resolve();
     });
 
-    try {
-      render(
-        <MemoryRouter initialEntries={['/match']}>
-          <AppRoutes />
-        </MemoryRouter>,
-      );
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().timerEndsAt).toBeNull();
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
 
-      await act(async () => {
-        useSessionStore.setState({ timerRemainingSeconds: 5 });
-        useSessionStore.getState().startTimer();
-        await Promise.resolve();
-      });
+    setVisibilityState('visible');
 
-      vi.setSystemTime(Date.now() + 2000);
-      visibilityStateValue = 'hidden';
+    await act(async () => {
+      window.dispatchEvent(new Event('pageshow'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
 
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        await Promise.resolve();
-      });
-
-      expect(useSessionStore.getState().timerRemainingSeconds).toBe(3);
-      expect(useSessionStore.getState().timerRunning).toBe(true);
-      expect(useSessionStore.getState().timerEndsAt).not.toBeNull();
-      expect(vibrateMock).not.toHaveBeenCalled();
-
-      vi.setSystemTime(Date.now() + 4000);
-
-      await act(async () => {
-        window.dispatchEvent(new Event('pagehide'));
-        await Promise.resolve();
-      });
-
-      expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
-      expect(useSessionStore.getState().timerRunning).toBe(false);
-      expect(useSessionStore.getState().timerEndsAt).toBeNull();
-      expect(releaseMock).toHaveBeenCalledTimes(1);
-      expect(vibrateMock).not.toHaveBeenCalled();
-
-      visibilityStateValue = 'visible';
-
-      await act(async () => {
-        window.dispatchEvent(new Event('pageshow'));
-        document.dispatchEvent(new Event('visibilitychange'));
-        await Promise.resolve();
-      });
-
-      expect(vibrateMock).toHaveBeenCalledTimes(1);
-      expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
-    } finally {
-      if (originalVisibilityDescriptor) {
-        Object.defineProperty(
-          document,
-          'visibilityState',
-          originalVisibilityDescriptor,
-        );
-      } else {
-        Reflect.deleteProperty(document, 'visibilityState');
-      }
-    }
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
   });
 
   it('suppresses deferred time-up feedback when timer is reset before returning to visible', async () => {
     vi.useFakeTimers();
-    const originalVisibilityDescriptor = Object.getOwnPropertyDescriptor(
-      document,
-      'visibilityState',
+    const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
     );
-    let visibilityStateValue: DocumentVisibilityState = 'visible';
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => visibilityStateValue,
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
     });
 
-    const vibrateMock = vi.fn().mockReturnValue(true);
-    Object.defineProperty(navigator, 'vibrate', {
-      configurable: true,
-      value: vibrateMock,
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
     });
 
-    try {
-      render(
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+
+    act(() => {
+      useSessionStore.getState().resetTimer();
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(600);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+  });
+
+  it('delivers feedback once without reacquiring WakeLock on synchronous hidden-to-visible transition within a single act', async () => {
+    vi.useFakeTimers();
+    const {
+      setVisibilityState,
+      vibrateMock,
+      requestWakeLockMock,
+      sentinel,
+      audio,
+    } = setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + 6000);
+
+    await act(async () => {
+      setVisibilityState('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      sentinel.triggerRelease();
+      setVisibilityState('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().timerEndsAt).toBeNull();
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+    expect(sentinel.released).toBe(true);
+    expect(sentinel.release).not.toHaveBeenCalled();
+  });
+
+  it('plays AudioContext chime once on foreground return when navigator.vibrate and wakeLock are unsupported', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, audio } = setupTimerBrowserMocks({
+      vibrate: 'unsupported',
+      wakeLock: 'unsupported',
+      initialAudioState: 'suspended',
+    });
+
+    const unsupportedNavigator = navigator as Omit<
+      Navigator,
+      'vibrate' | 'wakeLock'
+    > & {
+      readonly vibrate?: unknown;
+      readonly wakeLock?: unknown;
+    };
+
+    expect(unsupportedNavigator.vibrate).toBeUndefined();
+    expect(unsupportedNavigator.wakeLock).toBeUndefined();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(audio.AudioContextMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(audio.AudioContextMock).toHaveBeenCalledTimes(1);
+    expect(audio.resumeMock).toHaveBeenCalledTimes(1);
+    expect(audio.createOscillatorMock).toHaveBeenCalledTimes(2);
+    expect(audio.frequencySetValueAtTimeMock).toHaveBeenNthCalledWith(
+      1,
+      880,
+      0,
+    );
+    expect(audio.frequencySetValueAtTimeMock).toHaveBeenNthCalledWith(
+      2,
+      1046.5,
+      0.18,
+    );
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+    expect(audio.oscillatorStopMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('handles background expiry and foreground feedback once under StrictMode', async () => {
+    vi.useFakeTimers();
+    const {
+      setVisibilityState,
+      vibrateMock,
+      requestWakeLockMock,
+      sentinel,
+      audio,
+    } = setupTimerBrowserMocks();
+
+    render(
+      <StrictMode>
         <MemoryRouter initialEntries={['/match']}>
           <AppRoutes />
-        </MemoryRouter>,
-      );
+        </MemoryRouter>
+      </StrictMode>,
+    );
 
-      await act(async () => {
-        useSessionStore.setState({ timerRemainingSeconds: 5 });
-        useSessionStore.getState().startTimer();
-        await Promise.resolve();
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('suppresses stale feedback and fires only for the restarted timer when resetTimer(5) + startTimer() occurs before visible return', async () => {
+    vi.useFakeTimers();
+    const firstSentinel = createMockWakeLockSentinel();
+    const secondSentinel = createMockWakeLockSentinel();
+    const { setVisibilityState, vibrateMock, requestWakeLockMock, audio } =
+      setupTimerBrowserMocks({
+        wakeLockSentinels: [firstSentinel, secondSentinel],
       });
 
-      vi.setSystemTime(Date.now() + 6000);
-      visibilityStateValue = 'hidden';
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
 
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        await Promise.resolve();
-      });
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
 
-      expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
-      expect(useSessionStore.getState().timerRunning).toBe(false);
-      expect(vibrateMock).not.toHaveBeenCalled();
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
 
-      act(() => {
-        useSessionStore.getState().resetTimer();
-      });
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
 
-      expect(useSessionStore.getState().timerRemainingSeconds).toBe(600);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
 
-      visibilityStateValue = 'visible';
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(firstSentinel.release).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
 
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        window.dispatchEvent(new Event('pageshow'));
-        await Promise.resolve();
-      });
+    await act(async () => {
+      useSessionStore.getState().resetTimer(5);
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
 
-      expect(vibrateMock).not.toHaveBeenCalled();
-    } finally {
-      if (originalVisibilityDescriptor) {
-        Object.defineProperty(
-          document,
-          'visibilityState',
-          originalVisibilityDescriptor,
-        );
-      } else {
-        Reflect.deleteProperty(document, 'visibilityState');
-      }
-    }
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(2);
+    expect(useSessionStore.getState().timerRunning).toBe(true);
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(5);
+
+    vi.setSystemTime(Date.now() + 2000);
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(3);
+    expect(useSessionStore.getState().timerRunning).toBe(true);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+      await Promise.resolve();
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(secondSentinel.release).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('suppresses deferred time-up feedback when setTimerEnabled(false) runs while hidden at zero', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.getState().setTimerEnabled(true);
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    act(() => {
+      useSessionStore.getState().setTimerEnabled(false);
+    });
+
+    expect(useSessionStore.getState().timerEnabled).toBe(false);
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+  });
+
+  it('suppresses deferred time-up feedback when resetTimer(0) runs while hidden at zero', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    act(() => {
+      useSessionStore.getState().resetTimer(0);
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+  });
+
+  it('suppresses deferred time-up feedback when updateSetup({ timerSeconds: 0 }) runs while hidden at zero', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    act(() => {
+      useSessionStore.getState().updateSetup({ timerSeconds: 0 });
+    });
+
+    expect(useSessionStore.getState().config.timerSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+  });
+
+  it('suppresses deferred time-up feedback when importSharedSession imports a 0-second session while hidden', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
+
+    const encodedZeroTimer = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 4,
+        timerSeconds: 0,
+        balanceTiers: false,
+        seed: 7,
+      },
+      players: [
+        { id: 'p1', number: 1, name: 'Tanaka', tier: 'A', active: true },
+        { id: 'p2', number: 2, name: 'Sato', tier: 'B', active: true },
+      ],
+      currentRoundIndex: 0,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    let imported = false;
+    act(() => {
+      imported = useSessionStore
+        .getState()
+        .importSharedSession(encodedZeroTimer);
+    });
+
+    expect(imported).toBe(true);
+    expect(useSessionStore.getState().config.timerSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+  });
+
+  it('suppresses deferred time-up feedback when restorePreviousSession restores a 0-second backup while hidden', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
+
+    useSessionStore.getState().updatePlayer('p1', { name: 'バックアップ選手' });
+    useSessionStore.getState().resetTimer(0);
+
+    const encodedShare = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 4,
+        timerSeconds: 5,
+        balanceTiers: false,
+        seed: 7,
+      },
+      players: [
+        { id: 'p1', number: 1, name: 'Tanaka', tier: 'A', active: true },
+        { id: 'p2', number: 2, name: 'Sato', tier: 'B', active: true },
+      ],
+      currentRoundIndex: 0,
+    });
+
+    expect(useSessionStore.getState().importSharedSession(encodedShare)).toBe(
+      true,
+    );
+
+    const zeroTimerBackup = useSessionStore.getState().previousSessionBackup;
+
+    expect(zeroTimerBackup?.timerRemainingSeconds).toBe(0);
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.getState().startTimer();
+      useSessionStore.setState({ previousSessionBackup: zeroTimerBackup });
+      await Promise.resolve();
+    });
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    let restored = false;
+    act(() => {
+      restored = useSessionStore.getState().restorePreviousSession();
+    });
+
+    expect(restored).toBe(true);
+    expect(useSessionStore.getState().players[0]?.name).toBe(
+      'バックアップ選手',
+    );
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
   });
 
   it('renders ErrorBoundary fallback and resets session on recovery action', () => {
