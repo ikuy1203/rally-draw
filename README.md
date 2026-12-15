@@ -27,7 +27,7 @@ Built around the unified **Clean Court Light** design system (`#f6f8f6` soft sag
 
 ## Tech Stack
 
-- **Frontend:** React 19, TypeScript (`~5.9`), React Router v7
+- **Frontend:** React 19 (with React Compiler), TypeScript (`~6.0`), React Router v8
 - **Styling & UI:** Tailwind CSS v4, Radix UI Primitives (`@radix-ui/react-dialog`, `@radix-ui/react-switch`), Lucide React, Google Stitch Design System (`@google/design.md`)
 - **State & Sharing:** Zustand (`persist` middleware), `qrcode.react`
 - **PWA:** `vite-plugin-pwa` / Workbox
@@ -67,7 +67,7 @@ src/
 
 ## Development & Verification
 
-Prerequisites: **Node.js 22+** / **pnpm 12**
+Prerequisites: **Node.js 26+** / **pnpm 12**
 
 ```bash
 pnpm install

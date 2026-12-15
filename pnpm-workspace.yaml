@@ -1,11 +1,12 @@
 allowBuilds:
-  esbuild: true
   lefthook: true
   unrs-resolver: true
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@google/design.md@0.5.0'
 overrides:
+  # eslint-plugin-jsx-a11y@6.10.2 works on ESLint 10 at runtime but only declares eslint peer up to ^9.
+  'eslint-plugin-jsx-a11y@6>eslint:peer': '^10.0.0'
   # workbox-build@7.4.1 pins glob@^11.0.1, which pulls vulnerable glob@11.1.0 and minimatch@10.2.6.
   # Remove once workbox-build upgrades to glob >= 14.0.6 (tracked in #26).
   'workbox-build>glob': '^14.0.6'

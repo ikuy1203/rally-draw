@@ -22,7 +22,7 @@ export function RoundStrip({
 }: RoundStripProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerToggleRef = useRef<HTMLButtonElement | null>(null);
-  const roundButtonRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const roundButtonMapRef = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const totalRounds = rounds.length;
   const isFirstRound = currentRoundIndex <= 0;
@@ -69,7 +69,7 @@ export function RoundStrip({
     }
 
     onSelectRound(targetRound.roundIndex);
-    roundButtonRefs.current.get(targetRound.roundIndex)?.focus();
+    roundButtonMapRef.current.get(targetRound.roundIndex)?.focus();
   };
 
   return (
@@ -188,9 +188,9 @@ export function RoundStrip({
                 key={round.roundIndex}
                 ref={(node) => {
                   if (node) {
-                    roundButtonRefs.current.set(round.roundIndex, node);
+                    roundButtonMapRef.current.set(round.roundIndex, node);
                   } else {
-                    roundButtonRefs.current.delete(round.roundIndex);
+                    roundButtonMapRef.current.delete(round.roundIndex);
                   }
                 }}
                 type="button"
