@@ -1,9 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const isCI = Boolean(process.env.CI);
+const previewCommand = 'pnpm preview --port 4173 --host 127.0.0.1';
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  forbidOnly: Boolean(process.env.CI),
+  forbidOnly: isCI,
   retries: 1,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
@@ -27,9 +30,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'pnpm build && pnpm preview --port 4173 --host 127.0.0.1',
+    // In CI, ci.yml runs `pnpm build` before `pnpm test:e2e`, so reuse the pre-built dist/.
+    command: isCI ? previewCommand : `pnpm build && ${previewCommand}`,
     url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !isCI,
     timeout: 120_000,
   },
 });

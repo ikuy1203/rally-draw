@@ -92,6 +92,6 @@ pnpm test:run
 # Emits production bundle and PWA assets (dist/sw.js, dist/manifest.webmanifest)
 pnpm build
 
-# Runs mobile Chromium/WebKit suites; playwright.config.ts automatically runs `pnpm build && pnpm preview`
+# Runs mobile Chromium/WebKit suites; locally runs `pnpm build && pnpm preview` (in CI, reuses pre-built dist/ via `pnpm preview`)
 pnpm test:e2e
 ```
