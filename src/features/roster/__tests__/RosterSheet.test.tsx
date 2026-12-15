@@ -1,9 +1,11 @@
+import { useRef, useState } from 'react';
 import {
   act,
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,6 +13,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_PLAYERS } from '@/domain';
 import { createInitialSessionState, useSessionStore } from '@/state';
 import { RosterSheet } from '../RosterSheet';
+
+function ControlledRosterSheet({
+  onOpenChange,
+  initialOpen = false,
+}: {
+  readonly onOpenChange?: (open: boolean) => void;
+  readonly initialOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initialOpen);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  return (
+    <>
+      <button ref={triggerRef} type="button" onClick={() => setOpen(true)}>
+        メンバー
+      </button>
+      <RosterSheet
+        open={open}
+        returnFocusRef={triggerRef}
+        onOpenChange={(nextOpen) => {
+          onOpenChange?.(nextOpen);
+          setOpen(nextOpen);
+        }}
+      />
+    </>
+  );
+}
 
 describe('RosterSheet', () => {
   beforeEach(() => {
@@ -470,5 +499,92 @@ describe('RosterSheet', () => {
     await user.click(screen.getByRole('button', { name: '閉じる' }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('flushes active player name input onBlur before closing RosterSheet when cleared to empty without prior blur', async () => {
+    const user = userEvent.setup();
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
+
+    let nameAtClose: string | undefined;
+    const onOpenChange = vi.fn((nextOpen: boolean) => {
+      if (!nextOpen) {
+        nameAtClose = useSessionStore.getState().players[0]?.name;
+      }
+    });
+
+    render(<ControlledRosterSheet onOpenChange={onOpenChange} />);
+
+    const triggerBtn = screen.getByRole('button', { name: 'メンバー' });
+
+    await user.click(triggerBtn);
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+
+    await user.click(player1Input);
+    fireEvent.change(player1Input, { target: { value: '佐' } });
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐');
+
+    fireEvent.change(player1Input, { target: { value: '' } });
+    expect(player1Input).toHaveFocus();
+    expect(player1Input).toHaveValue('');
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐');
+
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(nameAtClose).toBe('佐藤');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐藤');
+    await waitFor(() => {
+      expect(triggerBtn).toHaveFocus();
+    });
+  });
+
+  it('flushes active player name input onBlur before closing RosterSheet when cleared to whitespace-only without prior blur', async () => {
+    const user = userEvent.setup();
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
+    const onOpenChange = vi.fn();
+
+    render(
+      <ControlledRosterSheet initialOpen={true} onOpenChange={onOpenChange} />,
+    );
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+
+    await user.click(player1Input);
+    fireEvent.change(player1Input, { target: { value: '佐' } });
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐');
+
+    fireEvent.change(player1Input, { target: { value: '   ' } });
+    expect(player1Input).toHaveFocus();
+    expect(player1Input).toHaveValue('   ');
+
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(useSessionStore.getState().players[0]?.name).toBe('佐藤');
+  });
+
+  it('preserves valid non-empty player name edits when closing RosterSheet without prior blur', async () => {
+    const user = userEvent.setup();
+    useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
+    const onOpenChange = vi.fn();
+
+    render(
+      <ControlledRosterSheet initialOpen={true} onOpenChange={onOpenChange} />,
+    );
+
+    const player1Input = screen.getByLabelText('#1 の名前');
+
+    await user.click(player1Input);
+    fireEvent.change(player1Input, { target: { value: '  鈴木  ' } });
+    expect(player1Input).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(useSessionStore.getState().players[0]?.name).toBe('鈴木');
   });
 });
