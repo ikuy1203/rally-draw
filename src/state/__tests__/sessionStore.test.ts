@@ -35,6 +35,7 @@ import {
   decodeSessionShare,
   encodeSessionShare,
   extractScoresFromRounds,
+  SHARE_WIRE_VERSION,
 } from '../urlCodec';
 
 describe('sessionStore', () => {
@@ -2821,6 +2822,415 @@ describe('sessionStore', () => {
     expect(
       useSessionStore.getState().rounds[0]?.matches[0]?.score?.teamAScore,
     ).toBe(21);
+  });
+
+  it('strips stale join offsets and dropped-round scores across encoded strings, raw wire tokens, seed-only, and empty-schedule imports', () => {
+    const encodeRawWire = (payload: unknown): string => {
+      const bytes = new TextEncoder().encode(JSON.stringify(payload));
+      let binary = '';
+
+      for (const byte of bytes) {
+        binary += String.fromCharCode(byte);
+      }
+
+      return btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    };
+
+    const playersWithStaleJoin = [
+      ...createDefaultPlayers(4),
+      {
+        id: 'p5',
+        number: 5,
+        name: 'Stale Late',
+        tier: 'B' as const,
+        active: true,
+        joinedAtRound: 5,
+        gamesOffset: 8,
+      },
+    ];
+
+    // 1. Encoded string from snapshot with invalid rounds (matches: [] + wrong team size) + stale offsets + scores + currentRoundIndex > 0
+    const invalidEncodedCases = [
+      encodeSessionShare({
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 5,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: playersWithStaleJoin,
+        currentRoundIndex: 3,
+        rounds: [{ roundIndex: 0, matches: [], restingPlayerIds: ['p5'] }],
+        scores: { 'r0-C1': { a: 21, b: 10 } },
+      }),
+      encodeSessionShare({
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 5,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: playersWithStaleJoin,
+        currentRoundIndex: 3,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C1',
+                courtId: 'C1',
+                teamA: { playerIds: ['p1'] },
+                teamB: { playerIds: ['p2'] },
+                score: { teamAScore: 21, teamBScore: 7, updatedAt: 10 },
+              },
+            ],
+            restingPlayerIds: ['p3', 'p4', 'p5'],
+          },
+        ],
+        scores: { 'r0-C1': { a: 21, b: 7 } },
+      }),
+    ];
+
+    for (const encodedInvalid of invalidEncodedCases) {
+      useSessionStore.getState().resetSession();
+      expect(
+        useSessionStore.getState().importSharedSession(encodedInvalid),
+      ).toBe(true);
+
+      const imported = useSessionStore.getState();
+      const importedP5 = imported.players.find((p) => p.id === 'p5');
+
+      expect(imported.currentRoundIndex).toBe(0);
+      expect(imported.rounds).toHaveLength(5);
+      expect(imported.playedRoundIndices).toEqual([]);
+      expect(imported.rounds[0]?.matches[0]?.score).toBeUndefined();
+      expect(importedP5?.joinedAtRound).toBeUndefined();
+      expect(importedP5?.gamesOffset).toBeUndefined();
+      expect(
+        evaluateFairness(imported.players, imported.rounds, 'doubles').minGames,
+      ).toBe(4);
+    }
+
+    // 2. Crafted raw wire token with incomplete rounds (1 round for targetRounds: 5, i: 3) + offsets + scores
+    const rawShortRoundsToken = encodeRawWire({
+      w: SHARE_WIRE_VERSION,
+      c: [0, [1], 5, 600, 0, 1],
+      p: [1, 2, 3, 4, ['p5', 5, 'Stale Late', 'B', 1, 5, 8]],
+      i: 3,
+      r: ['10123'],
+      s: { 'r0-C1': [21, 8] },
+    });
+    const decodedShortRounds = decodeSessionShare(rawShortRoundsToken);
+
+    expect(decodedShortRounds).not.toBeNull();
+
+    if (!decodedShortRounds) {
+      throw new Error('Expected decodedShortRounds to be non-null');
+    }
+
+    for (const shortSource of [rawShortRoundsToken, decodedShortRounds]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(shortSource)).toBe(
+        true,
+      );
+
+      const afterRawShort = useSessionStore.getState();
+      const rawShortP5 = afterRawShort.players.find((p) => p.id === 'p5');
+
+      expect(afterRawShort.currentRoundIndex).toBe(0);
+      expect(afterRawShort.rounds).toHaveLength(5);
+      expect(afterRawShort.playedRoundIndices).toEqual([]);
+      expect(afterRawShort.rounds[0]?.matches[0]?.score).toBeUndefined();
+      expect(rawShortP5?.joinedAtRound).toBeUndefined();
+      expect(rawShortP5?.gamesOffset).toBeUndefined();
+      expect(
+        evaluateFairness(afterRawShort.players, afterRawShort.rounds, 'doubles')
+          .minGames,
+      ).toBe(4);
+    }
+
+    // 3. Seed-only (rounds: undefined) with gamesOffset > 0 preserves currentRoundIndex & scores while stripping offsets
+    const seedOnlySnapshot = {
+      config: {
+        mode: 'doubles' as const,
+        courtIds: ['C1'] as const,
+        targetRounds: 5,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: playersWithStaleJoin,
+      currentRoundIndex: 2,
+      scores: { 'r0-C1': { a: 21, b: 17 } },
+    };
+    const seedOnlyRawToken = encodeRawWire({
+      w: SHARE_WIRE_VERSION,
+      c: [0, [1], 5, 600, 0, 1],
+      p: [1, 2, 3, 4, ['p5', 5, 'Stale Late', 'B', 1, 5, 8]],
+      i: 2,
+      s: { 'r0-C1': [21, 17] },
+    });
+
+    for (const seedSource of [
+      seedOnlySnapshot,
+      encodeSessionShare(seedOnlySnapshot),
+      seedOnlyRawToken,
+    ]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(seedSource)).toBe(
+        true,
+      );
+
+      const importedSeed = useSessionStore.getState();
+      const seedP5 = importedSeed.players.find((p) => p.id === 'p5');
+
+      expect(importedSeed.currentRoundIndex).toBe(2);
+      expect(importedSeed.playedRoundIndices).toEqual([0, 1]);
+      expect(importedSeed.rounds).toHaveLength(5);
+      expect(importedSeed.rounds[0]?.matches[0]?.score?.teamAScore).toBe(21);
+      expect(seedP5?.joinedAtRound).toBeUndefined();
+      expect(seedP5?.gamesOffset).toBeUndefined();
+      expect(
+        evaluateFairness(importedSeed.players, importedSeed.rounds, 'doubles')
+          .minGames,
+      ).toBe(4);
+    }
+
+    // 4a. Empty-schedule (rounds: []) with playable courts > 0 resets currentRoundIndex to 0
+    useSessionStore.getState().resetSession();
+    expect(
+      useSessionStore.getState().importSharedSession({
+        ...seedOnlySnapshot,
+        currentRoundIndex: 3,
+        rounds: [],
+      }),
+    ).toBe(true);
+
+    const afterEmptyPlayable = useSessionStore.getState();
+
+    expect(afterEmptyPlayable.currentRoundIndex).toBe(0);
+    expect(afterEmptyPlayable.playedRoundIndices).toEqual([]);
+    expect(afterEmptyPlayable.rounds).toHaveLength(5);
+    expect(afterEmptyPlayable.rounds[0]?.matches[0]?.score).toBeUndefined();
+    expect(
+      afterEmptyPlayable.players.find((p) => p.id === 'p5')?.gamesOffset,
+    ).toBeUndefined();
+    expect(
+      evaluateFairness(
+        afterEmptyPlayable.players,
+        afterEmptyPlayable.rounds,
+        'doubles',
+      ).minGames,
+    ).toBe(4);
+
+    // 4b. Empty-schedule (rounds: []) with playable courts === 0 (3 active doubles players) strips stale offset before 4th player joins
+    useSessionStore.getState().resetSession();
+    expect(
+      useSessionStore.getState().importSharedSession({
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 5,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: [
+          ...createDefaultPlayers(2),
+          {
+            id: 'p3',
+            number: 3,
+            name: 'Stale Three',
+            tier: 'B',
+            active: true,
+            joinedAtRound: 4,
+            gamesOffset: 8,
+          },
+        ],
+        currentRoundIndex: 0,
+        rounds: [],
+        scores: { 'r0-C1': { a: 21, b: 14 } },
+      }),
+    ).toBe(true);
+
+    const afterEmptyZeroCourts = useSessionStore.getState();
+    const zeroCourtsP3 = afterEmptyZeroCourts.players.find(
+      (p) => p.id === 'p3',
+    );
+
+    expect(afterEmptyZeroCourts.rounds).toEqual([]);
+    expect(zeroCourtsP3?.joinedAtRound).toBeUndefined();
+    expect(zeroCourtsP3?.gamesOffset).toBeUndefined();
+
+    useSessionStore.getState().addPlayer('Four', 'B');
+    const afterFourthJoined = useSessionStore.getState();
+
+    expect(afterFourthJoined.rounds).toHaveLength(5);
+    expect(
+      evaluateFairness(
+        afterFourthJoined.players,
+        afterFourthJoined.rounds,
+        'doubles',
+      ).minGames,
+    ).toBe(5);
+  });
+
+  it('imports > MAX_PLAYERS truncated references safely and preserves non-canonical vs historical pN IDs without collision', () => {
+    // 1. > MAX_PLAYERS (25 players) with rounds referencing the 25th player
+    const players25 = Array.from({ length: MAX_PLAYERS + 1 }, (_, idx) => ({
+      id: `p${idx + 1}`,
+      number: idx + 1,
+      name: `メンバー ${idx + 1}`,
+      tier: 'B' as const,
+      active: true,
+      ...(idx === 0 ? { joinedAtRound: 1, gamesOffset: 3 } : {}),
+    }));
+    const oversizedSnapshot = {
+      config: {
+        mode: 'doubles' as const,
+        courtIds: ['C1'] as const,
+        targetRounds: 1,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: players25,
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1' as const,
+              teamA: { playerIds: ['p25', 'p1'] as const },
+              teamB: { playerIds: ['p2', 'p3'] as const },
+              score: { teamAScore: 21, teamBScore: 11, updatedAt: 10 },
+            },
+          ],
+          restingPlayerIds: ['p4'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 11 } },
+    };
+
+    for (const source of [
+      oversizedSnapshot,
+      encodeSessionShare(oversizedSnapshot),
+    ]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(source)).toBe(true);
+
+      const imported = useSessionStore.getState();
+      const referencedIds = imported.rounds.flatMap((round) => [
+        ...round.matches.flatMap((match) => [
+          ...match.teamA.playerIds,
+          ...match.teamB.playerIds,
+        ]),
+        ...round.restingPlayerIds,
+      ]);
+
+      expect(imported.players).toHaveLength(MAX_PLAYERS);
+      expect(imported.rounds).toHaveLength(1);
+      expect(referencedIds).not.toContain('p25');
+      expect(imported.rounds[0]?.matches[0]?.score).toBeUndefined();
+      expect(imported.players[0]?.joinedAtRound).toBeUndefined();
+      expect(imported.players[0]?.gamesOffset).toBeUndefined();
+    }
+
+    // 2. Non-canonical player IDs + historical pN IDs in rounds keep separation and compute nextPlayerSeq above all IDs
+    const nonCanonicalSnapshot = {
+      config: {
+        mode: 'doubles' as const,
+        courtIds: ['C1'] as const,
+        targetRounds: 1,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        {
+          id: 'non-canon-first',
+          number: 2,
+          name: 'First',
+          tier: 'B' as const,
+          active: true,
+        },
+        {
+          id: 'p2',
+          number: 1,
+          name: 'Kept P2',
+          tier: 'B' as const,
+          active: true,
+        },
+        {
+          id: 'non-canon-rest',
+          number: 5,
+          name: 'Rest Fallback',
+          tier: 'B' as const,
+          active: true,
+        },
+        {
+          id: 'non-canon-match',
+          number: 6,
+          name: 'Match Fallback',
+          tier: 'B' as const,
+          active: true,
+        },
+      ],
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1' as const,
+              teamA: { playerIds: ['non-canon-first', 'p2'] as const },
+              teamB: { playerIds: ['non-canon-match', 'p6'] as const },
+              score: { teamAScore: 21, teamBScore: 15, updatedAt: 100 },
+            },
+          ],
+          restingPlayerIds: ['p5', 'non-canon-rest'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 15 } },
+    };
+
+    for (const source of [
+      nonCanonicalSnapshot,
+      encodeSessionShare(nonCanonicalSnapshot),
+    ]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(source)).toBe(true);
+
+      const imported = useSessionStore.getState();
+
+      expect(imported.players.map((p) => p.id)).toEqual([
+        'p3',
+        'p2',
+        'p7',
+        'p8',
+      ]);
+      expect(imported.rounds[0]?.matches[0]?.teamA.playerIds).toEqual([
+        'p3',
+        'p2',
+      ]);
+      expect(imported.rounds[0]?.matches[0]?.teamB.playerIds).toEqual([
+        'p8',
+        'p6',
+      ]);
+      expect(imported.rounds[0]?.restingPlayerIds).toEqual(['p5', 'p7']);
+      expect(imported.rounds[0]?.matches[0]?.score?.teamAScore).toBe(21);
+      expect(imported.nextPlayerSeq).toBe(9);
+    }
   });
 
   it('resets running and paused timer state on modeChanged and clears preLockTailStash after prior locked rounds', () => {

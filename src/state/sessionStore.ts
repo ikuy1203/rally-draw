@@ -39,6 +39,7 @@ import {
   MAX_TARGET_ROUNDS,
   MAX_TIMER_SECONDS,
   MIN_TARGET_ROUNDS,
+  stripPlayerJoinMetadata,
   stripUnsafeNameChars,
   truncatePlayerName,
 } from './playerValidation';
@@ -500,31 +501,6 @@ function createUniquePlayerId(
     number: seq,
     nextSeq: seq < MAX_PLAYER_NUMBER ? seq + 1 : 1,
   };
-}
-
-function stripPlayerJoinMetadata(player: Player): Player {
-  if (player.joinedAtRound === undefined && player.gamesOffset === undefined) {
-    return player;
-  }
-
-  const stripped: {
-    id: string;
-    number: number;
-    name: string;
-    tier?: SkillTier;
-    active: boolean;
-  } = {
-    id: player.id,
-    number: player.number,
-    name: player.name,
-    active: player.active,
-  };
-
-  if (player.tier !== undefined) {
-    stripped.tier = player.tier;
-  }
-
-  return stripped;
 }
 
 function roundsMatchConfig(
@@ -2266,31 +2242,25 @@ export const useSessionStore = create<SessionStore>()(
         });
 
         const providedRounds = snapshot.rounds;
-        const usedProvidedRounds =
+        const validProvidedRounds =
           providedRounds !== undefined &&
-          roundsMatchConfig(providedRounds, players, config);
+          providedRounds.length > 0 &&
+          roundsMatchConfig(providedRounds, players, config)
+            ? providedRounds
+            : null;
+        const usedProvidedRounds = validProvidedRounds !== null;
         const hadExplicitRounds =
           typeof encodedOrSnapshot === 'string'
             ? providedRounds !== undefined
             : encodedOrSnapshot.rounds !== undefined;
-        const rejectedProvidedRounds =
-          hadExplicitRounds &&
-          !usedProvidedRounds &&
-          !(
-            typeof encodedOrSnapshot !== 'string' &&
-            Array.isArray(encodedOrSnapshot.rounds) &&
-            encodedOrSnapshot.rounds.length === 0 &&
-            roundsMatchConfig([], players, config)
-          );
+        const rejectedProvidedRounds = hadExplicitRounds && !usedProvidedRounds;
 
-        if (rejectedProvidedRounds) {
+        if (!usedProvidedRounds) {
           players = players.map(stripPlayerJoinMetadata);
         }
 
         const baseRounds: readonly Round[] =
-          usedProvidedRounds && providedRounds !== undefined
-            ? providedRounds
-            : generateSchedule(players, config);
+          validProvidedRounds ?? generateSchedule(players, config);
         const importedAt = Date.now();
         const sharedScores = rejectedProvidedRounds
           ? undefined
@@ -2329,10 +2299,9 @@ export const useSessionStore = create<SessionStore>()(
           restingPlayerIds: [...round.restingPlayerIds],
         }));
 
-        const clampedCurrentRoundIndex = clampRound(
-          snapshot.currentRoundIndex,
-          rounds.length,
-        );
+        const clampedCurrentRoundIndex = rejectedProvidedRounds
+          ? 0
+          : clampRound(snapshot.currentRoundIndex, rounds.length);
 
         let lastScoredIndex = -1;
 

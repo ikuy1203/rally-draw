@@ -2,6 +2,7 @@ import {
   ALL_COURT_IDS,
   type CourtId,
   type MatchMode,
+  type Player,
   type SkillTier,
 } from '@/domain';
 
@@ -124,4 +125,29 @@ export function arraysEqual(
   }
 
   return true;
+}
+
+export function stripPlayerJoinMetadata(player: Player): Player {
+  if (player.joinedAtRound === undefined && player.gamesOffset === undefined) {
+    return player;
+  }
+
+  const stripped: {
+    id: string;
+    number: number;
+    name: string;
+    tier?: SkillTier;
+    active: boolean;
+  } = {
+    id: player.id,
+    number: player.number,
+    name: player.name,
+    active: player.active,
+  };
+
+  if (player.tier !== undefined) {
+    stripped.tier = player.tier;
+  }
+
+  return stripped;
 }
