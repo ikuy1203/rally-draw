@@ -12,10 +12,25 @@ export interface RosterSheetProps {
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
-function isPlayerNameInput(element: Element | null): element is HTMLElement {
+function isRosterPlayerNameInput(
+  element: Element | null,
+  container: HTMLElement | null,
+): element is HTMLElement {
   return (
-    element instanceof HTMLElement && element.dataset.playerNameInput === 'true'
+    element instanceof HTMLElement &&
+    element.dataset.playerNameInput === 'true' &&
+    (container?.contains(element) ?? false)
   );
+}
+
+function tryFocusElement(target: HTMLElement | null): boolean {
+  if (!target) {
+    return false;
+  }
+
+  target.focus();
+
+  return document.activeElement === target;
 }
 
 export function RosterSheet({
@@ -34,6 +49,7 @@ export function RosterSheet({
   );
   const resetPlayerNames = useSessionStore((state) => state.resetPlayerNames);
   const addPlayerInputRef = useRef<HTMLInputElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const rosterListRef = useRef<HTMLElement | null>(null);
 
   const activeCount = players.filter((player) => player.active).length;
@@ -53,12 +69,9 @@ export function RosterSheet({
     if (!nextOpen) {
       const activeEl = document.activeElement;
 
-      if (
-        isPlayerNameInput(activeEl) &&
-        rosterListRef.current?.contains(activeEl)
-      ) {
+      if (isRosterPlayerNameInput(activeEl, rosterListRef.current)) {
         // Flush PlayerRow's onBlur before BottomSheet unmounts it so
-        // Safari/touch/AT closes revert empty edits to preEditNameRef.
+        // Safari/touch/AT closes revert empty/whitespace edits to preEditNameRef.
         activeEl.blur();
       }
     }
@@ -66,13 +79,43 @@ export function RosterSheet({
     onOpenChange(nextOpen);
   };
 
+  const handleResetPlayerNames = () => {
+    // Move focus before resetting so Safari/touch/AT activations flush any
+    // focused PlayerRow input's onBlur before the store reset instead of
+    // overwriting reset names with stale editing state.
+    const addInput = addPlayerInputRef.current;
+    const closeButton = closeButtonRef.current;
+    const dialog =
+      rosterListRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null;
+
+    const movedFocus =
+      tryFocusElement(addInput && !addInput.disabled ? addInput : null) ||
+      tryFocusElement(
+        closeButton && !closeButton.disabled ? closeButton : null,
+      ) ||
+      tryFocusElement(dialog);
+
+    if (!movedFocus) {
+      const activeEl = document.activeElement;
+
+      if (isRosterPlayerNameInput(activeEl, rosterListRef.current)) {
+        activeEl.blur();
+      }
+    }
+
+    resetPlayerNames();
+  };
+
   return (
     <BottomSheet
       open={open}
       onOpenChange={handleOpenChange}
       returnFocusRef={returnFocusRef}
+      closeButtonRef={closeButtonRef}
       onEscapeKeyDown={(event) => {
-        if (isPlayerNameInput(document.activeElement)) {
+        if (
+          isRosterPlayerNameInput(document.activeElement, rosterListRef.current)
+        ) {
           event.preventDefault();
         }
       }}
@@ -116,31 +159,7 @@ export function RosterSheet({
           <div className="border-border-subtle flex justify-center border-t pt-2">
             <button
               type="button"
-              onClick={() => {
-                // Move focus before resetting so Safari/touch/AT activations flush any
-                // focused PlayerRow input's onBlur before the store reset instead of
-                // overwriting reset names with stale editing state.
-                const addInput = addPlayerInputRef.current;
-
-                if (addInput && !addInput.disabled) {
-                  addInput.focus();
-                } else {
-                  rosterListRef.current
-                    ?.closest('[role="dialog"]')
-                    ?.querySelector<HTMLButtonElement>(
-                      'button[aria-label="閉じる"]',
-                    )
-                    ?.focus();
-                }
-
-                const activeEl = document.activeElement;
-
-                if (isPlayerNameInput(activeEl)) {
-                  activeEl.blur();
-                }
-
-                resetPlayerNames();
-              }}
+              onClick={handleResetPlayerNames}
               className="text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors duration-150"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
