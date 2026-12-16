@@ -3121,6 +3121,176 @@ describe('sessionStore', () => {
     ).toBe(5);
   });
 
+  it('handles non-array rounds (null) fallback and rejects raw wire r: [] with 0 playable courts in importSharedSession', () => {
+    const encodeRawWire = (payload: unknown): string => {
+      const bytes = new TextEncoder().encode(JSON.stringify(payload));
+      let binary = '';
+
+      for (const byte of bytes) {
+        binary += String.fromCharCode(byte);
+      }
+
+      return btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    };
+
+    const nullRoundsSnapshot = {
+      config: {
+        mode: 'doubles' as const,
+        courtIds: ['C1'] as const,
+        targetRounds: 5,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        ...createDefaultPlayers(4),
+        {
+          id: 'p5',
+          number: 5,
+          name: 'Null Rounds Late',
+          tier: 'B' as const,
+          active: true,
+          joinedAtRound: 3,
+          gamesOffset: 6,
+        },
+      ],
+      currentRoundIndex: 3,
+      rounds: null as unknown as Round[],
+      scores: { 'r0-C1': { a: 21, b: 10 } },
+    };
+
+    for (const source of [
+      nullRoundsSnapshot,
+      encodeSessionShare(nullRoundsSnapshot),
+    ]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(source)).toBe(true);
+
+      const imported = useSessionStore.getState();
+      const importedP5 = imported.players.find((p) => p.id === 'p5');
+
+      expect(imported.currentRoundIndex).toBe(0);
+      expect(imported.playedRoundIndices).toEqual([]);
+      expect(imported.rounds).toHaveLength(5);
+      expect(imported.rounds[0]?.matches[0]?.score).toBeUndefined();
+      expect(importedP5?.joinedAtRound).toBeUndefined();
+      expect(importedP5?.gamesOffset).toBeUndefined();
+    }
+
+    // Raw wire r: [] with 0 playable courts (3 doubles players) must be rejected without mutating store
+    useSessionStore.getState().resetSession();
+    useSessionStore.getState().updateSetup({ mode: 'singles', playerCount: 4 });
+    const prevMode = useSessionStore.getState().config.mode;
+    const prevPlayers = useSessionStore.getState().players;
+    const prevRounds = useSessionStore.getState().rounds;
+    const rawEmptyZeroCourtToken = encodeRawWire({
+      w: SHARE_WIRE_VERSION,
+      c: [0, [1], 5, 600, 0, 1],
+      p: [1, 2, 3],
+      i: 0,
+      r: [],
+    });
+
+    expect(
+      useSessionStore.getState().importSharedSession(rawEmptyZeroCourtToken),
+    ).toBe(false);
+    expect(useSessionStore.getState().config.mode).toBe(prevMode);
+    expect(useSessionStore.getState().players).toEqual(prevPlayers);
+    expect(useSessionStore.getState().rounds).toEqual(prevRounds);
+  });
+
+  it('imports a valid 0-playable-court session with locked rounds and preserves fairness on subsequent addPlayer', () => {
+    const zeroCourtLockedSnapshot = {
+      config: {
+        mode: 'doubles' as const,
+        courtIds: ['C1'] as const,
+        targetRounds: 5,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        ...createDefaultPlayers(2),
+        {
+          id: 'p3',
+          number: 3,
+          name: 'メンバー 3',
+          tier: 'B' as const,
+          active: true,
+          joinedAtRound: 1,
+          gamesOffset: 1,
+        },
+      ],
+      currentRoundIndex: 1,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1' as const,
+              teamA: { playerIds: ['p1', 'p2'] as const },
+              teamB: { playerIds: ['p3', 'p4'] as const },
+              score: { teamAScore: 21, teamBScore: 16, updatedAt: 500 },
+            },
+          ],
+          restingPlayerIds: [],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 16 } },
+    };
+
+    for (const source of [
+      zeroCourtLockedSnapshot,
+      encodeSessionShare(zeroCourtLockedSnapshot),
+    ]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(source)).toBe(true);
+
+      const imported = useSessionStore.getState();
+      const importedP3 = imported.players.find((p) => p.id === 'p3');
+
+      expect(imported.rounds).toHaveLength(1);
+      expect(imported.rounds[0]?.matches[0]?.teamB.playerIds).toEqual([
+        'p3',
+        'p4',
+      ]);
+      expect(imported.rounds[0]?.matches[0]?.score?.teamAScore).toBe(21);
+      expect(imported.rounds[0]?.matches[0]?.score?.teamBScore).toBe(16);
+      expect(imported.currentRoundIndex).toBe(0);
+      expect(imported.playedRoundIndices).toEqual([0]);
+      expect(imported.nextPlayerSeq).toBe(5);
+      expect(importedP3?.joinedAtRound).toBe(1);
+      expect(importedP3?.gamesOffset).toBe(1);
+
+      useSessionStore.getState().addPlayer('Five', 'B');
+      const afterAdd = useSessionStore.getState();
+      const addedPlayer = afterAdd.players.find((p) => p.name === 'Five');
+      const fairness = evaluateFairness(
+        afterAdd.players,
+        afterAdd.rounds,
+        'doubles',
+      );
+
+      expect(addedPlayer?.id).toBe('p5');
+      expect(addedPlayer?.number).toBe(5);
+      expect(addedPlayer?.joinedAtRound).toBe(1);
+      expect(addedPlayer?.gamesOffset).toBe(1);
+      expect(afterAdd.rounds).toHaveLength(5);
+      expect(afterAdd.rounds[0]?.matches[0]?.teamB.playerIds).toEqual([
+        'p3',
+        'p4',
+      ]);
+      expect(afterAdd.rounds[0]?.matches[0]?.score?.teamAScore).toBe(21);
+      expect(afterAdd.playedRoundIndices).toEqual([0]);
+      expect(fairness.hasIntraRoundDuplicate).toBe(false);
+      expect(fairness.gamesSpread).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('imports > MAX_PLAYERS truncated references safely and preserves non-canonical vs historical pN IDs without collision', () => {
     // 1. > MAX_PLAYERS (25 players) with rounds referencing the 25th player
     const players25 = Array.from({ length: MAX_PLAYERS + 1 }, (_, idx) => ({
@@ -3182,6 +3352,196 @@ describe('sessionStore', () => {
       expect(imported.rounds[0]?.matches[0]?.score).toBeUndefined();
       expect(imported.players[0]?.joinedAtRound).toBeUndefined();
       expect(imported.players[0]?.gamesOffset).toBeUndefined();
+    }
+
+    // 1b. Truncation-triggered drop with targetRounds: 2, currentRoundIndex: 1 resets currentRoundIndex and playedRoundIndices
+    const oversizedResetSnapshot = {
+      config: {
+        mode: 'doubles' as const,
+        courtIds: ['C1'] as const,
+        targetRounds: 2,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: players25,
+      currentRoundIndex: 1,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1' as const,
+              teamA: { playerIds: ['p1', 'p2'] as const },
+              teamB: { playerIds: ['p3', 'p4'] as const },
+              score: { teamAScore: 21, teamBScore: 11, updatedAt: 10 },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'r1-C1',
+              courtId: 'C1' as const,
+              teamA: { playerIds: ['p25', 'p1'] as const },
+              teamB: { playerIds: ['p2', 'p3'] as const },
+            },
+          ],
+          restingPlayerIds: ['p4'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 11 } },
+    };
+
+    for (const source of [
+      oversizedResetSnapshot,
+      encodeSessionShare(oversizedResetSnapshot),
+    ]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(source)).toBe(true);
+
+      const imported = useSessionStore.getState();
+      const referencedIds = imported.rounds.flatMap((round) => [
+        ...round.matches.flatMap((match) => [
+          ...match.teamA.playerIds,
+          ...match.teamB.playerIds,
+        ]),
+        ...round.restingPlayerIds,
+      ]);
+
+      expect(imported.players).toHaveLength(MAX_PLAYERS);
+      expect(imported.rounds).toHaveLength(2);
+      expect(imported.currentRoundIndex).toBe(0);
+      expect(imported.playedRoundIndices).toEqual([]);
+      expect(referencedIds).not.toContain('p25');
+      expect(imported.rounds[0]?.matches[0]?.score).toBeUndefined();
+      expect(imported.players[0]?.joinedAtRound).toBeUndefined();
+      expect(imported.players[0]?.gamesOffset).toBeUndefined();
+    }
+
+    // 1c. Truncated 25th player sharing id 'p1' with kept player conservatively drops rounds
+    const players25DuplicateId = [
+      ...players25.slice(0, MAX_PLAYERS),
+      {
+        id: 'p1',
+        number: 25,
+        name: 'Duplicate 25',
+        tier: 'B' as const,
+        active: true,
+      },
+    ];
+    const duplicateIdOversizedSnapshot = {
+      config: {
+        mode: 'doubles' as const,
+        courtIds: ['C1'] as const,
+        targetRounds: 2,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: players25DuplicateId,
+      currentRoundIndex: 1,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1' as const,
+              teamA: { playerIds: ['p1', 'p2'] as const },
+              teamB: { playerIds: ['p3', 'p4'] as const },
+              score: { teamAScore: 21, teamBScore: 12, updatedAt: 10 },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'r1-C1',
+              courtId: 'C1' as const,
+              teamA: { playerIds: ['p1', 'p3'] as const },
+              teamB: { playerIds: ['p2', 'p4'] as const },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 12 } },
+    };
+
+    for (const source of [
+      duplicateIdOversizedSnapshot,
+      encodeSessionShare(duplicateIdOversizedSnapshot),
+    ]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(source)).toBe(true);
+
+      const imported = useSessionStore.getState();
+
+      expect(imported.players).toHaveLength(MAX_PLAYERS);
+      expect(imported.rounds).toHaveLength(2);
+      expect(imported.currentRoundIndex).toBe(0);
+      expect(imported.playedRoundIndices).toEqual([]);
+      expect(imported.rounds[0]?.matches[0]?.score).toBeUndefined();
+      expect(imported.players[0]?.joinedAtRound).toBeUndefined();
+      expect(imported.players[0]?.gamesOffset).toBeUndefined();
+    }
+
+    // 1d. Legitimately deleted historical p99 survives > MAX_PLAYERS truncation and sets nextPlayerSeq
+    const historicalSurvivalSnapshot = {
+      config: {
+        mode: 'doubles' as const,
+        courtIds: ['C1'] as const,
+        targetRounds: 1,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: players25,
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1' as const,
+              teamA: { playerIds: ['p1', 'p2'] as const },
+              teamB: { playerIds: ['p3', 'p99'] as const },
+              score: { teamAScore: 21, teamBScore: 14, updatedAt: 10 },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 14 } },
+    };
+
+    for (const source of [
+      historicalSurvivalSnapshot,
+      encodeSessionShare(historicalSurvivalSnapshot),
+    ]) {
+      useSessionStore.getState().resetSession();
+      expect(useSessionStore.getState().importSharedSession(source)).toBe(true);
+
+      const imported = useSessionStore.getState();
+
+      expect(imported.players).toHaveLength(MAX_PLAYERS);
+      expect(imported.rounds).toHaveLength(1);
+      expect(imported.rounds[0]?.matches[0]?.teamB.playerIds).toEqual([
+        'p3',
+        'p99',
+      ]);
+      expect(imported.rounds[0]?.matches[0]?.score?.teamAScore).toBe(21);
+      expect(imported.rounds[0]?.matches[0]?.score?.teamBScore).toBe(14);
+      expect(imported.players[0]?.joinedAtRound).toBe(1);
+      expect(imported.players[0]?.gamesOffset).toBe(3);
+      expect(imported.nextPlayerSeq).toBe(100);
     }
 
     // 2. Non-canonical player IDs + historical pN IDs in rounds keep separation and compute nextPlayerSeq above all IDs

@@ -24,6 +24,7 @@ import {
   decodeSessionShare,
   encodeSessionShare,
   SESSION_STORAGE_KEY,
+  SHARE_WIRE_VERSION,
   useSessionStore,
 } from '@/state';
 
@@ -44,6 +45,20 @@ function LocationDisplay() {
       {location.search}
     </div>
   );
+}
+
+function encodeRawSharePayload(payload: unknown): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = '';
+
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
 interface MockWakeLockSentinel {
@@ -656,6 +671,53 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     fireEvent.click(screen.getByRole('button', { name: COPY.share.dismiss }));
 
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows invalid-share banner and preserves existing store when ?share= carries r: [] with 0 playable courts under StrictMode', () => {
+    useSessionStore.getState().updateSetup({ mode: 'singles', playerCount: 4 });
+    const prevMode = useSessionStore.getState().config.mode;
+    const prevPlayers = useSessionStore.getState().players;
+    const prevRounds = useSessionStore.getState().rounds;
+    const rawEmptyZeroCourtToken = encodeRawSharePayload({
+      w: SHARE_WIRE_VERSION,
+      c: [0, [1], 5, 600, 0, 1],
+      p: [1, 2, 3],
+      i: 0,
+      r: [],
+    });
+
+    render(
+      <StrictMode>
+        <MemoryRouter
+          initialEntries={[`/match?share=${rawEmptyZeroCourtToken}`]}
+        >
+          <Routes>
+            <Route path="/" element={<AppShell />}>
+              <Route
+                path="match"
+                element={
+                  <>
+                    <div>Match Content</div>
+                    <LocationDisplay />
+                  </>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      COPY.share.invalidShareBanner,
+    );
+    expect(screen.getByTestId('location-display')).toHaveTextContent('/match');
+    expect(screen.getByTestId('location-display').textContent).not.toContain(
+      'share=',
+    );
+    expect(useSessionStore.getState().config.mode).toBe(prevMode);
+    expect(useSessionStore.getState().players).toEqual(prevPlayers);
+    expect(useSessionStore.getState().rounds).toEqual(prevRounds);
   });
 
   it('prompts before overwriting an active session via ?share= under StrictMode, preserves on cancel, and supports undo after confirm', () => {
