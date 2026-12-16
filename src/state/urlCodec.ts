@@ -154,17 +154,51 @@ interface NormalizedRoundsResult {
   }[];
 }
 
+function validateAndCollectRoundPlayerId(
+  rawId: unknown,
+  keptRawPlayerIds: ReadonlySet<string>,
+  truncatedPlayerIds: ReadonlySet<string>,
+  seenRawIds: Set<string>,
+  reserved: Set<string>,
+): boolean {
+  if (
+    typeof rawId !== 'string' ||
+    truncatedPlayerIds.has(rawId) ||
+    seenRawIds.has(rawId)
+  ) {
+    return false;
+  }
+
+  const isCanonical = isValidPlayerIdString(rawId);
+
+  if (!isCanonical && !keptRawPlayerIds.has(rawId)) {
+    return false;
+  }
+
+  seenRawIds.add(rawId);
+
+  if (isCanonical) {
+    reserved.add(rawId);
+  }
+
+  return true;
+}
+
 function collectCanonicalRoundPlayerIds(
   rawRounds: readonly Round[] | undefined,
   mode: MatchMode,
   targetRounds: number,
+  playableCourtCount: number,
+  keptRawPlayerIds: ReadonlySet<string>,
+  truncatedPlayerIds: ReadonlySet<string>,
 ): Set<string> {
   const reserved = new Set<string>();
 
   if (
     !Array.isArray(rawRounds) ||
     rawRounds.length === 0 ||
-    rawRounds.length > targetRounds
+    rawRounds.length > targetRounds ||
+    (playableCourtCount > 0 && rawRounds.length !== targetRounds)
   ) {
     return reserved;
   }
@@ -183,10 +217,21 @@ function collectCanonicalRoundPlayerIds(
       return new Set<string>();
     }
 
+    const seenCourts = new Set<CourtId>();
+    const seenRawIds = new Set<string>();
+
     for (const rawMatch of rawRound['matches'] as readonly unknown[]) {
       if (!isRecord(rawMatch)) {
         return new Set<string>();
       }
+
+      const courtId = rawMatch['courtId'];
+
+      if (!isCourtId(courtId) || seenCourts.has(courtId)) {
+        return new Set<string>();
+      }
+
+      seenCourts.add(courtId);
 
       const rawTeamA = rawMatch['teamA'];
       const rawTeamB = rawMatch['teamB'];
@@ -203,21 +248,45 @@ function collectCanonicalRoundPlayerIds(
       }
 
       for (const rawId of rawTeamA['playerIds'] as readonly unknown[]) {
-        if (isValidPlayerIdString(rawId)) {
-          reserved.add(rawId);
+        if (
+          !validateAndCollectRoundPlayerId(
+            rawId,
+            keptRawPlayerIds,
+            truncatedPlayerIds,
+            seenRawIds,
+            reserved,
+          )
+        ) {
+          return new Set<string>();
         }
       }
 
       for (const rawId of rawTeamB['playerIds'] as readonly unknown[]) {
-        if (isValidPlayerIdString(rawId)) {
-          reserved.add(rawId);
+        if (
+          !validateAndCollectRoundPlayerId(
+            rawId,
+            keptRawPlayerIds,
+            truncatedPlayerIds,
+            seenRawIds,
+            reserved,
+          )
+        ) {
+          return new Set<string>();
         }
       }
     }
 
     for (const rawId of rawRound['restingPlayerIds'] as readonly unknown[]) {
-      if (isValidPlayerIdString(rawId)) {
-        reserved.add(rawId);
+      if (
+        !validateAndCollectRoundPlayerId(
+          rawId,
+          keptRawPlayerIds,
+          truncatedPlayerIds,
+          seenRawIds,
+          reserved,
+        )
+      ) {
+        return new Set<string>();
       }
     }
   }
@@ -251,7 +320,7 @@ function normalizeRoundsForEncode(
   idMap: ReadonlyMap<string, string>,
   truncatedPlayerIds: ReadonlySet<string>,
   config: SessionConfig,
-  activeCount: number,
+  playableCourtCount: number,
 ): NormalizedRoundsResult | undefined {
   if (rawRounds === undefined) {
     return undefined;
@@ -265,13 +334,7 @@ function normalizeRoundsForEncode(
     return undefined;
   }
 
-  const effectiveCourts = getEffectiveCourts(
-    config.courtIds,
-    activeCount,
-    config.mode,
-  );
-
-  if (effectiveCourts.length > 0 && rawRounds.length !== config.targetRounds) {
+  if (playableCourtCount > 0 && rawRounds.length !== config.targetRounds) {
     return undefined;
   }
 
@@ -463,39 +526,57 @@ function normalizeSnapshotForEncode(
   const seenNumbers = new Set<number>();
   const seenIds = new Set<string>();
   const idMap = new Map<string, string>();
-  const allRawPlayers: readonly SharedPlayerSnapshot[] = Array.isArray(
+  const allRawPlayers: readonly Record<string, unknown>[] = Array.isArray(
     snapshot.players,
   )
-    ? (snapshot.players as readonly SharedPlayerSnapshot[])
+    ? (snapshot.players as readonly unknown[]).filter(isRecord)
     : [];
   const rawPlayersList = allRawPlayers.slice(0, MAX_PLAYERS);
   const truncatedPlayerIds = new Set<string>();
 
-  for (const item of allRawPlayers.slice(MAX_PLAYERS) as readonly unknown[]) {
-    if (
-      isRecord(item) &&
-      typeof item['id'] === 'string' &&
-      item['id'].length > 0
-    ) {
+  for (const item of allRawPlayers.slice(MAX_PLAYERS)) {
+    if (typeof item['id'] === 'string' && item['id'].length > 0) {
       truncatedPlayerIds.add(item['id']);
     }
   }
 
+  let activeCount = 0;
+  const keptRawPlayerIds = new Set<string>();
+
+  for (const player of rawPlayersList) {
+    if (player['active']) {
+      activeCount += 1;
+    }
+
+    if (typeof player['id'] === 'string' && player['id'].length > 0) {
+      keptRawPlayerIds.add(player['id']);
+    }
+  }
+
+  const playableCourtCount = getEffectiveCourts(
+    config.courtIds,
+    activeCount,
+    config.mode,
+  ).length;
   const reservedFallbackIds = collectCanonicalRoundPlayerIds(
     snapshot.rounds,
     config.mode,
     targetRounds,
+    playableCourtCount,
+    keptRawPlayerIds,
+    truncatedPlayerIds,
   );
 
-  for (const player of rawPlayersList as readonly unknown[]) {
-    if (isRecord(player) && isValidPlayerIdString(player['id'])) {
+  for (const player of rawPlayersList) {
+    if (isValidPlayerIdString(player['id'])) {
       reservedFallbackIds.add(player['id']);
     }
   }
 
   const players: SharedPlayerSnapshot[] = rawPlayersList.map((player) => {
+    const rawNumber = player['number'];
     let number = clampInt(
-      Number.isFinite(player.number) ? player.number : 1,
+      isFiniteNumber(rawNumber) ? rawNumber : 1,
       1,
       MAX_PLAYER_NUMBER,
     );
@@ -506,10 +587,11 @@ function normalizeSnapshotForEncode(
 
     seenNumbers.add(number);
 
+    const rawId = player['id'];
     let canonicalId: string;
 
-    if (isValidPlayerIdString(player.id) && !seenIds.has(player.id)) {
-      canonicalId = player.id;
+    if (isValidPlayerIdString(rawId) && !seenIds.has(rawId)) {
+      canonicalId = rawId;
     } else {
       let seq = number;
 
@@ -522,15 +604,11 @@ function normalizeSnapshotForEncode(
 
     seenIds.add(canonicalId);
 
-    if (
-      typeof player.id === 'string' &&
-      player.id.length > 0 &&
-      !idMap.has(player.id)
-    ) {
-      idMap.set(player.id, canonicalId);
+    if (typeof rawId === 'string' && rawId.length > 0 && !idMap.has(rawId)) {
+      idMap.set(rawId, canonicalId);
     }
 
-    const rawName = typeof player.name === 'string' ? player.name : '';
+    const rawName = typeof player['name'] === 'string' ? player['name'] : '';
     const compact: {
       id: string;
       number: number;
@@ -545,37 +623,36 @@ function normalizeSnapshotForEncode(
       name:
         truncatePlayerName(stripUnsafeNameChars(rawName).trim()) ||
         formatDefaultPlayerName(number),
-      active: Boolean(player.active),
+      active: Boolean(player['active']),
     };
 
-    if (isSkillTier(player.tier)) {
-      compact.tier = player.tier;
+    const rawTier = player['tier'];
+
+    if (isSkillTier(rawTier)) {
+      compact.tier = rawTier;
     }
 
-    if (
-      player.joinedAtRound !== undefined &&
-      Number.isFinite(player.joinedAtRound)
-    ) {
-      compact.joinedAtRound = clampInt(player.joinedAtRound, 0, targetRounds);
+    const rawJoinedAtRound = player['joinedAtRound'];
+
+    if (isFiniteNumber(rawJoinedAtRound)) {
+      compact.joinedAtRound = clampInt(rawJoinedAtRound, 0, targetRounds);
     }
 
-    if (
-      player.gamesOffset !== undefined &&
-      Number.isFinite(player.gamesOffset)
-    ) {
-      compact.gamesOffset = clampInt(player.gamesOffset, 0, MAX_GAMES_OFFSET);
+    const rawGamesOffset = player['gamesOffset'];
+
+    if (isFiniteNumber(rawGamesOffset)) {
+      compact.gamesOffset = clampInt(rawGamesOffset, 0, MAX_GAMES_OFFSET);
     }
 
     return compact;
   });
 
-  const activeCount = players.filter((player) => player.active).length;
   const normalizedRoundsResult = normalizeRoundsForEncode(
     snapshot.rounds,
     idMap,
     truncatedPlayerIds,
     config,
-    activeCount,
+    playableCourtCount,
   );
   const hasValidRounds = normalizedRoundsResult !== undefined;
   const droppedExplicitRounds =
@@ -803,6 +880,15 @@ function encodeCompactRounds(
 /**
  * Normalizes and clamps snapshot fields into the compact base64url wire
  * format (`w: 1`).
+ *
+ * - Ignores non-record `players` entries, truncates beyond `MAX_PLAYERS`, and
+ *   strips `joinedAtRound`/`gamesOffset` whenever valid non-empty `rounds` are
+ *   absent.
+ * - Drops explicit invalid, incomplete (when playable courts > 0), empty, or
+ *   truncated-player-referencing `rounds` together with top-level `scores`,
+ *   resetting `currentRoundIndex` to `0`.
+ * - Seed-only snapshots (`rounds: undefined`) preserve `scores` and
+ *   `currentRoundIndex`.
  *
  * Throws an `Error` if the encoded string exceeds `MAX_SHARE_ENCODED_LENGTH`.
  */
@@ -1504,6 +1590,12 @@ function buildDecodedSnapshot(
 /**
  * Decodes compact (`w: 1`) share payloads, rejecting malformed, duplicate, or
  * prototype-pollution inputs.
+ *
+ * - Rejects empty wire `r: []` as `null`.
+ * - Strips `joinedAtRound`/`gamesOffset` when `r` is omitted.
+ * - Intentionally accepts `1 <= r.length <= targetRounds` so
+ *   `importSharedSession` can fall back cleanly to schedule regeneration on
+ *   incomplete `r` while still allowing 0-playable-court locked rounds.
  *
  * Never throws; returns `null` when the input is invalid.
  */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type CourtId,
   generateSchedule,
   MAX_PLAYERS,
   type Round,
@@ -8,6 +9,7 @@ import {
 } from '@/domain';
 import {
   MAX_PLAYER_NAME_LENGTH,
+  MAX_PLAYER_NUMBER,
   truncatePlayerName,
 } from '../playerValidation';
 import { createDefaultPlayers } from '../sessionStore';
@@ -33,6 +35,23 @@ function encodeRawObject(payload: unknown): string {
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
+}
+
+function decodeRawWire(encoded: string): Record<string, unknown> {
+  const padded = encoded
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .padEnd(Math.ceil(encoded.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  return JSON.parse(
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+  ) as Record<string, unknown>;
 }
 
 describe('urlCodec', () => {
@@ -67,7 +86,7 @@ describe('urlCodec', () => {
       config: {
         mode: 'doubles',
         courtIds: ['C2', 'C1'],
-        targetRounds: 10,
+        targetRounds: 2,
         timerSeconds: 600,
         balanceTiers: true,
         seed: 42,
@@ -93,7 +112,7 @@ describe('urlCodec', () => {
           name: '鈴木 蓮',
           tier: 'C',
           active: false,
-          joinedAtRound: 3,
+          joinedAtRound: 1,
           gamesOffset: 2,
         },
         {
@@ -103,7 +122,7 @@ describe('urlCodec', () => {
           active: true,
         },
       ],
-      currentRoundIndex: 2,
+      currentRoundIndex: 1,
       rounds: validLockedRounds,
       scores: {
         'r0-C1': { a: 21, b: 17 },
@@ -122,7 +141,7 @@ describe('urlCodec', () => {
       config: {
         mode: 'doubles',
         courtIds: ['C1', 'C2'],
-        targetRounds: 10,
+        targetRounds: 2,
         timerSeconds: 600,
         balanceTiers: true,
         seed: 42,
@@ -148,7 +167,7 @@ describe('urlCodec', () => {
           name: '鈴木 蓮',
           tier: 'C',
           active: false,
-          joinedAtRound: 3,
+          joinedAtRound: 1,
           gamesOffset: 2,
         },
         {
@@ -158,7 +177,7 @@ describe('urlCodec', () => {
           active: true,
         },
       ],
-      currentRoundIndex: 2,
+      currentRoundIndex: 1,
       rounds: validLockedRounds,
       scores: {
         'r0-C1': { a: 21, b: 17 },
@@ -176,7 +195,7 @@ describe('urlCodec', () => {
       config: {
         mode: 'doubles',
         courtIds: ['C1', 'C2'],
-        targetRounds: 10,
+        targetRounds: 2,
         timerSeconds: 600,
         balanceTiers: true,
         seed: 42,
@@ -210,7 +229,7 @@ describe('urlCodec', () => {
           active: true,
         },
       ],
-      currentRoundIndex: 2,
+      currentRoundIndex: 1,
       scores: {
         'r0-C1': { a: 21, b: 17 },
         'r1-C2': { a: 19, b: 21 },
@@ -874,6 +893,10 @@ describe('urlCodec', () => {
       { ...validCompactBase, r: [[[[1, [0, 1], [2, 3]]], ['ghost_99']]] },
     ],
     ['compact: empty rounds array', { ...validCompactBase, r: [] }],
+    [
+      'compact: empty rounds array with 0 playable courts',
+      { ...validCompactBase, p: [1, 2, 3], r: [] },
+    ],
   ])('rejects malformed share payload (%s)', (_label, payload) => {
     expect(decodeSessionShare(encodeRawObject(payload))).toBeNull();
   });
@@ -1509,10 +1532,32 @@ describe('urlCodec', () => {
         rounds: [],
         scores: { 'r0-C1': { a: 21, b: 11 } },
       },
+      // Explicit non-array rounds (null)
+      {
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 2,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: players4WithOffset,
+        currentRoundIndex: 1,
+        rounds: null as unknown as Round[],
+        scores: { 'r0-C1': { a: 21, b: 11 } },
+      },
     ];
 
     for (const snapshotCase of invalidCases) {
-      const decoded = decodeSessionShare(encodeSessionShare(snapshotCase));
+      const encoded = encodeSessionShare(snapshotCase);
+      const wire = decodeRawWire(encoded);
+
+      expect('r' in wire).toBe(false);
+      expect('s' in wire).toBe(false);
+      expect(wire['i']).toBe(0);
+
+      const decoded = decodeSessionShare(encoded);
 
       expect(decoded).not.toBeNull();
       expect(decoded?.currentRoundIndex).toBe(0);
@@ -1639,6 +1684,417 @@ describe('urlCodec', () => {
     expect(decoded?.rounds?.[0]?.restingPlayerIds).toEqual(['p5', 'p7']);
   });
 
+  it('ignores non-record players entries before MAX_PLAYERS truncation without throwing', () => {
+    const valid24Players: SharedPlayerSnapshot[] = Array.from(
+      { length: MAX_PLAYERS },
+      (_, idx) => ({
+        id: `p${idx + 1}`,
+        number: idx + 1,
+        name: `メンバー ${idx + 1}`,
+        tier: 'B',
+        active: true,
+      }),
+    );
+
+    const mixedPlayers = [
+      null,
+      undefined,
+      42,
+      'invalid-player',
+      ['tuple'],
+      valid24Players[0],
+      valid24Players[1],
+    ] as unknown as SharedPlayerSnapshot[];
+
+    const encodedMixed = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 2,
+        timerSeconds: 300,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: mixedPlayers,
+      currentRoundIndex: 0,
+    });
+    const decodedMixed = decodeSessionShare(encodedMixed);
+
+    expect(decodedMixed?.players.map((p) => p.id)).toEqual(['p1', 'p2']);
+
+    // Non-record entries before valid players must not consume the MAX_PLAYERS budget
+    const encodedPrefixedNull = encodeSessionShare({
+      config: {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 2,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [null, ...valid24Players] as unknown as SharedPlayerSnapshot[],
+      currentRoundIndex: 0,
+    });
+    const decodedPrefixedNull = decodeSessionShare(encodedPrefixedNull);
+
+    expect(decodedPrefixedNull?.players).toHaveLength(MAX_PLAYERS);
+    expect(decodedPrefixedNull?.players[23]?.id).toBe('p24');
+  });
+
+  it('does not reserve fallback IDs from dropped rounds so canonical numbers stay compact, while keeping 0-court historical reservations', () => {
+    const basePlayers4: SharedPlayerSnapshot[] = [
+      { id: 'p1', number: 1, name: 'メンバー 1', tier: 'B', active: true },
+      {
+        id: 'non-canon-2',
+        number: 2,
+        name: 'メンバー 2',
+        tier: 'B',
+        active: true,
+      },
+      { id: 'p3', number: 3, name: 'メンバー 3', tier: 'B', active: true },
+      { id: 'p4', number: 4, name: 'メンバー 4', tier: 'B', active: true },
+    ];
+    const players25WithNonCanon2: SharedPlayerSnapshot[] = [
+      ...basePlayers4,
+      ...Array.from({ length: MAX_PLAYERS + 1 - 4 }, (_, idx) => ({
+        id: `p${idx + 5}`,
+        number: idx + 5,
+        name: `メンバー ${idx + 5}`,
+        tier: 'B' as const,
+        active: true,
+      })),
+    ];
+
+    const droppedRoundCases: readonly SharedSessionSnapshot[] = [
+      // (a) Incomplete rounds with playable courts > 0
+      {
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 3,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: basePlayers4,
+        currentRoundIndex: 0,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C1',
+                courtId: 'C1',
+                teamA: { playerIds: ['p1', 'p2'] },
+                teamB: { playerIds: ['p3', 'p4'] },
+              },
+            ],
+            restingPlayerIds: [],
+          },
+        ],
+        scores: { 'r0-C1': { a: 21, b: 10 } },
+      },
+      // (b) Invalid courtId
+      {
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 1,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: basePlayers4,
+        currentRoundIndex: 0,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C9',
+                courtId: 'C9' as unknown as CourtId,
+                teamA: { playerIds: ['p1', 'p2'] },
+                teamB: { playerIds: ['p3', 'p4'] },
+              },
+            ],
+            restingPlayerIds: [],
+          },
+        ],
+        scores: { 'r0-C1': { a: 21, b: 10 } },
+      },
+      // (c) Duplicate courtId within a round (singles isolates court duplication from player duplication)
+      {
+        config: {
+          mode: 'singles',
+          courtIds: ['C1', 'C2'],
+          targetRounds: 1,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: [
+          ...basePlayers4,
+          { id: 'p5', number: 5, name: 'メンバー 5', tier: 'B', active: true },
+        ],
+        currentRoundIndex: 0,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C1',
+                courtId: 'C1',
+                teamA: { playerIds: ['p1'] },
+                teamB: { playerIds: ['p2'] },
+              },
+              {
+                matchId: 'r0-C1-dup',
+                courtId: 'C1',
+                teamA: { playerIds: ['p3'] },
+                teamB: { playerIds: ['p4'] },
+              },
+            ],
+            restingPlayerIds: ['p5'],
+          },
+        ],
+        scores: { 'r0-C1': { a: 21, b: 10 } },
+      },
+      // (d) Intra-round duplicate player ID
+      {
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 1,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: basePlayers4,
+        currentRoundIndex: 0,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C1',
+                courtId: 'C1',
+                teamA: { playerIds: ['p1', 'p2'] },
+                teamB: { playerIds: ['p3', 'p1'] },
+              },
+            ],
+            restingPlayerIds: [],
+          },
+        ],
+        scores: { 'r0-C1': { a: 21, b: 10 } },
+      },
+      // (e) Unknown non-canonical player ID
+      {
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 1,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: basePlayers4,
+        currentRoundIndex: 0,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C1',
+                courtId: 'C1',
+                teamA: { playerIds: ['p1', 'p2'] },
+                teamB: { playerIds: ['p3', 'p4'] },
+              },
+            ],
+            restingPlayerIds: ['unknown-ghost'],
+          },
+        ],
+        scores: { 'r0-C1': { a: 21, b: 10 } },
+      },
+      // (f) Truncated 25th player reference
+      {
+        config: {
+          mode: 'doubles',
+          courtIds: ['C1'],
+          targetRounds: 1,
+          timerSeconds: 600,
+          balanceTiers: false,
+          seed: 1,
+        },
+        players: players25WithNonCanon2,
+        currentRoundIndex: 0,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C1',
+                courtId: 'C1',
+                teamA: { playerIds: ['p1', 'p2'] },
+                teamB: { playerIds: ['p3', 'p4'] },
+              },
+            ],
+            restingPlayerIds: ['p25'],
+          },
+        ],
+        scores: { 'r0-C1': { a: 21, b: 10 } },
+      },
+    ];
+
+    for (const droppedCase of droppedRoundCases) {
+      const encoded = encodeSessionShare(droppedCase);
+      const wire = decodeRawWire(encoded);
+
+      expect('r' in wire).toBe(false);
+      expect('s' in wire).toBe(false);
+      expect((wire['p'] as unknown[])[1]).toBe(2);
+
+      const decoded = decodeSessionShare(encoded);
+
+      expect(decoded?.players[1]?.id).toBe('p2');
+      expect(decoded?.rounds).toBeUndefined();
+      expect(decoded?.scores).toBeUndefined();
+    }
+
+    // Counterpart: valid locked round with 0 playable courts still reserves historical p2
+    const encodedZeroCourtValid = encodeSessionShare({
+      config: {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 5,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: basePlayers4.slice(0, 3),
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'non-canon-2'] },
+              teamB: { playerIds: ['p3', 'p2'] },
+            },
+          ],
+          restingPlayerIds: [],
+        },
+      ],
+    });
+    const decodedZeroCourtValid = decodeSessionShare(encodedZeroCourtValid);
+
+    expect(decodedZeroCourtValid?.rounds).toHaveLength(1);
+    expect(decodedZeroCourtValid?.players.map((p) => p.id)).toEqual([
+      'p1',
+      'p4',
+      'p3',
+    ]);
+    expect(
+      decodedZeroCourtValid?.rounds?.[0]?.matches[0]?.teamA.playerIds,
+    ).toEqual(['p1', 'p4']);
+    expect(
+      decodedZeroCourtValid?.rounds?.[0]?.matches[0]?.teamB.playerIds,
+    ).toEqual(['p3', 'p2']);
+  });
+
+  it('wraps fallback pN IDs past MAX_PLAYER_NUMBER when round reserves p999999', () => {
+    const encodedFreeP1 = encodeSessionShare({
+      config: {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 1,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        { id: 'p2', number: 2, name: 'Two', active: true },
+        { id: 'p3', number: 3, name: 'Three', active: true },
+        { id: 'p4', number: 4, name: 'Four', active: true },
+        {
+          id: 'non-canon-max',
+          number: MAX_PLAYER_NUMBER,
+          name: 'Max Wrap',
+          active: true,
+        },
+      ],
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p2', 'non-canon-max'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p999999'],
+        },
+      ],
+    });
+    const decodedFreeP1 = decodeSessionShare(encodedFreeP1);
+
+    expect(decodedFreeP1?.players[3]?.id).toBe('p1');
+    expect(decodedFreeP1?.rounds?.[0]?.matches[0]?.teamA.playerIds).toEqual([
+      'p2',
+      'p1',
+    ]);
+    expect(decodedFreeP1?.rounds?.[0]?.restingPlayerIds).toEqual(['p999999']);
+
+    const encodedTakenP1 = encodeSessionShare({
+      config: {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 1,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+      players: [
+        { id: 'p1', number: 1, name: 'One', active: true },
+        { id: 'p3', number: 3, name: 'Three', active: true },
+        { id: 'p4', number: 4, name: 'Four', active: true },
+        {
+          id: 'non-canon-max',
+          number: MAX_PLAYER_NUMBER,
+          name: 'Max Wrap Skip',
+          active: true,
+        },
+      ],
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'non-canon-max'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p999999'],
+        },
+      ],
+    });
+    const decodedTakenP1 = decodeSessionShare(encodedTakenP1);
+
+    expect(decodedTakenP1?.players[3]?.id).toBe('p2');
+    expect(decodedTakenP1?.rounds?.[0]?.matches[0]?.teamA.playerIds).toEqual([
+      'p1',
+      'p2',
+    ]);
+    expect(decodedTakenP1?.rounds?.[0]?.restingPlayerIds).toEqual(['p999999']);
+  });
+
   it('drops rounds referencing truncated players beyond MAX_PLAYERS while preserving rounds that only reference kept players', () => {
     const players25Canonical: SharedPlayerSnapshot[] = Array.from(
       { length: MAX_PLAYERS + 1 },
@@ -1759,8 +2215,109 @@ describe('urlCodec', () => {
     expect(decodedNonCanonTruncated?.rounds).toBeUndefined();
     expect(decodedNonCanonTruncated?.scores).toBeUndefined();
 
-    // Rounds referencing only kept players p1..p24 survive truncation intact
-    const decodedKeptOnly = decodeSessionShare(
+    // Truncated 25th player sharing id 'p1' with kept player conservatively drops rounds and resets index
+    const players25DuplicateId: SharedPlayerSnapshot[] = [
+      ...players25Canonical.slice(0, MAX_PLAYERS),
+      {
+        id: 'p1',
+        number: 25,
+        name: 'Duplicate 25',
+        active: true,
+      },
+    ];
+    const twoRoundKeptSnapshot: SharedSessionSnapshot = {
+      config: { ...config, targetRounds: 2 },
+      players: players25DuplicateId,
+      currentRoundIndex: 1,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p2'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'r1-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p3'] },
+              teamB: { playerIds: ['p2', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 12 }, 'r1-C1': { a: 18, b: 21 } },
+    };
+    const encodedDupTruncated = encodeSessionShare(twoRoundKeptSnapshot);
+    const wireDupTruncated = decodeRawWire(encodedDupTruncated);
+    const decodedDupTruncated = decodeSessionShare(encodedDupTruncated);
+
+    expect(wireDupTruncated['i']).toBe(0);
+    expect('r' in wireDupTruncated).toBe(false);
+    expect('s' in wireDupTruncated).toBe(false);
+    expect(decodedDupTruncated?.players).toHaveLength(MAX_PLAYERS);
+    expect(decodedDupTruncated?.currentRoundIndex).toBe(0);
+    expect(decodedDupTruncated?.rounds).toBeUndefined();
+    expect(decodedDupTruncated?.scores).toBeUndefined();
+    expect(decodedDupTruncated?.players[0]?.joinedAtRound).toBeUndefined();
+    expect(decodedDupTruncated?.players[0]?.gamesOffset).toBeUndefined();
+
+    // Truncation-triggered drop with targetRounds: 2, currentRoundIndex: 1 resets currentRoundIndex to 0
+    const encodedResetOnTrunc = encodeSessionShare({
+      config: { ...config, targetRounds: 2 },
+      players: players25Canonical,
+      currentRoundIndex: 1,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p2'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'r1-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p25', 'p1'] },
+              teamB: { playerIds: ['p2', 'p3'] },
+            },
+          ],
+          restingPlayerIds: ['p4'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 14 } },
+    });
+    const wireResetOnTrunc = decodeRawWire(encodedResetOnTrunc);
+    const decodedResetOnTrunc = decodeSessionShare(encodedResetOnTrunc);
+
+    expect(wireResetOnTrunc['i']).toBe(0);
+    expect('r' in wireResetOnTrunc).toBe(false);
+    expect('s' in wireResetOnTrunc).toBe(false);
+    expect(decodedResetOnTrunc?.currentRoundIndex).toBe(0);
+    expect(decodedResetOnTrunc?.rounds).toBeUndefined();
+    expect(decodedResetOnTrunc?.scores).toBeUndefined();
+    expect(decodedResetOnTrunc?.players[0]?.joinedAtRound).toBeUndefined();
+    expect(decodedResetOnTrunc?.players[0]?.gamesOffset).toBeUndefined();
+
+    // Rounds referencing only kept players and legitimately deleted historical p99 survive truncation
+    const decodedKeptAndHistorical = decodeSessionShare(
       encodeSessionShare({
         config,
         players: players25Canonical,
@@ -1773,7 +2330,7 @@ describe('urlCodec', () => {
                 matchId: 'r0-C1',
                 courtId: 'C1',
                 teamA: { playerIds: ['p1', 'p2'] },
-                teamB: { playerIds: ['p3', 'p4'] },
+                teamB: { playerIds: ['p3', 'p99'] },
               },
             ],
             restingPlayerIds: ['p5'],
@@ -1783,11 +2340,16 @@ describe('urlCodec', () => {
       }),
     );
 
-    expect(decodedKeptOnly?.players).toHaveLength(MAX_PLAYERS);
-    expect(decodedKeptOnly?.rounds).toHaveLength(1);
-    expect(decodedKeptOnly?.scores).toEqual({ 'r0-C1': { a: 21, b: 14 } });
-    expect(decodedKeptOnly?.players[0]?.joinedAtRound).toBe(1);
-    expect(decodedKeptOnly?.players[0]?.gamesOffset).toBe(2);
+    expect(decodedKeptAndHistorical?.players).toHaveLength(MAX_PLAYERS);
+    expect(decodedKeptAndHistorical?.rounds).toHaveLength(1);
+    expect(
+      decodedKeptAndHistorical?.rounds?.[0]?.matches[0]?.teamB.playerIds,
+    ).toEqual(['p3', 'p99']);
+    expect(decodedKeptAndHistorical?.scores).toEqual({
+      'r0-C1': { a: 21, b: 14 },
+    });
+    expect(decodedKeptAndHistorical?.players[0]?.joinedAtRound).toBe(1);
+    expect(decodedKeptAndHistorical?.players[0]?.gamesOffset).toBe(2);
   });
 
   it('truncates player names at 64 UTF-16 code units without leaving trailing lone high surrogates', () => {
