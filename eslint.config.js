@@ -23,18 +23,30 @@ const reactConfig = {
     pluginRefresh.configs.vite,
     pluginJsxA11y.flatConfigs.recommended,
   ],
+  rules: {
+    // Keep eslint-plugin-react-hooks v7 as the single authoritative source for
+    // Hooks and React Compiler checks; disable overlapping @eslint-react rules.
+    '@eslint-react/rules-of-hooks': 'off',
+    '@eslint-react/exhaustive-deps': 'off',
+    '@eslint-react/error-boundaries': 'off',
+    '@eslint-react/purity': 'off',
+    '@eslint-react/set-state-in-effect': 'off',
+    '@eslint-react/set-state-in-render': 'off',
+    '@eslint-react/static-components': 'off',
+    '@eslint-react/unsupported-syntax': 'off',
+    '@eslint-react/use-memo': 'off',
+  },
 };
 
 const importConfig = {
   name: 'Import Config',
-  files: ['src/**/*.{js,ts,jsx,tsx}'],
+  files: ['src/**/*.{js,ts,jsx,tsx}', 'e2e/**/*.{js,ts,jsx,tsx}'],
   plugins: {
     'import-x': importX,
     'simple-import-sort': pluginSimpleImportSort,
     'unused-imports': pluginUnusedImports,
   },
   settings: {
-    ...importX.flatConfigs.react.settings,
     ...importX.flatConfigs.typescript.settings,
     'import-x/resolver-next': [
       createTypeScriptImportResolver({
@@ -44,7 +56,6 @@ const importConfig = {
     ],
   },
   rules: {
-    ...importX.flatConfigs.react.rules,
     ...importX.flatConfigs.typescript.rules,
     'import-x/extensions': [
       'error',
@@ -88,7 +99,7 @@ const importConfig = {
 
 const stylisticConfig = {
   name: 'Stylistic Config',
-  files: ['src/**/*.{js,ts,jsx,tsx}'],
+  files: ['src/**/*.{js,ts,jsx,tsx}', 'e2e/**/*.{js,ts,jsx,tsx}'],
   plugins: { '@stylistic': pluginStylistic },
   rules: {
     '@stylistic/padding-line-between-statements': [
@@ -111,12 +122,64 @@ const testConfig = {
   ],
 };
 
+const e2eConfig = {
+  name: 'E2E Config',
+  files: ['e2e/**/*.{js,ts,jsx,tsx}'],
+  languageOptions: {
+    globals: {
+      ...globals.node,
+    },
+  },
+};
+
+const domainBoundaryConfig = {
+  name: 'Domain Boundary Config',
+  files: ['src/domain/**/*.{js,ts,jsx,tsx}'],
+  rules: {
+    'no-restricted-imports': [
+      'error',
+      {
+        patterns: [
+          {
+            regex: '^(react|react-dom|react-router|zustand)(/.*)?$',
+            message:
+              'src/domain must remain UI- and store-agnostic; do not import React, Router, or Zustand.',
+          },
+          {
+            regex: '^@/(?!domain(?:/|$))|^@/domain/(?:.+/)?\\.\\.(?:/|$)',
+            message:
+              'src/domain cannot import from upper application layers outside @/domain.',
+          },
+        ],
+      },
+    ],
+    'import-x/no-restricted-paths': [
+      'error',
+      {
+        zones: [
+          {
+            target: './src/domain',
+            from: './src',
+            except: ['./domain'],
+            message:
+              'src/domain cannot import from upper application layers outside src/domain.',
+          },
+          {
+            target: './src/domain',
+            from: './e2e',
+            message: 'src/domain cannot import from e2e.',
+          },
+        ],
+      },
+    ],
+  },
+};
+
 export default defineConfig([
   { files: ['**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'] },
   {
     ignores: [
       '{dist,build,public,node_modules}/**',
-      'dist/**',
       '.stitch/**',
       'playwright-report/**',
       'test-results/**',
@@ -140,6 +203,8 @@ export default defineConfig([
   reactConfig,
   importConfig,
   testConfig,
+  e2eConfig,
+  domainBoundaryConfig,
   stylisticConfig,
   configPrettier,
 ]);

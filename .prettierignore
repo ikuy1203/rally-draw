@@ -1,0 +1,18 @@
+# Build and test artifacts
+dist/
+dist-ssr/
+build/
+coverage/
+playwright-report/
+test-results/
+
+# Lockfiles
+pnpm-lock.yaml
+*-lock.json
+*-lock.yaml
+
+# Minified assets
+*.min.*
+
+# Generated Stitch screen snapshots
+.stitch/designs/
