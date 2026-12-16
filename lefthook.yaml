@@ -4,13 +4,9 @@ pre-commit:
     eslint:
       priority: 1
       glob: '*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'
-      run: pnpm exec eslint {staged_files} --fix --max-warnings=0 --no-warn-ignored
+      run: pnpm exec eslint --fix --max-warnings=0 --no-warn-ignored -- {staged_files}
       stage_fixed: true
     prettier:
       priority: 2
-      glob: '*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,html,css,scss,sass,less,json,jsonc,yaml,yml,graphql,md,mdx}'
-      exclude:
-        - '**/*.min.js'
-        - '**/*-lock.{json,yaml}'
-      run: pnpm exec prettier {staged_files} --write --log-level=error
+      run: pnpm exec prettier --write --ignore-unknown --log-level=error -- {staged_files}
       stage_fixed: true
