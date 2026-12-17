@@ -22,7 +22,7 @@ export function BottomSheet({
   title,
   description,
   headerRight,
-  hideHeader = false,
+  hideHeader,
   returnFocusRef,
   closeButtonRef,
   onEscapeKeyDown,
@@ -30,6 +30,7 @@ export function BottomSheet({
   children,
 }: BottomSheetProps) {
   const capturedOpenerRef = useRef<HTMLElement | null>(null);
+  const resolvedHideHeader = hideHeader ?? false;
 
   useLayoutEffect(() => {
     if (!open) {
@@ -54,7 +55,6 @@ export function BottomSheet({
       <Dialog.Portal>
         <Dialog.Overlay className="bg-ink-primary/40 fixed inset-0 z-50 backdrop-blur-[2px]" />
         <Dialog.Content
-          {...(description ? {} : { 'aria-describedby': undefined })}
           onEscapeKeyDown={onEscapeKeyDown}
           onCloseAutoFocus={(event) => {
             const captured = capturedOpenerRef.current;
@@ -89,7 +89,7 @@ export function BottomSheet({
             />
           </div>
 
-          {hideHeader ? (
+          {resolvedHideHeader ? (
             <>
               <Dialog.Title className="sr-only">{title}</Dialog.Title>
               {description ? (

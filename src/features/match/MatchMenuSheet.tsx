@@ -34,7 +34,7 @@ export function MatchMenuSheet({
   onOpenChange,
   timerEnabled,
   totalRounds,
-  canReshuffle = true,
+  canReshuffle,
   returnFocusRef,
   onOpenAnalytics,
   onOpenShare,
@@ -49,6 +49,7 @@ export function MatchMenuSheet({
   const resetCancelRef = useRef<HTMLButtonElement | null>(null);
   const pendingResetFocusRef = useRef<'cancel' | 'trigger' | null>(null);
   const canExtend = totalRounds < MAX_TARGET_ROUNDS;
+  const resolvedCanReshuffle = canReshuffle ?? true;
 
   useLayoutEffect(() => {
     if (pendingResetFocusRef.current === 'cancel' && confirmingReset) {
@@ -160,7 +161,7 @@ export function MatchMenuSheet({
 
           <button
             type="button"
-            disabled={!canReshuffle}
+            disabled={!resolvedCanReshuffle}
             onClick={() => {
               onReshuffle();
               handleOpenChange(false);
