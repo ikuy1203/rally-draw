@@ -1794,12 +1794,12 @@ describe('urlCodec', () => {
         ],
         scores: { 'r0-C1': { a: 21, b: 10 } },
       },
-      // (b) Invalid courtId
+      // (b) Invalid courtId in round 1 rolls back round 0 reservation of 'p2'
       {
         config: {
           mode: 'doubles',
           courtIds: ['C1'],
-          targetRounds: 1,
+          targetRounds: 2,
           timerSeconds: 600,
           balanceTiers: false,
           seed: 1,
@@ -1811,10 +1811,22 @@ describe('urlCodec', () => {
             roundIndex: 0,
             matches: [
               {
-                matchId: 'r0-C9',
-                courtId: 'C9' as unknown as CourtId,
+                matchId: 'r0-C1',
+                courtId: 'C1',
                 teamA: { playerIds: ['p1', 'p2'] },
                 teamB: { playerIds: ['p3', 'p4'] },
+              },
+            ],
+            restingPlayerIds: [],
+          },
+          {
+            roundIndex: 1,
+            matches: [
+              {
+                matchId: 'r1-C9',
+                courtId: 'C9' as unknown as CourtId,
+                teamA: { playerIds: ['p1', 'p3'] },
+                teamB: { playerIds: ['p4', 'non-canon-2'] },
               },
             ],
             restingPlayerIds: [],
@@ -2095,7 +2107,7 @@ describe('urlCodec', () => {
     expect(decodedTakenP1?.rounds?.[0]?.restingPlayerIds).toEqual(['p999999']);
   });
 
-  it('drops rounds referencing truncated players beyond MAX_PLAYERS while preserving rounds that only reference kept players', () => {
+  it('drops rounds referencing truncated players beyond MAX_PLAYERS while preserving rounds referencing kept or historical players', () => {
     const players25Canonical: SharedPlayerSnapshot[] = Array.from(
       { length: MAX_PLAYERS + 1 },
       (_, idx) => ({
@@ -2316,30 +2328,70 @@ describe('urlCodec', () => {
     expect(decodedResetOnTrunc?.players[0]?.joinedAtRound).toBeUndefined();
     expect(decodedResetOnTrunc?.players[0]?.gamesOffset).toBeUndefined();
 
-    // Rounds referencing only kept players and legitimately deleted historical p99 survive truncation
+    // Rounds referencing only kept players survive truncation via compact match-string encoding
+    const encodedKeptOnly = encodeSessionShare({
+      config,
+      players: players25Canonical,
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p2'] },
+              teamB: { playerIds: ['p3', 'p4'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 14 } },
+    });
+    const wireKeptOnly = decodeRawWire(encodedKeptOnly);
+    const decodedKeptOnly = decodeSessionShare(encodedKeptOnly);
+
+    expect(wireKeptOnly['r']).toEqual([['10123', '4']]);
+    expect(decodedKeptOnly?.players).toHaveLength(MAX_PLAYERS);
+    expect(decodedKeptOnly?.rounds).toHaveLength(1);
+    expect(decodedKeptOnly?.rounds?.[0]?.matches[0]?.teamB.playerIds).toEqual([
+      'p3',
+      'p4',
+    ]);
+    expect(decodedKeptOnly?.scores).toEqual({ 'r0-C1': { a: 21, b: 14 } });
+    expect(decodedKeptOnly?.players[0]?.joinedAtRound).toBe(1);
+    expect(decodedKeptOnly?.players[0]?.gamesOffset).toBe(2);
+
+    // Rounds referencing kept players and legitimately deleted historical p99 survive truncation via tuple encoding
+    const encodedKeptAndHistorical = encodeSessionShare({
+      config,
+      players: players25Canonical,
+      currentRoundIndex: 0,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1', 'p2'] },
+              teamB: { playerIds: ['p3', 'p99'] },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+      ],
+      scores: { 'r0-C1': { a: 21, b: 14 } },
+    });
+    const wireKeptAndHistorical = decodeRawWire(encodedKeptAndHistorical);
     const decodedKeptAndHistorical = decodeSessionShare(
-      encodeSessionShare({
-        config,
-        players: players25Canonical,
-        currentRoundIndex: 0,
-        rounds: [
-          {
-            roundIndex: 0,
-            matches: [
-              {
-                matchId: 'r0-C1',
-                courtId: 'C1',
-                teamA: { playerIds: ['p1', 'p2'] },
-                teamB: { playerIds: ['p3', 'p99'] },
-              },
-            ],
-            restingPlayerIds: ['p5'],
-          },
-        ],
-        scores: { 'r0-C1': { a: 21, b: 14 } },
-      }),
+      encodedKeptAndHistorical,
     );
 
+    expect(wireKeptAndHistorical['r']).toEqual([
+      [[[1, [0, 1], [2, 'p99']]], [4]],
+    ]);
     expect(decodedKeptAndHistorical?.players).toHaveLength(MAX_PLAYERS);
     expect(decodedKeptAndHistorical?.rounds).toHaveLength(1);
     expect(

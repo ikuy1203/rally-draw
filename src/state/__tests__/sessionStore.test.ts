@@ -38,6 +38,20 @@ import {
   SHARE_WIRE_VERSION,
 } from '../urlCodec';
 
+function encodeRawWire(payload: unknown): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = '';
+
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
 describe('sessionStore', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -2864,20 +2878,6 @@ describe('sessionStore', () => {
   });
 
   it('strips stale join offsets and dropped-round scores across encoded strings, raw wire tokens, seed-only, and empty-schedule imports', () => {
-    const encodeRawWire = (payload: unknown): string => {
-      const bytes = new TextEncoder().encode(JSON.stringify(payload));
-      let binary = '';
-
-      for (const byte of bytes) {
-        binary += String.fromCharCode(byte);
-      }
-
-      return btoa(binary)
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '');
-    };
-
     const playersWithStaleJoin = [
       ...createDefaultPlayers(4),
       {
@@ -3122,20 +3122,6 @@ describe('sessionStore', () => {
   });
 
   it('handles non-array rounds (null) fallback and rejects raw wire r: [] with 0 playable courts in importSharedSession', () => {
-    const encodeRawWire = (payload: unknown): string => {
-      const bytes = new TextEncoder().encode(JSON.stringify(payload));
-      let binary = '';
-
-      for (const byte of bytes) {
-        binary += String.fromCharCode(byte);
-      }
-
-      return btoa(binary)
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '');
-    };
-
     const nullRoundsSnapshot = {
       config: {
         mode: 'doubles' as const,
