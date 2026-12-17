@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_REPO_ROOT } from '../design-tokens';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 
 interface EvaluatedPlaywrightCase {
   readonly ci: string | null;
@@ -33,7 +34,7 @@ function evaluatePlaywrightConfigBatch(
   ciValues: readonly (string | undefined)[],
 ): EvaluatedPlaywrightCase[] {
   const configUrl = pathToFileURL(
-    path.join(DEFAULT_REPO_ROOT, 'playwright.config.ts'),
+    path.join(REPO_ROOT, 'playwright.config.ts'),
   ).href;
 
   const runnerScript = `
@@ -66,7 +67,7 @@ function evaluatePlaywrightConfigBatch(
     process.execPath,
     ['--input-type=module', '-e', runnerScript],
     {
-      cwd: DEFAULT_REPO_ROOT,
+      cwd: REPO_ROOT,
       env: {
         ...process.env,
         PLAYWRIGHT_TEST_CASES: serializedCases,
@@ -110,13 +111,14 @@ describe('playwright.config.ts environment and preview hardening', () => {
 
     const results = evaluatePlaywrightConfigBatch(localCases);
 
-    expect(results).toHaveLength(localCases.length);
-
-    for (const entry of results) {
-      expect(entry.forbidOnly).toBe(false);
-      expect(entry.command).toBe(`pnpm build && ${STRICT_PREVIEW_COMMAND}`);
-      expect(entry.reuseExistingServer).toBe(true);
-    }
+    expect(results).toEqual(
+      localCases.map((ci) => ({
+        ci: ci ?? null,
+        forbidOnly: false,
+        command: `pnpm build && ${STRICT_PREVIEW_COMMAND}`,
+        reuseExistingServer: true,
+      })),
+    );
   });
 
   it('treats truthy CI values as CI mode with --strictPort preview command', () => {
@@ -124,12 +126,13 @@ describe('playwright.config.ts environment and preview hardening', () => {
 
     const results = evaluatePlaywrightConfigBatch(ciCases);
 
-    expect(results).toHaveLength(ciCases.length);
-
-    for (const entry of results) {
-      expect(entry.forbidOnly).toBe(true);
-      expect(entry.command).toBe(STRICT_PREVIEW_COMMAND);
-      expect(entry.reuseExistingServer).toBe(false);
-    }
+    expect(results).toEqual(
+      ciCases.map((ci) => ({
+        ci,
+        forbidOnly: true,
+        command: STRICT_PREVIEW_COMMAND,
+        reuseExistingServer: false,
+      })),
+    );
   });
 });

@@ -96,6 +96,8 @@ describe('design-tokens sync helper', () => {
     const { designMdPath, tokensFilePath } = createTempWorkspace();
     const originalDesignMd = fs.readFileSync(designMdPath, 'utf8');
 
+    expect(originalDesignMd).toContain('#0f5132');
+
     fs.writeFileSync(
       designMdPath,
       originalDesignMd.replaceAll('#0f5132', '#123456'),

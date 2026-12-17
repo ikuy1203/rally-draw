@@ -78,7 +78,7 @@ function runNodeBin(
   }
 
   if (result.status !== 0) {
-    const details = (result.stderr || result.stdout).trim();
+    const details = result.stderr.trim() || result.stdout.trim();
     const exitSummary =
       result.signal !== null
         ? `terminated by signal ${result.signal}`
@@ -94,14 +94,34 @@ function runNodeBin(
   return result.stdout;
 }
 
+function resolveDesignTokensPaths(options: DesignTokensPaths = {}): {
+  repoRoot: string;
+  designMdPath: string;
+  tokensFilePath: string;
+} {
+  const repoRoot = path.resolve(options.repoRoot ?? DEFAULT_REPO_ROOT);
+
+  return {
+    repoRoot,
+    designMdPath: path.resolve(
+      repoRoot,
+      options.designMdPath ?? DEFAULT_DESIGN_MD_REL,
+    ),
+    tokensFilePath: path.resolve(
+      repoRoot,
+      options.tokensFilePath ?? DEFAULT_TOKENS_FILE_REL,
+    ),
+  };
+}
+
+function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
+  return typeof error === 'object' && error !== null && 'code' in error;
+}
+
 export function generateDesignTokensCss(
   options: DesignTokensPaths = {},
 ): string {
-  const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
-  const designMdPath =
-    options.designMdPath ?? path.join(repoRoot, DEFAULT_DESIGN_MD_REL);
-  const tokensFilePath =
-    options.tokensFilePath ?? path.join(repoRoot, DEFAULT_TOKENS_FILE_REL);
+  const { repoRoot, designMdPath } = resolveDesignTokensPaths(options);
 
   const designmdBin = resolvePackageBin(
     repoRoot,
@@ -122,7 +142,7 @@ export function generateDesignTokensCss(
       '--config',
       path.join(repoRoot, 'prettier.config.js'),
       '--stdin-filepath',
-      tokensFilePath,
+      path.join(repoRoot, DEFAULT_TOKENS_FILE_REL),
     ],
     { cwd: repoRoot, input: rawCss, label: 'prettier' },
   );
@@ -131,7 +151,12 @@ export function generateDesignTokensCss(
 function formatDiffTargetArg(repoRoot: string, targetPath: string): string {
   const relative = path.relative(repoRoot, targetPath);
 
-  if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) {
+  if (
+    relative &&
+    relative !== '..' &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  ) {
     return relative;
   }
 
@@ -157,6 +182,8 @@ function computeUnifiedDiff(
         'diff',
         '--no-index',
         '--no-ext-diff',
+        '--no-color',
+        '--no-textconv',
         '--',
         formatDiffTargetArg(repoRoot, actualFilePath),
         expectedFilePath,
@@ -181,16 +208,20 @@ function computeUnifiedDiff(
 export function checkDesignTokensSync(
   options: DesignTokensPaths = {},
 ): DesignTokensCheckResult {
-  const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
-  const tokensFilePath =
-    options.tokensFilePath ?? path.join(repoRoot, DEFAULT_TOKENS_FILE_REL);
+  const { repoRoot, tokensFilePath } = resolveDesignTokensPaths(options);
   const expectedCss = generateDesignTokensCss(options);
 
-  if (!fs.existsSync(tokensFilePath)) {
-    return { inSync: false, reason: 'missing', diff: '' };
-  }
+  let actualCss: string;
 
-  const actualCss = fs.readFileSync(tokensFilePath, 'utf8');
+  try {
+    actualCss = fs.readFileSync(tokensFilePath, 'utf8');
+  } catch (error: unknown) {
+    if (isErrnoException(error) && error.code === 'ENOENT') {
+      return { inSync: false, reason: 'missing', diff: '' };
+    }
+
+    throw error;
+  }
 
   if (actualCss === expectedCss) {
     return { inSync: true };
@@ -204,9 +235,7 @@ export function checkDesignTokensSync(
 }
 
 export function writeDesignTokensCss(options: DesignTokensPaths = {}): string {
-  const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
-  const tokensFilePath =
-    options.tokensFilePath ?? path.join(repoRoot, DEFAULT_TOKENS_FILE_REL);
+  const { tokensFilePath } = resolveDesignTokensPaths(options);
   const expectedCss = generateDesignTokensCss(options);
 
   fs.mkdirSync(path.dirname(tokensFilePath), { recursive: true });
@@ -263,7 +292,7 @@ function runCli(args: readonly string[]): void {
   if (result.reason === 'missing') {
     process.stderr.write(
       `Error: ${DEFAULT_TOKENS_FILE_REL} does not exist.\n` +
-        'Run "pnpm design:export" to generate it from .stitch/DESIGN.md.\n',
+        `Run "pnpm design:export" to generate it from ${DEFAULT_DESIGN_MD_REL}.\n`,
     );
     process.exitCode = 1;
 
