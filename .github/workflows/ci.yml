@@ -37,6 +37,9 @@ jobs:
       - name: Lint Stitch DESIGN.md
         run: pnpm design:lint
 
+      - name: Check Stitch token sync
+        run: pnpm design:check
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -55,7 +58,7 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium webkit
 
-      # Relies on dist/ from the Build step above; playwright.config.ts skips rebuilding when CI is set.
+      # Relies on dist/ from the Build step above; playwright.config.ts skips rebuilding when CI is truthy.
       - name: Run E2E tests
         run: pnpm test:e2e
 
