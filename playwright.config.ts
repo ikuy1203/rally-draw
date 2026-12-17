@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const isCI = Boolean(process.env.CI);
-const previewCommand = 'pnpm preview --port 4173 --host 127.0.0.1';
+const ciEnv = process.env.CI?.trim().toLowerCase();
+const isCI = Boolean(ciEnv) && ciEnv !== 'false' && ciEnv !== '0';
+const previewCommand = 'pnpm preview --port 4173 --host 127.0.0.1 --strictPort';
 
 export default defineConfig({
   testDir: './e2e',

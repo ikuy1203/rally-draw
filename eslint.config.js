@@ -40,7 +40,11 @@ const reactConfig = {
 
 const importConfig = {
   name: 'Import Config',
-  files: ['src/**/*.{js,ts,jsx,tsx}', 'e2e/**/*.{js,ts,jsx,tsx}'],
+  files: [
+    'src/**/*.{js,ts,jsx,tsx}',
+    'e2e/**/*.{js,ts,jsx,tsx}',
+    'scripts/**/*.{js,mjs,cjs,ts,mts,cts}',
+  ],
   plugins: {
     'import-x': importX,
     'simple-import-sort': pluginSimpleImportSort,
@@ -99,7 +103,11 @@ const importConfig = {
 
 const stylisticConfig = {
   name: 'Stylistic Config',
-  files: ['src/**/*.{js,ts,jsx,tsx}', 'e2e/**/*.{js,ts,jsx,tsx}'],
+  files: [
+    'src/**/*.{js,ts,jsx,tsx}',
+    'e2e/**/*.{js,ts,jsx,tsx}',
+    'scripts/**/*.{js,mjs,cjs,ts,mts,cts}',
+  ],
   plugins: { '@stylistic': pluginStylistic },
   rules: {
     '@stylistic/padding-line-between-statements': [
@@ -119,12 +127,24 @@ const testConfig = {
   files: [
     'src/**/*.{test,spec}.{js,ts,jsx,tsx}',
     'src/**/__tests__/**/*.{js,ts,jsx,tsx}',
+    'scripts/**/*.{test,spec}.{js,ts,jsx,tsx}',
+    'scripts/**/__tests__/**/*.{js,ts,jsx,tsx}',
   ],
 };
 
 const e2eConfig = {
   name: 'E2E Config',
   files: ['e2e/**/*.{js,ts,jsx,tsx}'],
+  languageOptions: {
+    globals: {
+      ...globals.node,
+    },
+  },
+};
+
+const scriptsConfig = {
+  name: 'Scripts Config',
+  files: ['scripts/**/*.{js,mjs,cjs,ts,mts,cts}'],
   languageOptions: {
     globals: {
       ...globals.node,
@@ -204,6 +224,7 @@ export default defineConfig([
   importConfig,
   testConfig,
   e2eConfig,
+  scriptsConfig,
   domainBoundaryConfig,
   stylisticConfig,
   configPrettier,

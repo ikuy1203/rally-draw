@@ -37,6 +37,9 @@ jobs:
       - name: Lint Stitch DESIGN.md
         run: pnpm design:lint
 
+      - name: Check Stitch token sync
+        run: pnpm design:check
+
       - name: Typecheck
         run: pnpm typecheck
 
