@@ -183,7 +183,7 @@ settings:
 
 overrides:
   eslint-plugin-jsx-a11y@6>eslint:peer: ^10.0.0
-  workbox-build>glob: ^14.0.6
+  workbox-build>glob@^11.0.1: ^14.0.6
 
 importers:
 
