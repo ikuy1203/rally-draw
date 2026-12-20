@@ -713,8 +713,10 @@ describe('MatchPage', () => {
     expect(excessBadge).toHaveClass('bg-danger');
   });
 
-  it('displays actual cumulative scheduled game counts for deleted historical players on locked rounds across CourtCard and WaitingQueueCard', () => {
-    // 1. Reproduction flow: score Round 1 to lock it, remove a participating player, and verify CourtCard count
+  it('displays actual cumulative scheduled game counts for deleted historical players on locked rounds across CourtCard and WaitingQueueCard', async () => {
+    const user = userEvent.setup();
+
+    // 1. Reproduction flow: score Round 1 to lock it, remove a participating player via RosterSheet UI, and verify CourtCard count
     useSessionStore.getState().updateSetup({
       playerCount: 8,
       courtCount: 2,
@@ -733,7 +735,20 @@ describe('MatchPage', () => {
       useSessionStore
         .getState()
         .recordMatchScore(0, round0Match.matchId, 21, 15);
-      useSessionStore.getState().removePlayer('p4');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'メンバー' }));
+    const rosterDialog = screen.getByRole('dialog');
+
+    await user.click(
+      within(rosterDialog).getByRole('button', { name: 'メンバー 4を削除' }),
+    );
+    await user.click(
+      within(rosterDialog).getByRole('button', { name: '閉じる' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     expect(
@@ -852,5 +867,83 @@ describe('MatchPage', () => {
     expect(
       screen.getByRole('button', { name: 'p5 (1試合) 休憩中' }),
     ).toBeInTheDocument();
+  });
+
+  it('displays carried-over cumulative scheduled game counts for paused players without incrementing on subsequent paused rounds', async () => {
+    const user = userEvent.setup();
+
+    useSessionStore.getState().updateSetup({
+      playerCount: 5,
+      courtCount: 1,
+      targetRounds: 3,
+    });
+
+    const round0Match = useSessionStore.getState().rounds[0]?.matches[0];
+
+    if (!round0Match) {
+      throw new Error('Expected round 0 match');
+    }
+
+    const pausedPlayerId = round0Match.teamA.playerIds[0];
+
+    if (!pausedPlayerId) {
+      throw new Error('Expected participating player in round 0');
+    }
+
+    const pausedPlayer = useSessionStore
+      .getState()
+      .players.find((player) => player.id === pausedPlayerId);
+
+    if (!pausedPlayer) {
+      throw new Error('Expected paused player in store');
+    }
+
+    useSessionStore.getState().recordMatchScore(0, round0Match.matchId, 21, 15);
+
+    renderMatchPage();
+
+    await user.click(screen.getByRole('button', { name: 'メンバー' }));
+    const rosterDialog = screen.getByRole('dialog');
+
+    await user.click(
+      within(rosterDialog).getByRole('button', {
+        name: `参加中：${pausedPlayer.name}を休憩中にする`,
+      }),
+    );
+    await user.click(
+      within(rosterDialog).getByRole('button', { name: '閉じる' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // Round 2 (index 1): carried-over count from locked Round 1 is 1
+    await user.click(screen.getByRole('button', { name: '次の試合' }));
+
+    expect(
+      screen.getByRole('button', {
+        name: `#${pausedPlayer.number} (1試合) 休憩中 ${pausedPlayer.name}`,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: `#${pausedPlayer.number} (0試合) 休憩中 ${pausedPlayer.name}`,
+      }),
+    ).not.toBeInTheDocument();
+
+    // Round 3 (index 2): count does not increment while paused
+    await user.click(screen.getByRole('button', { name: '次の試合' }));
+
+    expect(
+      screen.getByRole('button', {
+        name: `#${pausedPlayer.number} (1試合) 休憩中 ${pausedPlayer.name}`,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: `#${pausedPlayer.number} (2試合) 休憩中 ${pausedPlayer.name}`,
+      }),
+    ).not.toBeInTheDocument();
   });
 });
