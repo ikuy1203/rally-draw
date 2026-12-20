@@ -25,6 +25,20 @@ function getStandingCells(playerId: string) {
     .map((cell) => cell.textContent);
 }
 
+function getScoreEntryDialog(courtName = '第1コート'): HTMLElement {
+  const dialog = screen
+    .getByRole('heading', { name: `${courtName} スコア入力` })
+    .closest('[role="dialog"]');
+
+  expect(dialog).toBeInstanceOf(HTMLElement);
+
+  if (!(dialog instanceof HTMLElement)) {
+    throw new Error('Expected ScoreEntryModal dialog element');
+  }
+
+  return dialog;
+}
+
 describe('AnalyticsSheet', () => {
   afterEach(() => {
     cleanup();
@@ -206,14 +220,10 @@ describe('AnalyticsSheet', () => {
     ]);
 
     expect(within(rows[0]!).getByText('#1')).toBeInTheDocument();
-    expect(within(rows[0]!).getByText('2-0')).toBeInTheDocument();
-    expect(within(rows[0]!).getByText('100%')).toBeInTheDocument();
-    expect(within(rows[0]!).getByText('+17')).toBeInTheDocument();
+    expect(getStandingCells('p2')).toEqual(['2', '2-0', '100%', '+17']);
 
     expect(within(rows[5]!).getByText('#6')).toBeInTheDocument();
-    expect(within(rows[5]!).getByText('0-2')).toBeInTheDocument();
-    expect(within(rows[5]!).getByText('0%')).toBeInTheDocument();
-    expect(within(rows[5]!).getByText('-17')).toBeInTheDocument();
+    expect(getStandingCells('p4')).toEqual(['2', '0-2', '0%', '-17']);
   });
 
   it('breaks wins and pointDiff ties using winRate desc, completedMatches desc, and player number asc', () => {
@@ -443,15 +453,7 @@ describe('AnalyticsSheet', () => {
       within(matchCard).getByRole('button', { name: /スコア編集/ }),
     );
 
-    const scoreDialog = screen
-      .getByRole('heading', { name: '第1コート スコア入力' })
-      .closest('[role="dialog"]');
-
-    expect(scoreDialog).toBeInstanceOf(HTMLElement);
-
-    if (!(scoreDialog instanceof HTMLElement)) {
-      throw new Error('Expected ScoreEntryModal dialog element');
-    }
+    const scoreDialog = getScoreEntryDialog();
 
     const teamAInput = within(scoreDialog).getByLabelText('上段');
 
@@ -532,15 +534,7 @@ describe('AnalyticsSheet', () => {
       within(matchCard).getByRole('button', { name: /スコア編集/ }),
     );
 
-    const scoreDialog = screen
-      .getByRole('heading', { name: '第1コート スコア入力' })
-      .closest('[role="dialog"]');
-
-    expect(scoreDialog).toBeInstanceOf(HTMLElement);
-
-    if (!(scoreDialog instanceof HTMLElement)) {
-      throw new Error('Expected ScoreEntryModal dialog element');
-    }
+    const scoreDialog = getScoreEntryDialog();
 
     await user.click(
       within(scoreDialog).getByRole('button', { name: 'スコア削除' }),
@@ -693,16 +687,7 @@ describe('AnalyticsSheet', () => {
 
     await user.click(editBtn);
 
-    const scoreHeading = screen.getByRole('heading', {
-      name: '第1コート スコア入力',
-    });
-    const scoreDialog = scoreHeading.closest('[role="dialog"]');
-
-    expect(scoreDialog).toBeInstanceOf(HTMLElement);
-
-    if (!(scoreDialog instanceof HTMLElement)) {
-      throw new Error('Expected ScoreEntryModal dialog element');
-    }
+    const scoreDialog = getScoreEntryDialog();
 
     const teamAInput = within(scoreDialog).getByLabelText('上段');
     const teamBInput = within(scoreDialog).getByLabelText('下段');
@@ -753,15 +738,7 @@ describe('AnalyticsSheet', () => {
     });
 
     await user.click(updatedEditBtn);
-    const reopenDialog = screen
-      .getByRole('heading', { name: '第1コート スコア入力' })
-      .closest('[role="dialog"]');
-
-    expect(reopenDialog).toBeInstanceOf(HTMLElement);
-
-    if (!(reopenDialog instanceof HTMLElement)) {
-      throw new Error('Expected ScoreEntryModal dialog element');
-    }
+    const reopenDialog = getScoreEntryDialog();
 
     await user.click(
       within(reopenDialog).getByRole('button', { name: 'スコア削除' }),

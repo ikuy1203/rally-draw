@@ -921,6 +921,21 @@ describe('MatchPage', () => {
     // Round 2 (index 1): carried-over count from locked Round 1 is 1
     await user.click(screen.getByRole('button', { name: '次の試合' }));
 
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      '第 2 試合',
+    );
+    expect(
+      screen.getByRole('heading', { name: '待機中・0名' }),
+    ).toBeInTheDocument();
+    const round2CourtSection = screen.getByRole('region', {
+      name: 'コート対戦表',
+    });
+
+    expect(
+      within(round2CourtSection).queryByRole('button', {
+        name: new RegExp(`^#${pausedPlayer.number} `),
+      }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {
         name: `#${pausedPlayer.number} (1試合) 休憩中 ${pausedPlayer.name}`,
@@ -935,6 +950,21 @@ describe('MatchPage', () => {
     // Round 3 (index 2): count does not increment while paused
     await user.click(screen.getByRole('button', { name: '次の試合' }));
 
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      '第 3 試合',
+    );
+    expect(
+      screen.getByRole('heading', { name: '待機中・0名' }),
+    ).toBeInTheDocument();
+    const round3CourtSection = screen.getByRole('region', {
+      name: 'コート対戦表',
+    });
+
+    expect(
+      within(round3CourtSection).queryByRole('button', {
+        name: new RegExp(`^#${pausedPlayer.number} `),
+      }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {
         name: `#${pausedPlayer.number} (1試合) 休憩中 ${pausedPlayer.name}`,
