@@ -241,21 +241,27 @@ describe('RosterSheet', () => {
     render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
     const player1Input = screen.getByLabelText('#1 の名前');
+    const addInput = screen.getByLabelText('途中参加の名前');
     const closeBtn = screen.getByRole('button', { name: '閉じる' });
     const dialog = screen.getByRole('dialog');
 
-    expect(screen.getByLabelText('途中参加の名前')).toBeDisabled();
+    expect(addInput).toBeDisabled();
 
     await user.clear(player1Input);
     await user.type(player1Input, '佐藤');
     expect(player1Input).toHaveFocus();
 
-    vi.spyOn(closeBtn, 'focus').mockImplementation(() => undefined);
+    const addFocusSpy = vi.spyOn(addInput, 'focus');
+    const closeFocusSpy = vi
+      .spyOn(closeBtn, 'focus')
+      .mockImplementation(() => undefined);
 
     fireEvent.click(
       screen.getByRole('button', { name: '名前を初期状態に戻す' }),
     );
 
+    expect(addFocusSpy).not.toHaveBeenCalled();
+    expect(closeFocusSpy).toHaveBeenCalledTimes(1);
     expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
     expect(player1Input).toHaveValue('メンバー 1');
     expect(
@@ -275,6 +281,9 @@ describe('RosterSheet', () => {
     render(<RosterSheet open={true} onOpenChange={vi.fn()} />);
 
     const player1Input = screen.getByLabelText('#1 の名前');
+    const addInput = screen.getByLabelText('途中参加の名前');
+    const closeBtn = screen.getByRole('button', { name: '閉じる' });
+    const dialog = screen.getByRole('dialog');
 
     await user.clear(player1Input);
     await user.type(player1Input, '佐藤');
@@ -289,7 +298,12 @@ describe('RosterSheet', () => {
       screen.getByRole('button', { name: '名前を初期状態に戻す' }),
     );
 
+    expect(focusSpy).toHaveBeenCalledTimes(3);
+    expect(focusSpy.mock.instances).toEqual([addInput, closeBtn, dialog]);
     expect(blurSpy).toHaveBeenCalledTimes(1);
+    expect(Math.max(...focusSpy.mock.invocationCallOrder)).toBeLessThan(
+      blurSpy.mock.invocationCallOrder[0]!,
+    );
     expect(player1Input).not.toHaveFocus();
     expect(useSessionStore.getState().players[0]?.name).toBe('メンバー 1');
     expect(player1Input).toHaveValue('メンバー 1');
@@ -734,7 +748,7 @@ describe('RosterSheet', () => {
   });
 
   it('flushes active player name input onBlur before dismissing RosterSheet via overlay interaction without prior blur', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     useSessionStore.getState().updatePlayer('p1', { name: '佐藤' });
 
     let nameAtClose: string | undefined;
@@ -762,6 +776,8 @@ describe('RosterSheet', () => {
     expect(useSessionStore.getState().players[0]?.name).toBe('佐');
 
     const dialog = screen.getByRole('dialog');
+    // BottomSheet renders Dialog.Overlay immediately preceding Dialog.Content
+    // inside Dialog.Portal, confirmed by data-state="open".
     const overlay = dialog.previousElementSibling;
 
     expect(overlay).toBeInstanceOf(HTMLElement);
@@ -770,6 +786,15 @@ describe('RosterSheet', () => {
     if (!(overlay instanceof HTMLElement)) {
       throw new Error('Expected BottomSheet overlay element');
     }
+
+    // @radix-ui/react-dismissable-layer registers its document pointerdown
+    // listener inside setTimeout(..., 0) on mount; flush a macrotask tick
+    // explicitly so this test does not depend on userEvent's default delay.
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 0);
+      });
+    });
 
     fireEvent.pointerDown(overlay, { button: 0 });
     expect(player1Input).toHaveFocus();

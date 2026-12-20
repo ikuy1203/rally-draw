@@ -18,6 +18,27 @@ function resetStore() {
   });
 }
 
+function getStandingCells(playerId: string) {
+  return within(screen.getByTestId(`standings-row-${playerId}`))
+    .getAllByRole('cell')
+    .slice(2)
+    .map((cell) => cell.textContent);
+}
+
+function getScoreEntryDialog(courtName = '第1コート'): HTMLElement {
+  const dialog = screen
+    .getByRole('heading', { name: `${courtName} スコア入力` })
+    .closest('[role="dialog"]');
+
+  expect(dialog).toBeInstanceOf(HTMLElement);
+
+  if (!(dialog instanceof HTMLElement)) {
+    throw new Error('Expected ScoreEntryModal dialog element');
+  }
+
+  return dialog;
+}
+
 describe('AnalyticsSheet', () => {
   afterEach(() => {
     cleanup();
@@ -178,6 +199,14 @@ describe('AnalyticsSheet', () => {
       />,
     );
 
+    const recordHeader = screen.getByRole('columnheader', { name: '勝敗' });
+
+    expect(recordHeader).toBeInTheDocument();
+    expect(recordHeader).not.toHaveAttribute('title');
+    expect(
+      screen.queryByRole('columnheader', { name: '勝敗分' }),
+    ).not.toBeInTheDocument();
+
     const rows = screen.getAllByTestId(/^standings-row-/);
     const orderedIds = rows.map((row) => row.getAttribute('data-testid'));
 
@@ -191,14 +220,10 @@ describe('AnalyticsSheet', () => {
     ]);
 
     expect(within(rows[0]!).getByText('#1')).toBeInTheDocument();
-    expect(within(rows[0]!).getByText('2-0')).toBeInTheDocument();
-    expect(within(rows[0]!).getByText('100%')).toBeInTheDocument();
-    expect(within(rows[0]!).getByText('+17')).toBeInTheDocument();
+    expect(getStandingCells('p2')).toEqual(['2', '2-0', '100%', '+17']);
 
     expect(within(rows[5]!).getByText('#6')).toBeInTheDocument();
-    expect(within(rows[5]!).getByText('0-2')).toBeInTheDocument();
-    expect(within(rows[5]!).getByText('0%')).toBeInTheDocument();
-    expect(within(rows[5]!).getByText('-17')).toBeInTheDocument();
+    expect(getStandingCells('p4')).toEqual(['2', '0-2', '0%', '-17']);
   });
 
   it('breaks wins and pointDiff ties using winRate desc, completedMatches desc, and player number asc', () => {
@@ -362,12 +387,6 @@ describe('AnalyticsSheet', () => {
       screen.queryByRole('columnheader', { name: '勝敗' }),
     ).not.toBeInTheDocument();
 
-    const getStandingCells = (playerId: string) =>
-      within(screen.getByTestId(`standings-row-${playerId}`))
-        .getAllByRole('cell')
-        .slice(2)
-        .map((cell) => cell.textContent);
-
     expect(getStandingCells('p1')).toEqual(['2', '1-0-1', '50%', '+6']);
     expect(getStandingCells('p2')).toEqual(['1', '1-0-0', '100%', '+6']);
     expect(getStandingCells('p5')).toEqual(['1', '0-0-1', '0%', '0']);
@@ -426,13 +445,6 @@ describe('AnalyticsSheet', () => {
     const drawHeader = screen.getByRole('columnheader', { name: '勝敗分' });
 
     expect(drawHeader).toHaveAttribute('title', '勝-敗-引分');
-
-    const getStandingCells = (playerId: string) =>
-      within(screen.getByTestId(`standings-row-${playerId}`))
-        .getAllByRole('cell')
-        .slice(2)
-        .map((cell) => cell.textContent);
-
     expect(getStandingCells('p1')).toEqual(['1', '0-0-1', '0%', '0']);
 
     const matchCard = screen.getByTestId('completed-match-0-r0-C1');
@@ -441,15 +453,7 @@ describe('AnalyticsSheet', () => {
       within(matchCard).getByRole('button', { name: /スコア編集/ }),
     );
 
-    const scoreDialog = screen
-      .getByRole('heading', { name: '第1コート スコア入力' })
-      .closest('[role="dialog"]');
-
-    expect(scoreDialog).not.toBeNull();
-
-    if (!scoreDialog || !(scoreDialog instanceof HTMLElement)) {
-      return;
-    }
+    const scoreDialog = getScoreEntryDialog();
 
     const teamAInput = within(scoreDialog).getByLabelText('上段');
 
@@ -471,6 +475,174 @@ describe('AnalyticsSheet', () => {
 
     expect(getStandingCells('p1')).toEqual(['1', '1-0', '100%', '+6']);
     expect(getStandingCells('p3')).toEqual(['1', '0-1', '0%', '-6']);
+  });
+
+  it('reverts record column from 勝敗分 back to 勝敗 and resets rows when a tied score is cleared via スコア削除', async () => {
+    const user = userEvent.setup();
+    const players: Player[] = [
+      { id: 'p1', number: 1, name: 'P1', tier: 'B', active: true },
+      { id: 'p2', number: 2, name: 'P2', tier: 'B', active: true },
+      { id: 'p3', number: 3, name: 'P3', tier: 'B', active: true },
+      { id: 'p4', number: 4, name: 'P4', tier: 'B', active: true },
+    ];
+
+    const rounds: Round[] = [
+      {
+        roundIndex: 0,
+        matches: [
+          {
+            matchId: 'r0-C1',
+            courtId: 'C1',
+            teamA: { playerIds: ['p1', 'p2'] },
+            teamB: { playerIds: ['p3', 'p4'] },
+            score: { teamAScore: 15, teamBScore: 15, updatedAt: 1 },
+          },
+        ],
+        restingPlayerIds: [],
+      },
+    ];
+
+    useSessionStore.setState({
+      players,
+      rounds,
+      config: {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 1,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+    });
+
+    render(
+      <AnalyticsSheet
+        open={true}
+        onOpenChange={vi.fn()}
+        initialTab="standings"
+      />,
+    );
+
+    const drawHeader = screen.getByRole('columnheader', { name: '勝敗分' });
+
+    expect(drawHeader).toHaveAttribute('title', '勝-敗-引分');
+    expect(getStandingCells('p1')).toEqual(['1', '0-0-1', '0%', '0']);
+
+    const matchCard = screen.getByTestId('completed-match-0-r0-C1');
+
+    await user.click(
+      within(matchCard).getByRole('button', { name: /スコア編集/ }),
+    );
+
+    const scoreDialog = getScoreEntryDialog();
+
+    await user.click(
+      within(scoreDialog).getByRole('button', { name: 'スコア削除' }),
+    );
+
+    expect(
+      useSessionStore.getState().rounds[0]?.matches[0]?.score,
+    ).toBeUndefined();
+    expect(
+      screen.queryByRole('heading', { name: '第1コート スコア入力' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('記録済みのスコアはまだありません'),
+    ).toBeInTheDocument();
+
+    const winLossHeader = screen.getByRole('columnheader', { name: '勝敗' });
+
+    expect(winLossHeader).toBeInTheDocument();
+    expect(winLossHeader).not.toHaveAttribute('title');
+    expect(
+      screen.queryByRole('columnheader', { name: '勝敗分' }),
+    ).not.toBeInTheDocument();
+
+    for (const playerId of ['p1', 'p2', 'p3', 'p4']) {
+      expect(getStandingCells(playerId)).toEqual(['0', '0-0', '—', '0']);
+    }
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: '戦績・履歴' })).toHaveFocus();
+    });
+  });
+
+  it('includes inactive players when determining 勝敗分 draw column mode', () => {
+    const players: Player[] = [
+      { id: 'p1', number: 1, name: 'P1', tier: 'B', active: false },
+      { id: 'p2', number: 2, name: 'P2', tier: 'B', active: false },
+      { id: 'p3', number: 3, name: 'P3', tier: 'B', active: true },
+      { id: 'p4', number: 4, name: 'P4', tier: 'B', active: true },
+    ];
+
+    const rounds: Round[] = [
+      {
+        roundIndex: 0,
+        matches: [
+          {
+            matchId: 'r0-C1',
+            courtId: 'C1',
+            teamA: { playerIds: ['p1'] },
+            teamB: { playerIds: ['p2'] },
+            score: { teamAScore: 15, teamBScore: 15, updatedAt: 1 },
+          },
+        ],
+        restingPlayerIds: ['p3', 'p4'],
+      },
+      {
+        roundIndex: 1,
+        matches: [
+          {
+            matchId: 'r1-C1',
+            courtId: 'C1',
+            teamA: { playerIds: ['p3'] },
+            teamB: { playerIds: ['p4'] },
+            score: { teamAScore: 21, teamBScore: 10, updatedAt: 2 },
+          },
+        ],
+        restingPlayerIds: [],
+      },
+    ];
+
+    useSessionStore.setState({
+      players,
+      rounds,
+      config: {
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 2,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      },
+    });
+
+    render(
+      <AnalyticsSheet
+        open={true}
+        onOpenChange={vi.fn()}
+        initialTab="standings"
+      />,
+    );
+
+    const recordHeader = screen.getByRole('columnheader', { name: '勝敗分' });
+
+    expect(recordHeader).toBeInTheDocument();
+    expect(recordHeader).toHaveAttribute('title', '勝-敗-引分');
+    expect(
+      screen.queryByRole('columnheader', { name: '勝敗' }),
+    ).not.toBeInTheDocument();
+
+    expect(
+      within(screen.getByTestId('standings-row-p1')).getByText('休憩中'),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('standings-row-p2')).getByText('休憩中'),
+    ).toBeInTheDocument();
+    expect(getStandingCells('p1')).toEqual(['1', '0-0-1', '0%', '0']);
+    expect(getStandingCells('p2')).toEqual(['1', '0-0-1', '0%', '0']);
+    expect(getStandingCells('p3')).toEqual(['1', '1-0-0', '100%', '+11']);
+    expect(getStandingCells('p4')).toEqual(['1', '0-1-0', '0%', '-11']);
   });
 
   it('renders completed matches with formatted court names and updates or clears scores via ScoreEntryModal', async () => {
@@ -515,16 +687,7 @@ describe('AnalyticsSheet', () => {
 
     await user.click(editBtn);
 
-    const scoreHeading = screen.getByRole('heading', {
-      name: '第1コート スコア入力',
-    });
-    const scoreDialog = scoreHeading.closest('[role="dialog"]');
-
-    expect(scoreDialog).not.toBeNull();
-
-    if (!scoreDialog || !(scoreDialog instanceof HTMLElement)) {
-      return;
-    }
+    const scoreDialog = getScoreEntryDialog();
 
     const teamAInput = within(scoreDialog).getByLabelText('上段');
     const teamBInput = within(scoreDialog).getByLabelText('下段');
@@ -575,15 +738,7 @@ describe('AnalyticsSheet', () => {
     });
 
     await user.click(updatedEditBtn);
-    const reopenDialog = screen
-      .getByRole('heading', { name: '第1コート スコア入力' })
-      .closest('[role="dialog"]');
-
-    expect(reopenDialog).not.toBeNull();
-
-    if (!reopenDialog || !(reopenDialog instanceof HTMLElement)) {
-      return;
-    }
+    const reopenDialog = getScoreEntryDialog();
 
     await user.click(
       within(reopenDialog).getByRole('button', { name: 'スコア削除' }),
