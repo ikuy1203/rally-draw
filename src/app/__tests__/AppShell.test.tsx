@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/app/AppShell';
 import { AppRoutes } from '@/app/router';
 import type { CourtMatch, Player } from '@/domain';
+import { playTimerChime } from '@/shared/lib/timerAudio';
 import {
   BottomSheet,
   ErrorBoundary,
@@ -24,6 +25,7 @@ import {
   decodeSessionShare,
   encodeSessionShare,
   SESSION_STORAGE_KEY,
+  type SessionBackupSnapshot,
   SHARE_WIRE_VERSION,
   useSessionStore,
 } from '@/state';
@@ -64,11 +66,27 @@ function encodeRawSharePayload(payload: unknown): string {
 interface MockWakeLockSentinel {
   released: boolean;
   readonly type: 'screen';
-  readonly release: ReturnType<typeof vi.fn>;
+  readonly release: ReturnType<typeof vi.fn<() => Promise<void>>>;
   onrelease: null;
-  readonly addEventListener: ReturnType<typeof vi.fn>;
-  readonly removeEventListener: ReturnType<typeof vi.fn>;
-  readonly dispatchEvent: ReturnType<typeof vi.fn>;
+  readonly addEventListener: ReturnType<
+    typeof vi.fn<
+      (
+        type: string,
+        listener: () => void,
+        options?: boolean | AddEventListenerOptions,
+      ) => void
+    >
+  >;
+  readonly removeEventListener: ReturnType<
+    typeof vi.fn<
+      (
+        type: string,
+        listener: () => void,
+        options?: boolean | EventListenerOptions,
+      ) => void
+    >
+  >;
+  readonly dispatchEvent: ReturnType<typeof vi.fn<(event: Event) => boolean>>;
   readonly triggerRelease: () => void;
 }
 
@@ -116,28 +134,88 @@ function defineRestorableProperty(
 }
 
 function createMockWakeLockSentinel(): MockWakeLockSentinel {
-  const releaseListeners = new Set<() => void>();
+  const releaseListeners = new Map<
+    () => void,
+    { readonly once: boolean; readonly cleanupSignal?: () => void }
+  >();
+
+  const unregisterListener = (listener: () => void): void => {
+    const entry = releaseListeners.get(listener);
+
+    if (!entry) {
+      return;
+    }
+
+    releaseListeners.delete(listener);
+    entry.cleanupSignal?.();
+  };
 
   const sentinel: MockWakeLockSentinel = {
     released: false,
     type: 'screen',
-    release: vi.fn().mockResolvedValue(undefined),
+    release: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     onrelease: null,
-    addEventListener: vi.fn((type: string, listener: () => void) => {
-      if (type === 'release') {
-        releaseListeners.add(listener);
-      }
-    }),
-    removeEventListener: vi.fn((type: string, listener: () => void) => {
-      if (type === 'release') {
-        releaseListeners.delete(listener);
-      }
-    }),
-    dispatchEvent: vi.fn().mockReturnValue(true),
+    addEventListener: vi.fn(
+      (
+        type: string,
+        listener: () => void,
+        options?: boolean | AddEventListenerOptions,
+      ) => {
+        if (type !== 'release' || releaseListeners.has(listener)) {
+          return;
+        }
+
+        const listenerOptions =
+          typeof options === 'object' && options !== null ? options : undefined;
+        const signal = listenerOptions?.signal;
+
+        if (signal?.aborted) {
+          return;
+        }
+
+        let cleanupSignal: (() => void) | undefined;
+
+        if (signal) {
+          const onAbort = (): void => {
+            unregisterListener(listener);
+          };
+
+          signal.addEventListener('abort', onAbort, { once: true });
+          cleanupSignal = () => {
+            signal.removeEventListener('abort', onAbort);
+          };
+        }
+
+        releaseListeners.set(listener, {
+          once: listenerOptions?.once === true,
+          cleanupSignal,
+        });
+      },
+    ),
+    removeEventListener: vi.fn(
+      (
+        type: string,
+        listener: () => void,
+        _options?: boolean | EventListenerOptions,
+      ) => {
+        if (type === 'release') {
+          unregisterListener(listener);
+        }
+      },
+    ),
+    dispatchEvent: vi.fn<(event: Event) => boolean>().mockReturnValue(true),
     triggerRelease: () => {
       sentinel.released = true;
 
-      for (const listener of Array.from(releaseListeners)) {
+      for (const [listener, entry] of Array.from(releaseListeners.entries())) {
+        if (releaseListeners.get(listener) !== entry) {
+          continue;
+        }
+
+        if (entry.once) {
+          unregisterListener(listener);
+        }
+
         listener();
       }
     },
@@ -166,15 +244,15 @@ function setupTimerBrowserMocks(options: TimerBrowserMockOptions = {}) {
       : { value: vibrateMock },
   );
 
-  const sentinels =
-    options.wakeLockSentinels && options.wakeLockSentinels.length > 0
-      ? [...options.wakeLockSentinels]
-      : [createMockWakeLockSentinel()];
-  const primarySentinel = sentinels[0]!;
-  const fallbackSentinel = sentinels[sentinels.length - 1]!;
-  const requestWakeLockMock = vi.fn().mockResolvedValue(fallbackSentinel);
+  const [firstProvidedSentinel, ...restProvidedSentinels] =
+    options.wakeLockSentinels ?? [];
+  const primarySentinel = firstProvidedSentinel ?? createMockWakeLockSentinel();
+  const queuedSentinels = [primarySentinel, ...restProvidedSentinels];
+  const requestWakeLockMock = vi
+    .fn<(type?: WakeLockType) => Promise<MockWakeLockSentinel>>()
+    .mockImplementation(() => Promise.resolve(createMockWakeLockSentinel()));
 
-  for (const sentinel of sentinels) {
+  for (const sentinel of queuedSentinels) {
     requestWakeLockMock.mockResolvedValueOnce(sentinel);
   }
 
@@ -206,22 +284,22 @@ function setupTimerBrowserMocks(options: TimerBrowserMockOptions = {}) {
     connect: vi.fn(),
   }));
 
-  const initialAudioState: AudioContextState =
-    options.initialAudioState ?? 'suspended';
-  const mockAudioContext = {
-    state: initialAudioState,
-    currentTime: 0,
-    destination: {},
-    resume: vi.fn(),
-    createOscillator: createOscillatorMock,
-    createGain: createGainMock,
-  };
+  let audioState: AudioContextState = options.initialAudioState ?? 'suspended';
   const resumeMock = vi.fn(() => {
-    mockAudioContext.state = 'running';
+    audioState = 'running';
 
     return Promise.resolve();
   });
-  mockAudioContext.resume = resumeMock;
+  const mockAudioContext = {
+    get state(): AudioContextState {
+      return audioState;
+    },
+    currentTime: 0,
+    destination: {},
+    resume: resumeMock,
+    createOscillator: createOscillatorMock,
+    createGain: createGainMock,
+  };
 
   const AudioContextMock = vi.fn(function MockAudioContext() {
     return mockAudioContext;
@@ -249,7 +327,7 @@ function setupTimerBrowserMocks(options: TimerBrowserMockOptions = {}) {
     }
 
     audioClosed = true;
-    mockAudioContext.state = 'closed';
+    audioState = 'closed';
   };
 
   // Close the mock AudioContext before restoring window.AudioContext so
@@ -294,15 +372,20 @@ describe('AppShell, AppRoutes & Shared UI', () => {
   });
 
   afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
+    try {
+      cleanup();
+    } finally {
+      try {
+        vi.useRealTimers();
 
-    while (activePropertyRestorers.length > 0) {
-      const restore = activePropertyRestorers.pop();
-      restore?.();
+        while (activePropertyRestorers.length > 0) {
+          const restore = activePropertyRestorers.pop();
+          restore?.();
+        }
+      } finally {
+        vi.restoreAllMocks();
+      }
     }
-
-    vi.restoreAllMocks();
   });
 
   it('renders 2-screen layout without bottom nav or theme/locale toggles', () => {
@@ -1431,16 +1514,8 @@ describe('AppShell, AppRoutes & Shared UI', () => {
       initialAudioState: 'suspended',
     });
 
-    const unsupportedNavigator = navigator as Omit<
-      Navigator,
-      'vibrate' | 'wakeLock'
-    > & {
-      readonly vibrate?: unknown;
-      readonly wakeLock?: unknown;
-    };
-
-    expect(unsupportedNavigator.vibrate).toBeUndefined();
-    expect(unsupportedNavigator.wakeLock).toBeUndefined();
+    expect(Reflect.get(navigator, 'vibrate')).toBeUndefined();
+    expect(Reflect.get(navigator, 'wakeLock')).toBeUndefined();
 
     render(
       <MemoryRouter initialEntries={['/match']}>
@@ -1671,6 +1746,57 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
   });
 
+  it('keeps deferred time-up feedback suppressed when setTimerEnabled(false) is followed by setTimerEnabled(true) while hidden at zero', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.getState().setTimerEnabled(true);
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+
+    act(() => {
+      useSessionStore.getState().setTimerEnabled(false);
+      useSessionStore.getState().setTimerEnabled(true);
+    });
+
+    expect(useSessionStore.getState().timerEnabled).toBe(true);
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+  });
+
   it('suppresses deferred time-up feedback when resetTimer(0) runs while hidden at zero', async () => {
     vi.useFakeTimers();
     const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
@@ -1861,6 +1987,8 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     await act(async () => {
       useSessionStore.getState().startTimer();
+      // startTimer() clears previousSessionBackup; re-inject the 0-second backup
+      // so restorePreviousSession() can be exercised after hidden expiry.
       useSessionStore.setState({ previousSessionBackup: zeroTimerBackup });
       await Promise.resolve();
     });
@@ -1895,6 +2023,332 @@ describe('AppShell, AppRoutes & Shared UI', () => {
 
     expect(vibrateMock).not.toHaveBeenCalled();
     expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+  });
+
+  it('does not suppress deferred time-up feedback when unrelated store fields update while hidden', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const initialState = useSessionStore.getState();
+    const backup: SessionBackupSnapshot = {
+      players: initialState.players,
+      config: initialState.config,
+      rounds: initialState.rounds,
+      currentRoundIndex: initialState.currentRoundIndex,
+      highlightedPlayerId: initialState.highlightedPlayerId,
+      timerEnabled: initialState.timerEnabled,
+      timerRemainingSeconds: initialState.timerRemainingSeconds,
+      nextPlayerSeq: initialState.nextPlayerSeq,
+      playedRoundIndices: initialState.playedRoundIndices,
+    };
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 5 });
+      useSessionStore.getState().startTimer();
+      // startTimer() clears previousSessionBackup and clearSessionBackup()
+      // early-returns when it is null, so seed a backup to guarantee a store update.
+      useSessionStore.setState({ previousSessionBackup: backup });
+      await Promise.resolve();
+    });
+
+    vi.setSystemTime(Date.now() + 6000);
+    setVisibilityState('hidden');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+    expect(useSessionStore.getState().timerRunning).toBe(false);
+    expect(useSessionStore.getState().previousSessionBackup).not.toBeNull();
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+
+    const subscriberSpy = vi.fn();
+    const unsubscribe = useSessionStore.subscribe(subscriberSpy);
+
+    try {
+      act(() => {
+        useSessionStore.getState().setHighlightedPlayer('p1');
+        useSessionStore.getState().setRound(1);
+        useSessionStore.getState().clearSessionBackup();
+        useSessionStore.getState().syncTimerToStorage();
+      });
+
+      expect(useSessionStore.getState().highlightedPlayerId).toBe('p1');
+      expect(useSessionStore.getState().currentRoundIndex).toBe(1);
+      expect(useSessionStore.getState().previousSessionBackup).toBeNull();
+      expect(useSessionStore.getState().timerRemainingSeconds).toBe(0);
+      expect(useSessionStore.getState().timerRunning).toBe(false);
+      expect(subscriberSpy).toHaveBeenCalledTimes(4);
+      expect(vibrateMock).not.toHaveBeenCalled();
+      expect(audio.oscillatorStartMock).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(vibrateMock).toHaveBeenCalledWith([180, 90, 180]);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await Promise.resolve();
+    });
+
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('restores browser property descriptors and evicts timerAudio singleton across setupTimerBrowserMocks lifecycles', () => {
+    const target: Record<string, unknown> = {};
+    Object.defineProperty(target, 'existing', {
+      value: 'original',
+      writable: false,
+      enumerable: true,
+      configurable: true,
+    });
+    const originalExistingDescriptor = Object.getOwnPropertyDescriptor(
+      target,
+      'existing',
+    );
+    const restoreExisting = defineRestorableProperty(target, 'existing', {
+      value: 'mocked',
+      writable: true,
+    });
+
+    expect(target['existing']).toBe('mocked');
+
+    restoreExisting();
+
+    expect(Object.getOwnPropertyDescriptor(target, 'existing')).toEqual(
+      originalExistingDescriptor,
+    );
+
+    const restoreAdded = defineRestorableProperty(target, 'added', {
+      value: 42,
+    });
+
+    expect(target['added']).toBe(42);
+
+    restoreAdded();
+
+    expect(Object.getOwnPropertyDescriptor(target, 'added')).toBeUndefined();
+
+    const snapshotDescriptors = () => ({
+      visibilityState: Object.getOwnPropertyDescriptor(
+        document,
+        'visibilityState',
+      ),
+      vibrate: Object.getOwnPropertyDescriptor(navigator, 'vibrate'),
+      wakeLock: Object.getOwnPropertyDescriptor(navigator, 'wakeLock'),
+      audioContext: Object.getOwnPropertyDescriptor(window, 'AudioContext'),
+      webkitAudioContext: Object.getOwnPropertyDescriptor(
+        window,
+        'webkitAudioContext',
+      ),
+    });
+    const originalDescriptors = snapshotDescriptors();
+
+    const firstMock = setupTimerBrowserMocks();
+
+    expect(
+      Object.getOwnPropertyDescriptor(document, 'visibilityState'),
+    ).toMatchObject({
+      get: expect.any(Function) as unknown,
+    });
+    expect(Object.getOwnPropertyDescriptor(navigator, 'vibrate')?.value).toBe(
+      firstMock.vibrateMock,
+    );
+    expect(
+      Object.getOwnPropertyDescriptor(navigator, 'wakeLock')?.value,
+    ).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(window, 'AudioContext')?.value).toBe(
+      firstMock.audio.AudioContextMock,
+    );
+
+    playTimerChime();
+    playTimerChime();
+
+    expect(firstMock.audio.AudioContextMock).toHaveBeenCalledTimes(1);
+    expect(firstMock.audio.resumeMock).toHaveBeenCalledTimes(1);
+    expect(firstMock.audio.oscillatorStartMock).toHaveBeenCalledTimes(4);
+
+    firstMock.restore();
+
+    expect(snapshotDescriptors()).toEqual(originalDescriptors);
+
+    playTimerChime();
+
+    expect(firstMock.audio.oscillatorStartMock).toHaveBeenCalledTimes(4);
+
+    const secondMock = setupTimerBrowserMocks();
+    playTimerChime();
+
+    expect(secondMock.audio.AudioContextMock).toHaveBeenCalledTimes(1);
+    expect(secondMock.audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
+    expect(firstMock.audio.oscillatorStartMock).toHaveBeenCalledTimes(4);
+
+    secondMock.restore();
+
+    expect(snapshotDescriptors()).toEqual(originalDescriptors);
+
+    const restoreDummyAudioContext = defineRestorableProperty(
+      window,
+      'AudioContext',
+      { value: vi.fn() },
+    );
+    const restoreDummyWebkitAudioContext = defineRestorableProperty(
+      window,
+      'webkitAudioContext',
+      { value: vi.fn() },
+    );
+    const dummyDescriptors = {
+      audioContext: Object.getOwnPropertyDescriptor(window, 'AudioContext'),
+      webkitAudioContext: Object.getOwnPropertyDescriptor(
+        window,
+        'webkitAudioContext',
+      ),
+    };
+
+    const unsupportedMock = setupTimerBrowserMocks({
+      audioContext: 'unsupported',
+    });
+
+    expect(Reflect.get(window, 'AudioContext')).toBeUndefined();
+    expect(Reflect.get(window, 'webkitAudioContext')).toBeUndefined();
+    expect(
+      Object.getOwnPropertyDescriptor(window, 'AudioContext'),
+    ).toMatchObject({ value: undefined });
+    expect(
+      Object.getOwnPropertyDescriptor(window, 'webkitAudioContext'),
+    ).toMatchObject({ value: undefined });
+
+    unsupportedMock.restore();
+
+    expect(snapshotDescriptors().audioContext).toEqual(
+      dummyDescriptors.audioContext,
+    );
+    expect(snapshotDescriptors().webkitAudioContext).toEqual(
+      dummyDescriptors.webkitAudioContext,
+    );
+
+    restoreDummyWebkitAudioContext();
+    restoreDummyAudioContext();
+
+    expect(snapshotDescriptors()).toEqual(originalDescriptors);
+  });
+
+  it('isolates fallback WakeLock sentinels and honors AddEventListenerOptions in createMockWakeLockSentinel', async () => {
+    const defaultMock = setupTimerBrowserMocks();
+    const defaultFirst = await defaultMock.requestWakeLockMock('screen');
+    const defaultSecond = await defaultMock.requestWakeLockMock('screen');
+    const defaultThird = await defaultMock.requestWakeLockMock('screen');
+
+    expect(defaultFirst).toBe(defaultMock.sentinel);
+    expect(defaultSecond).not.toBe(defaultMock.sentinel);
+    expect(defaultThird).not.toBe(defaultSecond);
+    expect(defaultThird).not.toBe(defaultMock.sentinel);
+
+    defaultMock.sentinel.triggerRelease();
+
+    expect(defaultMock.sentinel.released).toBe(true);
+    expect(defaultSecond.released).toBe(false);
+    expect(defaultThird.released).toBe(false);
+
+    defaultMock.restore();
+
+    const suppliedSentinel = createMockWakeLockSentinel();
+    const suppliedMock = setupTimerBrowserMocks({
+      wakeLockSentinels: [suppliedSentinel],
+    });
+    const suppliedFirst = await suppliedMock.requestWakeLockMock('screen');
+    const suppliedSecond = await suppliedMock.requestWakeLockMock('screen');
+    const suppliedThird = await suppliedMock.requestWakeLockMock('screen');
+
+    expect(suppliedFirst).toBe(suppliedSentinel);
+    expect(suppliedSecond).not.toBe(suppliedSentinel);
+    expect(suppliedThird).not.toBe(suppliedSecond);
+    expect(suppliedThird).not.toBe(suppliedSentinel);
+
+    suppliedSentinel.triggerRelease();
+
+    expect(suppliedSentinel.released).toBe(true);
+    expect(suppliedSecond.released).toBe(false);
+    expect(suppliedThird.released).toBe(false);
+
+    suppliedMock.restore();
+
+    const testSentinel = createMockWakeLockSentinel();
+    const persistentListener = vi.fn();
+    const onceListener = vi.fn();
+    const activeSignalListener = vi.fn();
+    const onceAndSignalListener = vi.fn();
+    const abortedBeforeReleaseListener = vi.fn();
+    const preAbortedListener = vi.fn();
+    const removedListener = vi.fn();
+    const activeController = new AbortController();
+    const combinedController = new AbortController();
+    const preReleaseAbortController = new AbortController();
+    const alreadyAbortedController = new AbortController();
+    alreadyAbortedController.abort();
+
+    testSentinel.addEventListener('release', persistentListener);
+    testSentinel.addEventListener('release', onceListener, { once: true });
+    testSentinel.addEventListener('release', activeSignalListener, {
+      signal: activeController.signal,
+    });
+    testSentinel.addEventListener('release', onceAndSignalListener, {
+      once: true,
+      signal: combinedController.signal,
+    });
+    testSentinel.addEventListener('release', abortedBeforeReleaseListener, {
+      once: true,
+      signal: preReleaseAbortController.signal,
+    });
+    testSentinel.addEventListener('release', preAbortedListener, {
+      signal: alreadyAbortedController.signal,
+    });
+    testSentinel.addEventListener('release', removedListener);
+    testSentinel.removeEventListener('release', removedListener);
+
+    preReleaseAbortController.abort();
+    testSentinel.triggerRelease();
+
+    expect(persistentListener).toHaveBeenCalledTimes(1);
+    expect(onceListener).toHaveBeenCalledTimes(1);
+    expect(activeSignalListener).toHaveBeenCalledTimes(1);
+    expect(onceAndSignalListener).toHaveBeenCalledTimes(1);
+    expect(abortedBeforeReleaseListener).not.toHaveBeenCalled();
+    expect(preAbortedListener).not.toHaveBeenCalled();
+    expect(removedListener).not.toHaveBeenCalled();
+
+    activeController.abort();
+    combinedController.abort();
+    testSentinel.triggerRelease();
+
+    expect(persistentListener).toHaveBeenCalledTimes(2);
+    expect(onceListener).toHaveBeenCalledTimes(1);
+    expect(activeSignalListener).toHaveBeenCalledTimes(1);
+    expect(onceAndSignalListener).toHaveBeenCalledTimes(1);
+    expect(abortedBeforeReleaseListener).not.toHaveBeenCalled();
+    expect(preAbortedListener).not.toHaveBeenCalled();
+    expect(removedListener).not.toHaveBeenCalled();
   });
 
   it('renders ErrorBoundary fallback and resets session on recovery action', () => {
