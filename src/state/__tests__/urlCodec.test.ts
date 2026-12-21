@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type CourtId,
   generateSchedule,
+  type MatchScore,
   MAX_PLAYERS,
   type Round,
   type SessionConfig,
@@ -2355,10 +2356,15 @@ describe('urlCodec', () => {
     expect(wireKeptOnly['r']).toEqual([['10123', '4']]);
     expect(decodedKeptOnly?.players).toHaveLength(MAX_PLAYERS);
     expect(decodedKeptOnly?.rounds).toHaveLength(1);
+    expect(decodedKeptOnly?.rounds?.[0]?.matches[0]?.teamA.playerIds).toEqual([
+      'p1',
+      'p2',
+    ]);
     expect(decodedKeptOnly?.rounds?.[0]?.matches[0]?.teamB.playerIds).toEqual([
       'p3',
       'p4',
     ]);
+    expect(decodedKeptOnly?.rounds?.[0]?.restingPlayerIds).toEqual(['p5']);
     expect(decodedKeptOnly?.scores).toEqual({ 'r0-C1': { a: 21, b: 14 } });
     expect(decodedKeptOnly?.players[0]?.joinedAtRound).toBe(1);
     expect(decodedKeptOnly?.players[0]?.gamesOffset).toBe(2);
@@ -2395,13 +2401,271 @@ describe('urlCodec', () => {
     expect(decodedKeptAndHistorical?.players).toHaveLength(MAX_PLAYERS);
     expect(decodedKeptAndHistorical?.rounds).toHaveLength(1);
     expect(
+      decodedKeptAndHistorical?.rounds?.[0]?.matches[0]?.teamA.playerIds,
+    ).toEqual(['p1', 'p2']);
+    expect(
       decodedKeptAndHistorical?.rounds?.[0]?.matches[0]?.teamB.playerIds,
     ).toEqual(['p3', 'p99']);
+    expect(decodedKeptAndHistorical?.rounds?.[0]?.restingPlayerIds).toEqual([
+      'p5',
+    ]);
     expect(decodedKeptAndHistorical?.scores).toEqual({
       'r0-C1': { a: 21, b: 14 },
     });
     expect(decodedKeptAndHistorical?.players[0]?.joinedAtRound).toBe(1);
     expect(decodedKeptAndHistorical?.players[0]?.gamesOffset).toBe(2);
+  });
+
+  const asMalformedScore = (value: unknown): MatchScore => value as MatchScore;
+
+  const malformedEmbeddedScorePlayers: SharedPlayerSnapshot[] = [
+    {
+      id: 'p1',
+      number: 1,
+      name: 'メンバー 1',
+      active: true,
+      joinedAtRound: 1,
+      gamesOffset: 2,
+    },
+    { id: 'p2', number: 2, name: 'メンバー 2', active: true },
+    { id: 'p3', number: 3, name: 'メンバー 3', active: true },
+    { id: 'p4', number: 4, name: 'メンバー 4', active: true },
+    { id: 'p5', number: 5, name: 'メンバー 5', active: true },
+  ];
+
+  it.each<readonly [string, unknown]>([
+    ['null', null],
+    ['string primitive', '21-15'],
+    ['number primitive', 21],
+    ['array', [21, 15]],
+    ['empty object', {}],
+    [
+      'NaN teamAScore',
+      { teamAScore: Number.NaN, teamBScore: 15, updatedAt: 1 },
+    ],
+    [
+      'NaN teamBScore',
+      { teamAScore: 21, teamBScore: Number.NaN, updatedAt: 1 },
+    ],
+    [
+      '+Infinity teamAScore',
+      { teamAScore: Number.POSITIVE_INFINITY, teamBScore: 15, updatedAt: 1 },
+    ],
+    [
+      '-Infinity teamBScore',
+      { teamAScore: 21, teamBScore: Number.NEGATIVE_INFINITY, updatedAt: 1 },
+    ],
+    ['string teamAScore', { teamAScore: '21', teamBScore: 15, updatedAt: 1 }],
+    ['string teamBScore', { teamAScore: 21, teamBScore: '15', updatedAt: 1 }],
+    ['null teamBScore', { teamAScore: 21, teamBScore: null, updatedAt: 1 }],
+    ['missing teamAScore', { teamBScore: 15, updatedAt: 1 }],
+    ['missing teamBScore', { teamAScore: 21, updatedAt: 1 }],
+  ])(
+    'ignores malformed embedded match.score (%s) on valid rounds without altering encoded output',
+    (_label, malformedScore) => {
+      const config: SessionConfig = {
+        mode: 'doubles',
+        courtIds: ['C1'],
+        targetRounds: 2,
+        timerSeconds: 600,
+        balanceTiers: false,
+        seed: 1,
+      };
+      const baseRound1: Round = {
+        roundIndex: 1,
+        matches: [
+          {
+            matchId: 'r1-C1',
+            courtId: 'C1',
+            teamA: { playerIds: ['p1', 'p3'] },
+            teamB: { playerIds: ['p2', 'p5'] },
+          },
+        ],
+        restingPlayerIds: ['p4'],
+      };
+      const controlEncoded = encodeSessionShare({
+        config,
+        players: malformedEmbeddedScorePlayers,
+        currentRoundIndex: 1,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C1',
+                courtId: 'C1',
+                teamA: { playerIds: ['p1', 'p2'] },
+                teamB: { playerIds: ['p3', 'p4'] },
+              },
+            ],
+            restingPlayerIds: ['p5'],
+          },
+          baseRound1,
+        ],
+      });
+      const encoded = encodeSessionShare({
+        config,
+        players: malformedEmbeddedScorePlayers,
+        currentRoundIndex: 1,
+        rounds: [
+          {
+            roundIndex: 0,
+            matches: [
+              {
+                matchId: 'r0-C1',
+                courtId: 'C1',
+                teamA: { playerIds: ['p1', 'p2'] },
+                teamB: { playerIds: ['p3', 'p4'] },
+                score: asMalformedScore(malformedScore),
+              },
+            ],
+            restingPlayerIds: ['p5'],
+          },
+          baseRound1,
+        ],
+      });
+      const wire = decodeRawWire(encoded);
+      const decoded = decodeSessionShare(encoded);
+
+      expect(encoded).toBe(controlEncoded);
+      expect(wire['r']).toEqual(['10123', '10214']);
+      expect('s' in wire).toBe(false);
+      expect(decoded).not.toBeNull();
+      expect(decoded?.currentRoundIndex).toBe(1);
+      expect(decoded?.rounds).toHaveLength(2);
+      expect(decoded?.rounds?.[0]?.matches[0]?.teamA.playerIds).toEqual([
+        'p1',
+        'p2',
+      ]);
+      expect(decoded?.rounds?.[0]?.matches[0]?.teamB.playerIds).toEqual([
+        'p3',
+        'p4',
+      ]);
+      expect(decoded?.rounds?.[0]?.restingPlayerIds).toEqual(['p5']);
+      expect(decoded?.rounds?.[1]?.matches[0]?.teamA.playerIds).toEqual([
+        'p1',
+        'p3',
+      ]);
+      expect(decoded?.rounds?.[1]?.matches[0]?.teamB.playerIds).toEqual([
+        'p2',
+        'p5',
+      ]);
+      expect(decoded?.rounds?.[1]?.restingPlayerIds).toEqual(['p4']);
+      expect(decoded?.scores).toBeUndefined();
+      expect(decoded?.players[0]?.joinedAtRound).toBe(1);
+      expect(decoded?.players[0]?.gamesOffset).toBe(2);
+    },
+  );
+
+  it('preserves valid rounds, sibling embedded scores, and top-level scores alongside malformed embedded match scores', () => {
+    const encodedMixed = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: ['C1', 'C2'],
+        targetRounds: 2,
+        timerSeconds: 300,
+        balanceTiers: false,
+        seed: 3,
+      },
+      players: malformedEmbeddedScorePlayers,
+      currentRoundIndex: 1,
+      rounds: [
+        {
+          roundIndex: 0,
+          matches: [
+            {
+              matchId: 'r0-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1'] },
+              teamB: { playerIds: ['p2'] },
+              score: asMalformedScore(null),
+            },
+            {
+              matchId: 'r0-C2',
+              courtId: 'C2',
+              teamA: { playerIds: ['p3'] },
+              teamB: { playerIds: ['p4'] },
+              score: { teamAScore: 21, teamBScore: 17, updatedAt: 100 },
+            },
+          ],
+          restingPlayerIds: ['p5'],
+        },
+        {
+          roundIndex: 1,
+          matches: [
+            {
+              matchId: 'r1-C1',
+              courtId: 'C1',
+              teamA: { playerIds: ['p1'] },
+              teamB: { playerIds: ['p3'] },
+              // Malformed embedded score is ignored while top-level snapshot.scores['r1-C1'] survives
+              score: asMalformedScore({
+                teamAScore: Number.NaN,
+                teamBScore: 12,
+                updatedAt: 100,
+              }),
+            },
+            {
+              matchId: 'r1-C2',
+              courtId: 'C2',
+              teamA: { playerIds: ['p2'] },
+              teamB: { playerIds: ['p5'] },
+              score: asMalformedScore({
+                teamAScore: 21,
+                teamBScore: Number.POSITIVE_INFINITY,
+                updatedAt: 100,
+              }),
+            },
+          ],
+          restingPlayerIds: ['p4'],
+        },
+      ],
+      scores: {
+        'r1-C1': { a: 19, b: 21 },
+      },
+    });
+    const wireMixed = decodeRawWire(encodedMixed);
+    const decodedMixed = decodeSessionShare(encodedMixed);
+
+    expect(wireMixed['s']).toEqual({
+      'r0-C2': [21, 17],
+      'r1-C1': [19, 21],
+    });
+    expect(decodedMixed).not.toBeNull();
+    expect(decodedMixed?.currentRoundIndex).toBe(1);
+    expect(decodedMixed?.rounds).toHaveLength(2);
+    expect(decodedMixed?.rounds?.[0]?.matches[0]?.teamA.playerIds).toEqual([
+      'p1',
+    ]);
+    expect(decodedMixed?.rounds?.[0]?.matches[0]?.teamB.playerIds).toEqual([
+      'p2',
+    ]);
+    expect(decodedMixed?.rounds?.[0]?.matches[1]?.teamA.playerIds).toEqual([
+      'p3',
+    ]);
+    expect(decodedMixed?.rounds?.[0]?.matches[1]?.teamB.playerIds).toEqual([
+      'p4',
+    ]);
+    expect(decodedMixed?.rounds?.[0]?.restingPlayerIds).toEqual(['p5']);
+    expect(decodedMixed?.rounds?.[1]?.matches[0]?.teamA.playerIds).toEqual([
+      'p1',
+    ]);
+    expect(decodedMixed?.rounds?.[1]?.matches[0]?.teamB.playerIds).toEqual([
+      'p3',
+    ]);
+    expect(decodedMixed?.rounds?.[1]?.matches[1]?.teamA.playerIds).toEqual([
+      'p2',
+    ]);
+    expect(decodedMixed?.rounds?.[1]?.matches[1]?.teamB.playerIds).toEqual([
+      'p5',
+    ]);
+    expect(decodedMixed?.rounds?.[1]?.restingPlayerIds).toEqual(['p4']);
+    expect(decodedMixed?.scores).toEqual({
+      'r0-C2': { a: 21, b: 17 },
+      'r1-C1': { a: 19, b: 21 },
+    });
+    expect(decodedMixed?.players[0]?.joinedAtRound).toBe(1);
+    expect(decodedMixed?.players[0]?.gamesOffset).toBe(2);
   });
 
   it('truncates player names at 64 UTF-16 code units without leaving trailing lone high surrogates', () => {
