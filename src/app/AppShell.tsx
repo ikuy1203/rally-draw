@@ -18,6 +18,99 @@ type NavigatorWithWakeLock = Navigator & {
   readonly wakeLock?: WakeLock;
 };
 
+interface ScreenWakeLockManager {
+  readonly acquire: () => Promise<void>;
+  readonly reacquireIfNeeded: () => void;
+  readonly dispose: () => void;
+}
+
+// Kept at module scope: React Compiler bails out on try...finally inside component bodies.
+function createScreenWakeLockManager(): ScreenWakeLockManager {
+  const controller = new AbortController();
+  let cancelled = false;
+  let acquiring = false;
+  let sentinel: WakeLockSentinel | null = null;
+  let releaseHandler: (() => void) | null = null;
+
+  const detachSentinel = (): void => {
+    if (sentinel && releaseHandler) {
+      sentinel.removeEventListener('release', releaseHandler);
+    }
+
+    releaseHandler = null;
+
+    if (sentinel) {
+      const toRelease = sentinel;
+      sentinel = null;
+      void toRelease.release().catch(() => undefined);
+    }
+  };
+
+  const acquire = async (): Promise<void> => {
+    if (acquiring || cancelled) {
+      return;
+    }
+
+    acquiring = true;
+
+    try {
+      const wakeLockApi =
+        typeof navigator !== 'undefined'
+          ? (navigator as NavigatorWithWakeLock).wakeLock
+          : undefined;
+
+      if (!wakeLockApi || typeof wakeLockApi.request !== 'function') {
+        return;
+      }
+
+      const acquired = await wakeLockApi.request('screen');
+
+      if (cancelled) {
+        await acquired.release().catch(() => undefined);
+
+        return;
+      }
+
+      if (sentinel && releaseHandler) {
+        sentinel.removeEventListener('release', releaseHandler);
+      }
+
+      const onSentinelRelease = (): void => {
+        if (sentinel === acquired) {
+          sentinel.removeEventListener('release', onSentinelRelease);
+          sentinel = null;
+          releaseHandler = null;
+        }
+      };
+
+      sentinel = acquired;
+      releaseHandler = onSentinelRelease;
+      acquired.addEventListener('release', onSentinelRelease, {
+        once: true,
+        signal: controller.signal,
+      });
+    } catch {
+      // Ignore unsupported or rejected screen wake lock requests
+    } finally {
+      acquiring = false;
+    }
+  };
+
+  return {
+    acquire,
+    reacquireIfNeeded: () => {
+      if ((!sentinel || sentinel.released) && !cancelled) {
+        void acquire();
+      }
+    },
+    dispose: () => {
+      cancelled = true;
+      controller.abort();
+      detachSentinel();
+    },
+  };
+}
+
 function resolveShareTargetPathname(pathname: string): string {
   return pathname === '/' || pathname === '/match' ? pathname : '/match';
 }
@@ -141,76 +234,7 @@ export function AppShell() {
     };
 
     const intervalId = window.setInterval(reconcileTimer, 1000);
-
-    const wakeLockController = new AbortController();
-    let cancelled = false;
-    let acquiring = false;
-    let sentinel: WakeLockSentinel | null = null;
-    let releaseHandler: (() => void) | null = null;
-
-    const detachSentinel = (): void => {
-      if (sentinel && releaseHandler) {
-        sentinel.removeEventListener('release', releaseHandler);
-      }
-
-      releaseHandler = null;
-
-      if (sentinel) {
-        const toRelease = sentinel;
-        sentinel = null;
-        void toRelease.release().catch(() => undefined);
-      }
-    };
-
-    const acquireWakeLock = async (): Promise<void> => {
-      if (acquiring || cancelled) {
-        return;
-      }
-
-      acquiring = true;
-
-      try {
-        const wakeLockApi =
-          typeof navigator !== 'undefined'
-            ? (navigator as NavigatorWithWakeLock).wakeLock
-            : undefined;
-
-        if (!wakeLockApi || typeof wakeLockApi.request !== 'function') {
-          return;
-        }
-
-        const acquired = await wakeLockApi.request('screen');
-
-        if (cancelled) {
-          await acquired.release().catch(() => undefined);
-
-          return;
-        }
-
-        if (sentinel && releaseHandler) {
-          sentinel.removeEventListener('release', releaseHandler);
-        }
-
-        const onSentinelRelease = (): void => {
-          if (sentinel === acquired) {
-            sentinel.removeEventListener('release', onSentinelRelease);
-            sentinel = null;
-            releaseHandler = null;
-          }
-        };
-
-        sentinel = acquired;
-        releaseHandler = onSentinelRelease;
-        acquired.addEventListener('release', onSentinelRelease, {
-          once: true,
-          signal: wakeLockController.signal,
-        });
-      } catch {
-        // Ignore unsupported or rejected screen wake lock requests
-      } finally {
-        acquiring = false;
-      }
-    };
+    const wakeLock = createScreenWakeLockManager();
 
     const handleVisibilityChange = (): void => {
       if (typeof document === 'undefined') {
@@ -222,12 +246,8 @@ export function AppShell() {
           reconcileTimer();
         }
 
-        if (
-          useSessionStore.getState().timerRunning &&
-          (!sentinel || sentinel.released) &&
-          !cancelled
-        ) {
-          void acquireWakeLock();
+        if (useSessionStore.getState().timerRunning) {
+          wakeLock.reacquireIfNeeded();
         }
 
         return;
@@ -242,7 +262,7 @@ export function AppShell() {
       syncRunningTimerOnHide();
     };
 
-    void acquireWakeLock();
+    void wakeLock.acquire();
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -254,8 +274,6 @@ export function AppShell() {
 
     return () => {
       window.clearInterval(intervalId);
-      cancelled = true;
-      wakeLockController.abort();
 
       if (typeof document !== 'undefined') {
         document.removeEventListener(
@@ -268,7 +286,7 @@ export function AppShell() {
         window.removeEventListener('pagehide', handlePageHide);
       }
 
-      detachSentinel();
+      wakeLock.dispose();
     };
   }, [timerRunning]);
 

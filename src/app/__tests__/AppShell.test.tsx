@@ -1701,6 +1701,144 @@ describe('AppShell, AppRoutes & Shared UI', () => {
     expect(audio.oscillatorStartMock).toHaveBeenCalledTimes(2);
   });
 
+  it('prevents duplicate WakeLock requests while an acquisition is in-flight', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, requestWakeLockMock } =
+      setupTimerBrowserMocks();
+    const sentinel = createMockWakeLockSentinel();
+    let resolveRequest!: (value: MockWakeLockSentinel) => void;
+
+    // Discard the default sentinel pre-queued by setupTimerBrowserMocks.
+    requestWakeLockMock.mockReset();
+    requestWakeLockMock.mockImplementationOnce(
+      () =>
+        new Promise<MockWakeLockSentinel>((resolve) => {
+          resolveRequest = resolve;
+        }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 10 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRequest(sentinel);
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      useSessionStore.getState().pauseTimer();
+      await Promise.resolve();
+    });
+
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases a WakeLock sentinel immediately if disposed while acquisition is in-flight', async () => {
+    vi.useFakeTimers();
+    const { requestWakeLockMock } = setupTimerBrowserMocks();
+    const sentinel = createMockWakeLockSentinel();
+    let resolveRequest!: (value: MockWakeLockSentinel) => void;
+
+    // Discard the default sentinel pre-queued by setupTimerBrowserMocks.
+    requestWakeLockMock.mockReset();
+    requestWakeLockMock.mockImplementationOnce(
+      () =>
+        new Promise<MockWakeLockSentinel>((resolve) => {
+          resolveRequest = resolve;
+        }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 10 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      useSessionStore.getState().pauseTimer();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      resolveRequest(sentinel);
+      await Promise.resolve();
+    });
+
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+    expect(sentinel.addEventListener).not.toHaveBeenCalled();
+  });
+
+  it('resets acquiring state after a rejected WakeLock request and recovers on visible visibilitychange', async () => {
+    vi.useFakeTimers();
+    const { setVisibilityState, requestWakeLockMock } =
+      setupTimerBrowserMocks();
+    const sentinel = createMockWakeLockSentinel();
+
+    // Discard the default sentinel pre-queued by setupTimerBrowserMocks.
+    requestWakeLockMock.mockReset();
+    requestWakeLockMock
+      .mockRejectedValueOnce(new Error('NotAllowedError'))
+      .mockResolvedValueOnce(sentinel);
+
+    render(
+      <MemoryRouter initialEntries={['/match']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      useSessionStore.setState({ timerRemainingSeconds: 10 });
+      useSessionStore.getState().startTimer();
+      await Promise.resolve();
+    });
+
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(1);
+
+    setVisibilityState('visible');
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(requestWakeLockMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      useSessionStore.getState().pauseTimer();
+      await Promise.resolve();
+    });
+
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+  });
+
   it('suppresses deferred time-up feedback when setTimerEnabled(false) runs while hidden at zero', async () => {
     vi.useFakeTimers();
     const { setVisibilityState, vibrateMock, audio } = setupTimerBrowserMocks();

@@ -1,7 +1,10 @@
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppShell } from '@/app/AppShell';
 import { MatchMenuSheet } from '@/features/match/MatchMenuSheet';
 import { BottomSheet } from '@/shared/ui';
+import { createInitialSessionState, useSessionStore } from '@/state';
 
 interface CompilerRuntimeModule {
   readonly c: (size: number) => unknown[];
@@ -31,6 +34,9 @@ describe('React Compiler integration in Vitest', () => {
 
   beforeEach(() => {
     compilerCacheSpy.mockClear();
+    useSessionStore.setState({
+      ...createInitialSessionState(),
+    });
   });
 
   it('executes BottomSheet with react/compiler-runtime useMemoCache slots', () => {
@@ -79,6 +85,26 @@ describe('React Compiler integration in Vitest', () => {
     expect(compilerCacheSpy.mock.calls.length).toBeGreaterThan(
       bottomSheetCallCount,
     );
+
+    for (const [size] of compilerCacheSpy.mock.calls) {
+      expect(Number.isInteger(size)).toBe(true);
+      expect(size).toBeGreaterThan(0);
+    }
+  });
+
+  it('executes AppShell with react/compiler-runtime useMemoCache slots', () => {
+    // ErrorBoundary is a class component and router/Radix primitives live in node_modules, so AppShell is the only compiled component in this tree.
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<AppShell />}>
+            <Route index element={<div>Index</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(compilerCacheSpy).toHaveBeenCalled();
 
     for (const [size] of compilerCacheSpy.mock.calls) {
       expect(Number.isInteger(size)).toBe(true);
