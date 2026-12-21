@@ -31,6 +31,7 @@ export function BottomSheet({
 }: BottomSheetProps) {
   const capturedOpenerRef = useRef<HTMLElement | null>(null);
   const resolvedHideHeader = hideHeader ?? false;
+  const trimmedDescription = description?.trim() ?? '';
 
   useLayoutEffect(() => {
     if (!open) {
@@ -92,9 +93,9 @@ export function BottomSheet({
           {resolvedHideHeader ? (
             <>
               <Dialog.Title className="sr-only">{title}</Dialog.Title>
-              {description ? (
+              {trimmedDescription.length > 0 ? (
                 <Dialog.Description className="sr-only">
-                  {description}
+                  {trimmedDescription}
                 </Dialog.Description>
               ) : null}
             </>
@@ -107,9 +108,9 @@ export function BottomSheet({
                   </Dialog.Title>
                   {headerRight}
                 </div>
-                {description ? (
+                {trimmedDescription.length > 0 ? (
                   <Dialog.Description className="text-ink-secondary text-xs leading-relaxed">
-                    {description}
+                    {trimmedDescription}
                   </Dialog.Description>
                 ) : null}
               </div>
