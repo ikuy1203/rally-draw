@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ESLint } from 'eslint';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const DOMAIN_SOURCE_FILE = path.join(REPO_ROOT, 'src/domain/scheduler.ts');
@@ -50,9 +50,17 @@ function readPackageDependencies(): string[] {
 
 describe('eslint.config.js domainBoundaryConfig', () => {
   beforeAll(async () => {
+    // Under CI=true, typescript-eslint defaults to single-run mode, which reads
+    // files from disk instead of honoring eslint.lintText() in-memory buffers.
+    vi.stubEnv('TSESTREE_SINGLE_RUN', 'false');
+
     // Prime the TypeScript project program once so per-test timings stay predictable in CI.
     await lintBoundaryRules('export {};\n', DOMAIN_SOURCE_FILE);
   }, TEST_TIMEOUT_MS);
+
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
 
   it(
     'blocks static imports and re-exports of all UI, styling, router, and state dependencies',
