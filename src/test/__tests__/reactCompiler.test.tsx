@@ -40,13 +40,16 @@ describe('React Compiler integration in Vitest', () => {
   });
 
   it('executes BottomSheet with react/compiler-runtime useMemoCache slots', () => {
+    // Radix Dialog primitives live in node_modules (excluded from React Compiler),
+    // and Dialog.Portal does not mount children while open={false}, so BottomSheet
+    // is the sole compiled component in this render.
     render(
       <BottomSheet open={false} onOpenChange={vi.fn()} title="テスト">
         <div>Body</div>
       </BottomSheet>,
     );
 
-    expect(compilerCacheSpy).toHaveBeenCalled();
+    expect(compilerCacheSpy).toHaveBeenCalledTimes(1);
 
     for (const [size] of compilerCacheSpy.mock.calls) {
       expect(Number.isInteger(size)).toBe(true);
@@ -55,6 +58,11 @@ describe('React Compiler integration in Vitest', () => {
   });
 
   it('executes MatchMenuSheet with its own react/compiler-runtime useMemoCache slots', () => {
+    // Precondition: with open={false}, Radix Dialog.Portal skips mounting menu
+    // content, so MatchMenuSheet renders only a single compiled child (BottomSheet).
+    // Pinning exact call counts (1 for BottomSheet, 2 for MatchMenuSheet) ensures
+    // both components allocate useMemoCache slots and alerts if a new compiled
+    // child is introduced when closed.
     const sheetView = render(
       <BottomSheet open={false} onOpenChange={vi.fn()} title="テスト">
         <div>Body</div>
@@ -81,10 +89,8 @@ describe('React Compiler integration in Vitest', () => {
       />,
     );
 
-    expect(bottomSheetCallCount).toBeGreaterThan(0);
-    expect(compilerCacheSpy.mock.calls.length).toBeGreaterThan(
-      bottomSheetCallCount,
-    );
+    expect(bottomSheetCallCount).toBe(1);
+    expect(compilerCacheSpy).toHaveBeenCalledTimes(bottomSheetCallCount + 1);
 
     for (const [size] of compilerCacheSpy.mock.calls) {
       expect(Number.isInteger(size)).toBe(true);
@@ -104,7 +110,7 @@ describe('React Compiler integration in Vitest', () => {
       </MemoryRouter>,
     );
 
-    expect(compilerCacheSpy).toHaveBeenCalled();
+    expect(compilerCacheSpy).toHaveBeenCalledTimes(1);
 
     for (const [size] of compilerCacheSpy.mock.calls) {
       expect(Number.isInteger(size)).toBe(true);
