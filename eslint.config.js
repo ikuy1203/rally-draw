@@ -176,6 +176,42 @@ const scriptsRuntimeConfig = {
   },
 };
 
+const RESTRICTED_DOMAIN_PACKAGE_REGEX =
+  '^(?:(?:react|react-dom|react-router|zustand|lucide-react|qrcode\\.react|clsx|tailwind-merge)(?:/.*)?|@radix-ui/.+)$';
+
+const RESTRICTED_DOMAIN_ALIAS_REGEX =
+  '^@/(?!domain(?:/|$))|^@/domain/(?:.+/)?\\.\\.(?:/|$)';
+
+const RESTRICTED_DOMAIN_PACKAGE_MESSAGE =
+  'src/domain must remain UI-, styling-, and store-agnostic; do not import UI, router, or state packages.';
+
+const RESTRICTED_DOMAIN_ALIAS_MESSAGE =
+  'src/domain cannot import from upper application layers outside @/domain.';
+
+// esquery delimits regex attribute values with `/`, so slashes in patterns must be escaped.
+function toEsqueryRegex(pattern) {
+  return pattern.replaceAll('/', '\\/');
+}
+
+function createDynamicImportRestrictions(pattern, message) {
+  const esqueryPattern = toEsqueryRegex(pattern);
+
+  return [
+    {
+      selector: `ImportExpression[source.type="Literal"][source.value=/${esqueryPattern}/]`,
+      message,
+    },
+    {
+      selector: `ImportExpression[source.type="TemplateLiteral"][source.expressions.length=0][source.quasis.0.value.cooked=/${esqueryPattern}/]`,
+      message,
+    },
+    {
+      selector: `TSImportType[source.type="Literal"][source.value=/${esqueryPattern}/]`,
+      message,
+    },
+  ];
+}
+
 const domainBoundaryConfig = {
   name: 'Domain Boundary Config',
   files: ['src/domain/**/*.{js,ts,jsx,tsx}'],
@@ -185,21 +221,31 @@ const domainBoundaryConfig = {
       {
         patterns: [
           {
-            regex: '^(react|react-dom|react-router|zustand)(/.*)?$',
-            message:
-              'src/domain must remain UI- and store-agnostic; do not import React, Router, or Zustand.',
+            regex: RESTRICTED_DOMAIN_PACKAGE_REGEX,
+            message: RESTRICTED_DOMAIN_PACKAGE_MESSAGE,
           },
           {
-            regex: '^@/(?!domain(?:/|$))|^@/domain/(?:.+/)?\\.\\.(?:/|$)',
-            message:
-              'src/domain cannot import from upper application layers outside @/domain.',
+            regex: RESTRICTED_DOMAIN_ALIAS_REGEX,
+            message: RESTRICTED_DOMAIN_ALIAS_MESSAGE,
           },
         ],
       },
     ],
+    'no-restricted-syntax': [
+      'error',
+      ...createDynamicImportRestrictions(
+        RESTRICTED_DOMAIN_PACKAGE_REGEX,
+        RESTRICTED_DOMAIN_PACKAGE_MESSAGE,
+      ),
+      ...createDynamicImportRestrictions(
+        RESTRICTED_DOMAIN_ALIAS_REGEX,
+        RESTRICTED_DOMAIN_ALIAS_MESSAGE,
+      ),
+    ],
     'import-x/no-restricted-paths': [
       'error',
       {
+        basePath: import.meta.dirname,
         zones: [
           {
             target: './src/domain',
@@ -212,6 +258,13 @@ const domainBoundaryConfig = {
             target: './src/domain',
             from: './e2e',
             message: 'src/domain cannot import from e2e.',
+          },
+          {
+            target: './src/domain',
+            from: '.',
+            except: ['./src', './e2e', './node_modules'],
+            message:
+              'src/domain cannot import from repo-root or tooling files outside src/domain.',
           },
         ],
       },

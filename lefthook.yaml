@@ -8,5 +8,6 @@ pre-commit:
       stage_fixed: true
     prettier:
       priority: 2
+      file_types: text
       run: pnpm exec prettier --write --ignore-unknown --log-level=error -- {staged_files}
       stage_fixed: true
