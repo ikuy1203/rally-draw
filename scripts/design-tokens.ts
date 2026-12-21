@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,12 +8,55 @@ export const DEFAULT_REPO_ROOT = path.resolve(import.meta.dirname, '..');
 export const DEFAULT_DESIGN_MD_REL = '.stitch/DESIGN.md';
 export const DEFAULT_TOKENS_FILE_REL = 'src/styles/stitch-tokens.css';
 
+const DEFAULT_MAX_BUFFER = 10 * 1024 * 1024;
+const MAX_DIAGNOSTIC_DETAIL_LENGTH = 200;
+
 export interface DesignTokensPaths {
   repoRoot?: string;
   designMdPath?: string;
   tokensFilePath?: string;
 }
 
+export interface GitDiffSpawnOptions {
+  readonly cwd: string;
+  readonly maxBuffer: number;
+}
+
+export type GitDiffSpawnResult = Pick<
+  SpawnSyncReturns<string>,
+  'error' | 'status' | 'signal' | 'stdout' | 'stderr'
+>;
+
+export type GitDiffRunner = (
+  args: readonly string[],
+  options: GitDiffSpawnOptions,
+) => GitDiffSpawnResult;
+
+export interface ComputeUnifiedDiffOptions {
+  readonly runGitDiff?: GitDiffRunner;
+  readonly maxBuffer?: number;
+}
+
+export interface CheckDesignTokensOptions extends DesignTokensPaths {
+  readonly diffOptions?: ComputeUnifiedDiffOptions;
+}
+
+export interface CliOutputStream {
+  write(chunk: string): unknown;
+}
+
+export interface RunCliOptions {
+  readonly paths?: DesignTokensPaths;
+  readonly diffOptions?: ComputeUnifiedDiffOptions;
+  readonly stdout?: CliOutputStream;
+  readonly stderr?: CliOutputStream;
+}
+
+/**
+ * Result of checking whether the committed tokens CSS matches `DESIGN.md`.
+ * When `reason === 'mismatch'`, `diff` holds either a unified diff from
+ * `git diff` or a concise fallback diagnostic if the diff could not be produced.
+ */
 export type DesignTokensCheckResult =
   | { readonly inSync: true }
   | {
@@ -68,7 +111,7 @@ function runNodeBin(
     cwd: options.cwd,
     input: options.input,
     encoding: 'utf8',
-    maxBuffer: 10 * 1024 * 1024,
+    maxBuffer: DEFAULT_MAX_BUFFER,
   });
 
   if (result.error) {
@@ -148,6 +191,16 @@ export function generateDesignTokensCss(
   );
 }
 
+function resolveRealPath(targetPath: string): string {
+  try {
+    return fs.realpathSync(targetPath);
+  } catch {
+    // Fall back to lexical resolution when the target does not exist or cannot
+    // be traversed so git diff can surface a diagnostic instead of crashing.
+    return path.resolve(targetPath);
+  }
+}
+
 function formatDiffTargetArg(repoRoot: string, targetPath: string): string {
   const relative = path.relative(repoRoot, targetPath);
 
@@ -163,50 +216,142 @@ function formatDiffTargetArg(repoRoot: string, targetPath: string): string {
   return targetPath;
 }
 
-function computeUnifiedDiff(
+function formatDisplayPath(repoRoot: string, targetPath: string): string {
+  const formatted = formatDiffTargetArg(repoRoot, targetPath);
+
+  return formatted === targetPath
+    ? targetPath
+    : formatted.split(path.sep).join('/');
+}
+
+function defaultRunGitDiff(
+  args: readonly string[],
+  options: GitDiffSpawnOptions,
+): GitDiffSpawnResult {
+  return spawnSync('git', [...args], {
+    cwd: options.cwd,
+    encoding: 'utf8',
+    maxBuffer: options.maxBuffer,
+  });
+}
+
+function summarizeDiagnosticDetail(raw: string | null | undefined): string {
+  if (!raw) {
+    return '';
+  }
+
+  const firstLine =
+    raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? '';
+
+  if (firstLine.length <= MAX_DIAGNOSTIC_DETAIL_LENGTH) {
+    return firstLine;
+  }
+
+  return `${firstLine.slice(0, MAX_DIAGNOSTIC_DETAIL_LENGTH - 3)}...`;
+}
+
+function formatDiffFallbackDiagnostic(diffResult: GitDiffSpawnResult): string {
+  if (diffResult.error) {
+    const code =
+      isErrnoException(diffResult.error) && diffResult.error.code
+        ? diffResult.error.code
+        : undefined;
+    const message = summarizeDiagnosticDetail(diffResult.error.message);
+    const codePrefix = code && !message.includes(code) ? ` (${code})` : '';
+
+    return message
+      ? `(Unable to generate unified diff${codePrefix}: ${message})`
+      : `(Unable to generate unified diff${codePrefix})`;
+  }
+
+  if (diffResult.signal !== null) {
+    return `(Unable to generate unified diff: git diff terminated by signal ${diffResult.signal})`;
+  }
+
+  if (diffResult.status === 0) {
+    return '(Unable to generate unified diff: git diff reported no differences)';
+  }
+
+  if (diffResult.status !== 1) {
+    const details = summarizeDiagnosticDetail(diffResult.stderr);
+    const statusLabel =
+      diffResult.status === null
+        ? 'unknown status'
+        : `code ${String(diffResult.status)}`;
+
+    return details
+      ? `(Unable to generate unified diff: git diff exited with ${statusLabel}: ${details})`
+      : `(Unable to generate unified diff: git diff exited with ${statusLabel})`;
+  }
+
+  const details = summarizeDiagnosticDetail(diffResult.stderr);
+
+  return details
+    ? `(Unable to generate unified diff: git diff returned no output: ${details})`
+    : '(Unable to generate unified diff: git diff returned no output)';
+}
+
+/**
+ * Computes a unified diff between `actualFilePath` and `expectedCss` via
+ * `git diff --no-index`. Returns a concise single-line diagnostic string if
+ * `git diff` fails or cannot produce output.
+ */
+export function computeUnifiedDiff(
   repoRoot: string,
   actualFilePath: string,
   expectedCss: string,
+  options: ComputeUnifiedDiffOptions = {},
 ): string {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rally-draw-tokens-'));
 
   try {
-    const expectedFilePath = path.join(tmpDir, path.basename(actualFilePath));
+    // Resolve symlinks on both paths so git diff compares regular file contents
+    // instead of a symlink entry (mode 120000), while keeping relative paths
+    // when repoRoot lives under a symlinked dir (e.g. /var -> /private/var).
+    const resolvedRepoRoot = resolveRealPath(repoRoot);
+    const resolvedActualPath = resolveRealPath(actualFilePath);
+    const expectedFilePath = path.join(
+      tmpDir,
+      path.basename(resolvedActualPath),
+    );
 
     fs.writeFileSync(expectedFilePath, expectedCss, 'utf8');
 
-    const diffResult = spawnSync(
-      'git',
-      [
-        '--no-pager',
-        'diff',
-        '--no-index',
-        '--no-ext-diff',
-        '--no-color',
-        '--no-textconv',
-        '--',
-        formatDiffTargetArg(repoRoot, actualFilePath),
-        expectedFilePath,
-      ],
-      {
-        cwd: repoRoot,
-        encoding: 'utf8',
-        maxBuffer: 10 * 1024 * 1024,
-      },
-    );
+    const diffArgs = [
+      '--no-pager',
+      'diff',
+      '--no-index',
+      '--no-ext-diff',
+      '--no-color',
+      '--no-textconv',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      '--',
+      formatDiffTargetArg(resolvedRepoRoot, resolvedActualPath),
+      expectedFilePath,
+    ] as const;
+
+    const runGit = options.runGitDiff ?? defaultRunGitDiff;
+    const diffResult = runGit(diffArgs, {
+      cwd: resolvedRepoRoot,
+      maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER,
+    });
 
     if (!diffResult.error && diffResult.status === 1 && diffResult.stdout) {
       return diffResult.stdout;
     }
 
-    return '';
+    return formatDiffFallbackDiagnostic(diffResult);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
 export function checkDesignTokensSync(
-  options: DesignTokensPaths = {},
+  options: CheckDesignTokensOptions = {},
 ): DesignTokensCheckResult {
   const { repoRoot, tokensFilePath } = resolveDesignTokensPaths(options);
   const expectedCss = generateDesignTokensCss(options);
@@ -230,7 +375,12 @@ export function checkDesignTokensSync(
   return {
     inSync: false,
     reason: 'mismatch',
-    diff: computeUnifiedDiff(repoRoot, tokensFilePath, expectedCss),
+    diff: computeUnifiedDiff(
+      repoRoot,
+      tokensFilePath,
+      expectedCss,
+      options.diffOptions,
+    ),
   };
 }
 
@@ -260,66 +410,84 @@ function isDirectExecution(): boolean {
   }
 }
 
-function runCli(args: readonly string[]): void {
-  const [command, ...rest] = args;
+export function runCli(
+  args: readonly string[],
+  options: RunCliOptions = {},
+): number {
+  const stdout = options.stdout ?? process.stdout;
+  const stderr = options.stderr ?? process.stderr;
 
-  if (rest.length > 0 || (command !== '--check' && command !== '--write')) {
-    process.stderr.write(
-      'Usage: node scripts/design-tokens.ts <--check|--write>\n',
-    );
-    process.exitCode = 2;
-
-    return;
-  }
-
-  if (command === '--write') {
-    writeDesignTokensCss();
-    process.stdout.write(`Updated ${DEFAULT_TOKENS_FILE_REL}\n`);
-
-    return;
-  }
-
-  const result = checkDesignTokensSync();
-
-  if (result.inSync) {
-    process.stdout.write(
-      `${DEFAULT_TOKENS_FILE_REL} is in sync with ${DEFAULT_DESIGN_MD_REL}.\n`,
-    );
-
-    return;
-  }
-
-  if (result.reason === 'missing') {
-    process.stderr.write(
-      `Error: ${DEFAULT_TOKENS_FILE_REL} does not exist.\n` +
-        `Run "pnpm design:export" to generate it from ${DEFAULT_DESIGN_MD_REL}.\n`,
-    );
-    process.exitCode = 1;
-
-    return;
-  }
-
-  process.stderr.write(
-    `Error: ${DEFAULT_TOKENS_FILE_REL} is out of sync with ${DEFAULT_DESIGN_MD_REL}.\n`,
-  );
-
-  if (result.diff) {
-    process.stderr.write(`\n${result.diff}\n`);
-  }
-
-  process.stderr.write(
-    `Run "pnpm design:export" to regenerate ${DEFAULT_TOKENS_FILE_REL}.\n`,
-  );
-  process.exitCode = 1;
-}
-
-if (isDirectExecution()) {
   try {
-    runCli(process.argv.slice(2));
+    const [command, ...rest] = args;
+
+    if (rest.length > 0 || (command !== '--check' && command !== '--write')) {
+      stderr.write('Usage: node scripts/design-tokens.ts <--check|--write>\n');
+
+      return 2;
+    }
+
+    const { paths } = options;
+    const resolved = resolveDesignTokensPaths(paths);
+    const tokensLabel = formatDisplayPath(
+      resolved.repoRoot,
+      resolved.tokensFilePath,
+    );
+    const designMdLabel = formatDisplayPath(
+      resolved.repoRoot,
+      resolved.designMdPath,
+    );
+
+    if (command === '--write') {
+      writeDesignTokensCss(paths);
+      stdout.write(`Updated ${tokensLabel}\n`);
+
+      return 0;
+    }
+
+    const result = checkDesignTokensSync({
+      ...paths,
+      diffOptions: options.diffOptions,
+    });
+
+    if (result.inSync) {
+      stdout.write(`${tokensLabel} is in sync with ${designMdLabel}.\n`);
+
+      return 0;
+    }
+
+    if (result.reason === 'missing') {
+      stderr.write(
+        `Error: ${tokensLabel} does not exist.\n` +
+          `Run "pnpm design:export" to generate it from ${designMdLabel}.\n`,
+      );
+
+      return 1;
+    }
+
+    stderr.write(
+      `Error: ${tokensLabel} is out of sync with ${designMdLabel}.\n`,
+    );
+
+    if (result.diff) {
+      const diffWithNewline = result.diff.endsWith('\n')
+        ? result.diff
+        : `${result.diff}\n`;
+
+      stderr.write(`\n${diffWithNewline}\n`);
+    }
+
+    stderr.write(`Run "pnpm design:export" to regenerate ${tokensLabel}.\n`);
+
+    return 1;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
 
-    process.stderr.write(`Error: ${message}\n`);
-    process.exitCode = 1;
+    stderr.write(`Error: ${message}\n`);
+
+    return 1;
   }
+}
+
+if (isDirectExecution()) {
+  process.exitCode = runCli(process.argv.slice(2));
 }
