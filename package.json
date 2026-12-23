@@ -8,6 +8,7 @@
   },
   "packageManager": "pnpm@12.28.0",
   "scripts": {
+    "prepare": "node scripts/prepare-lefthook.ts",
     "dev": "vite",
     "dev:host": "vite --host",
     "build": "tsc -b && vite build",

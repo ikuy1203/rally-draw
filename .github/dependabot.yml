@@ -24,6 +24,15 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # TypeScript 7 (tsgo) does not yet expose the JS Compiler API required by typescript-eslint
+      # (peer range `>=4.8.4 <6.1.0`; ts-api-utils crashes reading `TypeFlags.Intrinsic`).
+      # Remove once upstream TypeScript 7 support lands:
+      # - https://github.com/typescript-eslint/typescript-eslint/issues/10940
+      # - https://github.com/typescript-eslint/ts-api-utils/issues/1051
+      - dependency-name: typescript
+        update-types:
+          - 'version-update:semver-major'
 
   - package-ecosystem: github-actions
     directory: '/'
