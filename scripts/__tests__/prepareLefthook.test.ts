@@ -188,6 +188,45 @@ describe('prepareLefthook and runCli unit behavior', () => {
     });
   });
 
+  it('resolves relative repoRoot paths before invoking createRequire and runLefthook', () => {
+    withTempGitRepo({}, (repoRoot) => {
+      const relativeRepoRoot = path.relative(process.cwd(), repoRoot);
+      const runLefthook = vi.fn(() => ({
+        error: undefined,
+        status: 0,
+        signal: null,
+      }));
+
+      // Default resolver must not throw ERR_INVALID_ARG_VALUE when repoRoot is relative.
+      const skippedOutcome = prepareLefthook({
+        repoRoot: relativeRepoRoot,
+        env: {},
+        runLefthook,
+      });
+
+      expect(skippedOutcome).toEqual({
+        status: 'skipped',
+        reason: 'not-installed',
+      });
+      expect(runLefthook).not.toHaveBeenCalled();
+
+      // Resolved absolute path is forwarded as cwd to runLefthook.
+      const installedOutcome = prepareLefthook({
+        repoRoot: relativeRepoRoot,
+        env: {},
+        resolveLefthookCli: () => '/fake/lefthook.js',
+        runLefthook,
+      });
+
+      expect(installedOutcome).toEqual({ status: 'installed' });
+      expect(runLefthook).toHaveBeenCalledWith(
+        process.execPath,
+        ['/fake/lefthook.js', 'install'],
+        { cwd: repoRoot, env: {} },
+      );
+    });
+  });
+
   it('returns null from resolveDefaultLefthookCli when resolved outside node_modules', () => {
     const tempDir = createTempDir();
 

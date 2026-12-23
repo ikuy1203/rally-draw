@@ -111,7 +111,7 @@ function runDefaultLefthook(
 export function prepareLefthook(
   options: PrepareLefthookOptions = {},
 ): PrepareLefthookOutcome {
-  const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
+  const repoRoot = path.resolve(options.repoRoot ?? DEFAULT_REPO_ROOT);
   const env = options.env ?? process.env;
 
   if (isCiEnvironment(env.CI)) {
