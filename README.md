@@ -1,5 +1,9 @@
 # Rally Draw
 
+[![CI](https://github.com/ikuy1203/rally-draw/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ikuy1203/rally-draw/actions/workflows/ci.yml)
+
+**Live App:** [https://rallydraw.ikuy1203.com](https://rallydraw.ikuy1203.com)
+
 **Rally Draw** is an offline-first Progressive Web App (PWA) for badminton and racket-sports club sessions. It dynamically generates fair doubles and singles rotations across **1–6 courts** (`第1コート`–`第6コート`) and up to **24 players** (**4–24 for doubles / 2–24 for singles**), minimizing match-count variance, consecutive sit-outs, and repeated partner/opponent pairings.
 
 Built around the unified **Clean Court Light** design system (`#f6f8f6` soft sage-stone canvas, `#ffffff` elevated cards, and `#0f5132` BWF Forest Green accents) and a concise **Japanese UI**, the app focuses on a direct two-screen flow (**`/` 条件設定 (Setup)** -> **`/match` 対戦表 (Match Board)**) with secondary tools tucked cleanly into on-demand bottom sheets.
@@ -99,3 +103,9 @@ pnpm build
 # Runs mobile Chromium/WebKit suites; locally runs `pnpm build && pnpm preview` (in CI, reuses pre-built dist/ via `pnpm preview`)
 pnpm test:e2e
 ```
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
