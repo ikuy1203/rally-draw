@@ -39,6 +39,27 @@ function createTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'rally-draw-prepare-lefthook-'));
 }
 
+function withTempGitRepo<T>(
+  options: { readonly gitAsFile?: boolean },
+  fn: (repoRoot: string) => T,
+): T {
+  const tempDir = createTempDir();
+
+  try {
+    const gitPath = path.join(tempDir, '.git');
+
+    if (options.gitAsFile) {
+      fs.writeFileSync(gitPath, 'gitdir: /synthetic/.git/worktrees/feature\n');
+    } else {
+      fs.mkdirSync(gitPath);
+    }
+
+    return fn(tempDir);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 function runCommand(
   command: string,
   args: readonly string[],
@@ -100,29 +121,37 @@ describe('prepare-lefthook environment helpers', () => {
 
 describe('prepareLefthook and runCli unit behavior', () => {
   it('skips installation in CI environments without spawning lefthook', () => {
-    const runLefthook = vi.fn();
+    withTempGitRepo({}, (repoRoot) => {
+      const runLefthook = vi.fn();
 
-    const outcome = prepareLefthook({
-      repoRoot: REPO_ROOT,
-      env: { CI: 'true' },
-      runLefthook,
+      const outcome = prepareLefthook({
+        repoRoot,
+        env: { CI: 'true' },
+        resolveLefthookCli: () => '/fake/lefthook.js',
+        runLefthook,
+      });
+
+      expect(outcome).toEqual({ status: 'skipped', reason: 'ci' });
+      expect(runLefthook).not.toHaveBeenCalled();
     });
-
-    expect(outcome).toEqual({ status: 'skipped', reason: 'ci' });
-    expect(runLefthook).not.toHaveBeenCalled();
   });
 
-  it('skips installation when LEFTHOOK is disabled', () => {
-    const runLefthook = vi.fn();
+  it('skips installation when LEFTHOOK is disabled with 0 or false', () => {
+    withTempGitRepo({}, (repoRoot) => {
+      for (const value of ['0', 'false', ' FALSE ']) {
+        const runLefthook = vi.fn();
 
-    const outcome = prepareLefthook({
-      repoRoot: REPO_ROOT,
-      env: { LEFTHOOK: '0' },
-      runLefthook,
+        const outcome = prepareLefthook({
+          repoRoot,
+          env: { LEFTHOOK: value },
+          resolveLefthookCli: () => '/fake/lefthook.js',
+          runLefthook,
+        });
+
+        expect(outcome).toEqual({ status: 'skipped', reason: 'disabled' });
+        expect(runLefthook).not.toHaveBeenCalled();
+      }
     });
-
-    expect(outcome).toEqual({ status: 'skipped', reason: 'disabled' });
-    expect(runLefthook).not.toHaveBeenCalled();
   });
 
   it('skips installation when .git does not exist in repoRoot', () => {
@@ -133,6 +162,7 @@ describe('prepareLefthook and runCli unit behavior', () => {
       const outcome = prepareLefthook({
         repoRoot: tempDir,
         env: {},
+        resolveLefthookCli: () => '/fake/lefthook.js',
         runLefthook,
       });
 
@@ -143,18 +173,19 @@ describe('prepareLefthook and runCli unit behavior', () => {
     }
   });
 
-  it('skips installation cleanly when lefthook package is not installed', () => {
-    const runLefthook = vi.fn();
+  it('skips installation cleanly when lefthook package is not installed in repoRoot', () => {
+    withTempGitRepo({}, (repoRoot) => {
+      const runLefthook = vi.fn();
 
-    const outcome = prepareLefthook({
-      repoRoot: REPO_ROOT,
-      env: {},
-      resolveLefthookCli: () => null,
-      runLefthook,
+      const outcome = prepareLefthook({
+        repoRoot,
+        env: {},
+        runLefthook,
+      });
+
+      expect(outcome).toEqual({ status: 'skipped', reason: 'not-installed' });
+      expect(runLefthook).not.toHaveBeenCalled();
     });
-
-    expect(outcome).toEqual({ status: 'skipped', reason: 'not-installed' });
-    expect(runLefthook).not.toHaveBeenCalled();
   });
 
   it('returns null from resolveDefaultLefthookCli when resolved outside node_modules', () => {
@@ -170,71 +201,156 @@ describe('prepareLefthook and runCli unit behavior', () => {
     }
   });
 
+  it('invokes lefthook install with expected arguments for local CI values and worktree .git files', () => {
+    for (const gitAsFile of [false, true]) {
+      withTempGitRepo({ gitAsFile }, (repoRoot) => {
+        for (const ci of [undefined, 'false', '0']) {
+          const env: NodeJS.ProcessEnv = ci === undefined ? {} : { CI: ci };
+          const runLefthook = vi.fn(() => ({
+            error: undefined,
+            status: 0,
+            signal: null,
+          }));
+
+          const outcome = prepareLefthook({
+            repoRoot,
+            env,
+            resolveLefthookCli: () => '/fake/lefthook.js',
+            runLefthook,
+          });
+
+          expect(outcome).toEqual({ status: 'installed' });
+          expect(runLefthook).toHaveBeenCalledWith(
+            process.execPath,
+            ['/fake/lefthook.js', 'install'],
+            { cwd: repoRoot, env },
+          );
+        }
+      });
+    }
+  });
+
   it('propagates non-zero exit codes and writes diagnostics to stderr', () => {
-    const stderrChunks: string[] = [];
+    withTempGitRepo({}, (repoRoot) => {
+      const stderrChunks: string[] = [];
 
-    const exitCode = runCli({
-      repoRoot: REPO_ROOT,
-      env: {},
-      resolveLefthookCli: () => '/fake/lefthook.js',
-      runLefthook: () => ({ error: undefined, status: 2, signal: null }),
-      stderr: {
-        write(chunk: string) {
-          stderrChunks.push(chunk);
+      const exitCode = runCli({
+        repoRoot,
+        env: {},
+        resolveLefthookCli: () => '/fake/lefthook.js',
+        runLefthook: () => ({ error: undefined, status: 2, signal: null }),
+        stderr: {
+          write(chunk: string) {
+            stderrChunks.push(chunk);
+          },
         },
-      },
-    });
+      });
 
-    expect(exitCode).toBe(2);
-    expect(stderrChunks.join('')).toContain(
-      'lefthook install exited with status 2',
-    );
+      expect(exitCode).toBe(2);
+      expect(stderrChunks.join('')).toContain(
+        'lefthook install exited with status 2',
+      );
+    });
+  });
+
+  it('falls back to exit code 1 when status and signal are both null', () => {
+    withTempGitRepo({}, (repoRoot) => {
+      const stderrChunks: string[] = [];
+
+      const exitCode = runCli({
+        repoRoot,
+        env: {},
+        resolveLefthookCli: () => '/fake/lefthook.js',
+        runLefthook: () => ({ error: undefined, status: null, signal: null }),
+        stderr: {
+          write(chunk: string) {
+            stderrChunks.push(chunk);
+          },
+        },
+      });
+
+      expect(exitCode).toBe(1);
+      expect(stderrChunks.join('')).toContain(
+        'lefthook install exited with status 1',
+      );
+    });
   });
 
   it('returns exit code 1 when spawning lefthook fails with an error', () => {
-    const stderrChunks: string[] = [];
+    withTempGitRepo({}, (repoRoot) => {
+      const stderrChunks: string[] = [];
 
-    const exitCode = runCli({
-      repoRoot: REPO_ROOT,
-      env: {},
-      resolveLefthookCli: () => '/fake/lefthook.js',
-      runLefthook: () => ({
-        error: new Error('ENOENT'),
-        status: null,
-        signal: null,
-      }),
-      stderr: {
-        write(chunk: string) {
-          stderrChunks.push(chunk);
+      const exitCode = runCli({
+        repoRoot,
+        env: {},
+        resolveLefthookCli: () => '/fake/lefthook.js',
+        runLefthook: () => ({
+          error: new Error('ENOENT'),
+          status: null,
+          signal: null,
+        }),
+        stderr: {
+          write(chunk: string) {
+            stderrChunks.push(chunk);
+          },
         },
-      },
-    });
+      });
 
-    expect(exitCode).toBe(1);
-    expect(stderrChunks.join('')).toContain('ENOENT');
+      expect(exitCode).toBe(1);
+      expect(stderrChunks.join('')).toContain('ENOENT');
+    });
   });
 
   it('returns exit code 1 when lefthook terminates by signal', () => {
-    const stderrChunks: string[] = [];
+    withTempGitRepo({}, (repoRoot) => {
+      const stderrChunks: string[] = [];
 
-    const exitCode = runCli({
-      repoRoot: REPO_ROOT,
-      env: {},
-      resolveLefthookCli: () => '/fake/lefthook.js',
-      runLefthook: () => ({
-        error: undefined,
-        status: null,
-        signal: 'SIGTERM',
-      }),
-      stderr: {
-        write(chunk: string) {
-          stderrChunks.push(chunk);
+      const exitCode = runCli({
+        repoRoot,
+        env: {},
+        resolveLefthookCli: () => '/fake/lefthook.js',
+        runLefthook: () => ({
+          error: undefined,
+          status: null,
+          signal: 'SIGTERM',
+        }),
+        stderr: {
+          write(chunk: string) {
+            stderrChunks.push(chunk);
+          },
         },
-      },
-    });
+      });
 
-    expect(exitCode).toBe(1);
-    expect(stderrChunks.join('')).toContain('SIGTERM');
+      expect(exitCode).toBe(1);
+      expect(stderrChunks.join('')).toContain('SIGTERM');
+    });
+  });
+
+  it('catches unexpected thrown Error and non-Error values in runCli', () => {
+    withTempGitRepo({}, (repoRoot) => {
+      for (const thrown of [new Error('unexpected failure'), 'raw-failure']) {
+        const stderrChunks: string[] = [];
+
+        const exitCode = runCli({
+          repoRoot,
+          env: {},
+          resolveLefthookCli: () => {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error -- Intentionally throw non-Error values to test String(error) fallback.
+            throw thrown;
+          },
+          stderr: {
+            write(chunk: string) {
+              stderrChunks.push(chunk);
+            },
+          },
+        });
+
+        expect(exitCode).toBe(1);
+        expect(stderrChunks.join('')).toContain(
+          thrown instanceof Error ? thrown.message : thrown,
+        );
+      }
+    });
   });
 });
 
@@ -255,11 +371,13 @@ describe('prepare-lefthook integration with real git repository', () => {
         );
 
         const preCommitPath = path.join(tempDir, '.git/hooks/pre-commit');
+        const resolveFromRepo = () => resolveDefaultLefthookCli();
 
         // CI mode should exit 0 without creating hooks.
         const ciOutcome = prepareLefthook({
           repoRoot: tempDir,
           env: createIsolatedEnv({ CI: 'true' }),
+          resolveLefthookCli: resolveFromRepo,
         });
 
         expect(ciOutcome).toEqual({ status: 'skipped', reason: 'ci' });
@@ -269,6 +387,7 @@ describe('prepare-lefthook integration with real git repository', () => {
         const firstInstall = prepareLefthook({
           repoRoot: tempDir,
           env: createIsolatedEnv(),
+          resolveLefthookCli: resolveFromRepo,
         });
 
         expect(firstInstall).toEqual({ status: 'installed' });
@@ -279,6 +398,7 @@ describe('prepare-lefthook integration with real git repository', () => {
         const secondInstall = prepareLefthook({
           repoRoot: tempDir,
           env: createIsolatedEnv(),
+          resolveLefthookCli: resolveFromRepo,
         });
 
         expect(secondInstall).toEqual({ status: 'installed' });
@@ -291,14 +411,19 @@ describe('prepare-lefthook integration with real git repository', () => {
   );
 
   it(
-    'exits 0 cleanly when executed directly via node with CI=true',
+    'exits 0 cleanly when executed directly via node with CI=true or LEFTHOOK=0',
     () => {
-      const result = runCommand(process.execPath, [PREPARE_SCRIPT], REPO_ROOT, {
-        CI: 'true',
-      });
+      for (const envOverrides of [{ CI: 'true' }, { LEFTHOOK: '0' }]) {
+        const result = runCommand(
+          process.execPath,
+          [PREPARE_SCRIPT],
+          REPO_ROOT,
+          envOverrides,
+        );
 
-      expect(result.status).toBe(0);
-      expect(result.stderr).toBe('');
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe('');
+      }
     },
     TEST_TIMEOUT_MS,
   );

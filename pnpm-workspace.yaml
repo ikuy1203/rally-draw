@@ -1,5 +1,6 @@
 allowBuilds:
-  lefthook: true
+  # Managed deterministically by package.json's `prepare` script (scripts/prepare-lefthook.ts).
+  lefthook: false
   unrs-resolver: true
 minimumReleaseAge: 10080
 overrides:

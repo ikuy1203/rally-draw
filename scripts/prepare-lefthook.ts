@@ -127,7 +127,9 @@ export function prepareLefthook(
     return { status: 'skipped', reason: 'no-git' };
   }
 
-  const resolveCli = options.resolveLefthookCli ?? resolveDefaultLefthookCli;
+  const resolveCli =
+    options.resolveLefthookCli ??
+    (() => resolveDefaultLefthookCli(path.join(repoRoot, 'package.json')));
   const lefthookCli = resolveCli();
 
   if (lefthookCli === null) {

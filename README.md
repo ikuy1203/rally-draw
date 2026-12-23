@@ -70,7 +70,7 @@ src/
 
 Prerequisites: **Node.js 26+** / **pnpm 12**
 
-`pnpm install` runs the `prepare` lifecycle script (`node scripts/prepare-lefthook.ts`) to install and sync the Lefthook `pre-commit` hook (ESLint auto-fix + Prettier) defined in `lefthook.yaml`. Hook installation is skipped automatically in CI (`CI=true`), when `LEFTHOOK=0` is set, or outside a Git worktree. Run `pnpm prepare` to re-sync hooks manually, or `LEFTHOOK=0 git commit ...` to bypass hooks for a single commit.
+`pnpm install` runs the `prepare` lifecycle script (`node scripts/prepare-lefthook.ts`) to install and sync the Lefthook `pre-commit` hook (ESLint auto-fix + Prettier) defined in `lefthook.yaml`. Hook installation is skipped automatically in CI (`CI=true`), when `LEFTHOOK=0` is set, or outside a Git repository/worktree. Run `pnpm prepare` to re-sync hooks manually, or `LEFTHOOK=0 git commit ...` to bypass hooks for a single commit.
 
 ```bash
 pnpm install
