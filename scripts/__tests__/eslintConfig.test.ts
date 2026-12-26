@@ -300,4 +300,134 @@ describe('eslint.config.js domainBoundaryConfig', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    'enforces domain boundaries across all production files in src/domain including nested subdirectories',
+    async () => {
+      const domainRoot = path.join(REPO_ROOT, 'src/domain');
+      const collectDomainProductionFiles = (dir: string): string[] => {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        const collected: string[] = [];
+
+        for (const entry of entries) {
+          if (entry.name === '__tests__') {
+            continue;
+          }
+
+          const fullPath = path.join(dir, entry.name);
+
+          if (entry.isDirectory()) {
+            collected.push(...collectDomainProductionFiles(fullPath));
+          } else if (
+            entry.isFile() &&
+            /\.[jt]sx?$/.test(entry.name) &&
+            !/\.(?:test|spec)\.[jt]sx?$/.test(entry.name)
+          ) {
+            collected.push(fullPath);
+          }
+        }
+
+        return collected.sort();
+      };
+
+      const domainFiles = collectDomainProductionFiles(domainRoot);
+      const nestedSchedulerFiles = domainFiles.filter((filePath) =>
+        filePath.startsWith(path.join(domainRoot, 'scheduler') + path.sep),
+      );
+
+      expect(nestedSchedulerFiles.length).toBeGreaterThan(0);
+
+      for (const filePath of domainFiles) {
+        const probeMessages = await lintBoundaryRules(
+          `import 'react';\nimport '@/state/sessionStore';\n`,
+          filePath,
+        );
+
+        expect(
+          probeMessages
+            .filter((message) => message.line === 1)
+            .map((message) => message.ruleId),
+          `expected restricted package import to be blocked in ${path.relative(REPO_ROOT, filePath)}`,
+        ).toContain('no-restricted-imports');
+        expect(
+          probeMessages
+            .filter((message) => message.line === 2)
+            .map((message) => message.ruleId),
+          `expected restricted @/ alias import to be blocked in ${path.relative(REPO_ROOT, filePath)}`,
+        ).toContain('no-restricted-imports');
+      }
+
+      const nestedDomainFile = path.join(domainRoot, 'scheduler', 'history.ts');
+      const nestedEscapedPaths = [
+        '../../../package.json',
+        '../../../vite.config',
+        '../../../scripts/design-tokens',
+        '../../../e2e/rally-draw.spec',
+        '../../state/sessionStore',
+        '../../../src/state/sessionStore',
+      ];
+
+      const nestedStaticMessages = await lintBoundaryRules(
+        `${nestedEscapedPaths.map((p) => `import '${p}';`).join('\n')}\n`,
+        nestedDomainFile,
+      );
+
+      for (const [index, escapedPath] of nestedEscapedPaths.entries()) {
+        const linePathErrors = nestedStaticMessages.filter(
+          (message) =>
+            message.line === index + 1 &&
+            message.ruleId === 'import-x/no-restricted-paths',
+        );
+
+        expect(
+          linePathErrors,
+          `expected nested static import '${escapedPath}' to trigger exactly one restricted-path error`,
+        ).toHaveLength(1);
+      }
+
+      const nestedDynamicMessages = await lintBoundaryRules(
+        [
+          `export const loadZustand = () => import('zustand');`,
+          `export const loadTemplate = () => import(\`zustand\`);`,
+          `export type TZustand = import('zustand');`,
+          `export const loadEscapedAlias = () => import('@/domain/scheduler/../../state/sessionStore');`,
+          `export const loadEscapedRel = () => import('../../state/sessionStore');`,
+          '',
+        ].join('\n'),
+        nestedDomainFile,
+      );
+
+      for (const lineNumber of [1, 2, 3, 4]) {
+        expect(
+          nestedDynamicMessages
+            .filter((message) => message.line === lineNumber)
+            .map((message) => message.ruleId),
+          `expected nested line ${String(lineNumber)} to trigger no-restricted-syntax`,
+        ).toContain('no-restricted-syntax');
+      }
+
+      expect(
+        nestedDynamicMessages.filter(
+          (message) =>
+            message.line === 5 &&
+            message.ruleId === 'import-x/no-restricted-paths',
+        ),
+      ).toHaveLength(1);
+
+      const nestedAllowedMessages = await lintBoundaryRules(
+        [
+          `import type { Player } from '../types';`,
+          `import type { DenseHistory } from './types';`,
+          `import { mulberry32 } from '@/domain';`,
+          `export type P = [Player, DenseHistory];`,
+          `export const rng = mulberry32(1);`,
+          '',
+        ].join('\n'),
+        nestedDomainFile,
+      );
+
+      expect(nestedAllowedMessages).toEqual([]);
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

@@ -151,7 +151,10 @@ describe('vitest.config.ts React Compiler preset filter', () => {
 
     const excludedPaths = [
       'src/domain/scheduler.ts',
+      'src/domain/scheduler/history.ts',
       'src/state/sessionStore.ts',
+      'src/state/session/persistence.ts',
+      'src/state/urlCodec/decode.ts',
       'src/shared/lib/cn.ts',
       'src/test/setup.ts',
       'scripts/design-tokens.ts',
@@ -208,7 +211,10 @@ describe('vitest.config.ts React Compiler preset filter', () => {
 
       for (const excludedRel of [
         'src/domain/scheduler.ts',
+        'src/domain/scheduler/history.ts',
         'src/state/sessionStore.ts',
+        'src/state/session/persistence.ts',
+        'src/state/urlCodec/decode.ts',
         'src/shared/lib/cn.ts',
         'src/test/setup.ts',
         'scripts/design-tokens.ts',
@@ -244,6 +250,18 @@ describe('vitest.config.ts React Compiler preset filter', () => {
         matchesAny(
           windowsExcludes,
           `${normalizedRoot}${sep}src${sep}domain${sep}scheduler.ts`,
+        ),
+      ).toBe(true);
+      expect(
+        matchesAny(
+          windowsExcludes,
+          `${normalizedRoot}${sep}src${sep}domain${sep}scheduler${sep}history.ts`,
+        ),
+      ).toBe(true);
+      expect(
+        matchesAny(
+          windowsExcludes,
+          `${normalizedRoot}${sep}src${sep}state${sep}session${sep}persistence.ts`,
         ),
       ).toBe(true);
       expect(
