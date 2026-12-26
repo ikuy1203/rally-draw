@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { loadVercelPreviewHeaders } from './scripts/vercel-headers.ts';
 
 const REACT_VENDOR_PATTERN =
   /[/\\]node_modules[/\\](?:react|react-dom|react-router|scheduler|zustand)[/\\]/;
@@ -12,6 +13,9 @@ const UI_VENDOR_PATTERN =
   /[/\\]node_modules[/\\](?:@radix-ui|lucide-react|qrcode\.react|clsx|tailwind-merge)[/\\]/;
 
 export default defineConfig({
+  preview: {
+    headers: loadVercelPreviewHeaders(),
+  },
   plugins: [
     react(),
     babel({
