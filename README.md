@@ -104,6 +104,16 @@ pnpm build
 pnpm test:e2e
 ```
 
+### GitHub Actions Lockfile
+
+Workflow dependencies are pinned in `.github/workflows/actions.lock` via [`gh-actions-lock`](https://github.com/github/gh-actions-lock) and verified in CI (`Verify Lockfile`). Dependabot automatically updates `.github/workflows/actions.lock` for onboarded workflows, but adding a new workflow or editing `uses:` entries requires regenerating the lockfile locally:
+
+```bash
+gh extension install github/gh-actions-lock # one-time setup
+gh actions-lock
+gh actions-lock --verify
+```
+
 ---
 
 ## License

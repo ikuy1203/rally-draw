@@ -10,6 +10,7 @@ test-results/
 pnpm-lock.yaml
 *-lock.json
 *-lock.yaml
+.github/workflows/actions.lock
 
 # Minified assets
 *.min.*
