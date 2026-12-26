@@ -1,6 +1,56 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { loadVercelPreviewHeaders } from '../scripts/vercel-headers';
 import type { CourtId } from '../src/domain/types';
 import { formatCourtName } from '../src/state/labels';
+
+const EXPECTED_SECURITY_HEADERS = loadVercelPreviewHeaders();
+
+const POLICY_VIOLATION_PATTERN =
+  /content security policy|content-security-policy|securitypolicyviolation|error with permissions-policy header/i;
+
+const trackedPolicyViolations = new WeakMap<Page, string[]>();
+
+async function monitorPagePolicyViolations(targetPage: Page): Promise<void> {
+  const violations: string[] = [];
+  trackedPolicyViolations.set(targetPage, violations);
+
+  targetPage.on('console', (message) => {
+    const text = message.text();
+
+    if (POLICY_VIOLATION_PATTERN.test(text)) {
+      violations.push(`[console:${message.type()}] ${text}`);
+    }
+  });
+
+  targetPage.on('pageerror', (error) => {
+    if (
+      error.name === 'SecurityError' ||
+      POLICY_VIOLATION_PATTERN.test(error.message)
+    ) {
+      violations.push(`[pageerror:${error.name}] ${error.message}`);
+    }
+  });
+
+  await targetPage.addInitScript(() => {
+    window.addEventListener('securitypolicyviolation', (event) => {
+      console.error(
+        `[securitypolicyviolation] ${event.effectiveDirective} blocked ${event.blockedURI || 'inline'}`,
+      );
+    });
+  });
+}
+
+function assertNoPolicyViolations(targetPage: Page): void {
+  expect(trackedPolicyViolations.get(targetPage) ?? []).toEqual([]);
+}
+
+function assertSecurityHeaders(actualHeaders: Record<string, string>): void {
+  for (const [key, expectedValue] of Object.entries(
+    EXPECTED_SECURITY_HEADERS,
+  )) {
+    expect(actualHeaders[key.toLowerCase()]).toBe(expectedValue);
+  }
+}
 
 async function clearAppStorage(page: Page): Promise<void> {
   await page.goto('/');
@@ -129,7 +179,12 @@ async function readCourtPlayerLabels(
 
 test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets)', () => {
   test.beforeEach(async ({ page }) => {
+    await monitorPagePolicyViolations(page);
     await clearAppStorage(page);
+  });
+
+  test.afterEach(({ page }) => {
+    assertNoPolicyViolations(page);
   });
 
   test('1. 375x667 zero horizontal overflow, >=44x44px hit targets, and focused 2-screen chrome', async ({
@@ -758,6 +813,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
 
     try {
       const freshPage = await freshContext.newPage();
+      await monitorPagePolicyViolations(freshPage);
 
       await freshPage.goto(shareUrl);
       await expect(freshPage).toHaveURL(/\/match$/);
@@ -771,6 +827,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       await expect(
         freshPage.locator('[data-court] button', { hasText: '#1 共有 選手' }),
       ).toHaveCount(1);
+      assertNoPolicyViolations(freshPage);
     } finally {
       await freshContext.close();
     }
@@ -786,6 +843,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
 
     try {
       const singlesPage = await singlesContext.newPage();
+      await monitorPagePolicyViolations(singlesPage);
 
       await singlesPage.goto('/');
       await singlesPage
@@ -830,6 +888,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
         .getByRole('textbox', { name: 'セッションを共有' })
         .inputValue();
       expect(singlesShareUrl).toMatch(/\/match\?share=[A-Za-z0-9_-]+/);
+      assertNoPolicyViolations(singlesPage);
     } finally {
       await singlesContext.close();
     }
@@ -895,5 +954,141 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
     await expect(
       page.locator('button[data-highlighted]', { hasText: '#1 シングル 太郎' }),
     ).toHaveCount(0);
+  });
+
+  test('9. HTTP security headers, PWA Service Worker registration, QR SVG, and Referrer-Policy work without CSP violations', async ({
+    browserName,
+    page,
+    playwright,
+  }, testInfo) => {
+    for (const endpoint of [
+      '/',
+      '/match',
+      '/sw.js',
+      '/registerSW.js',
+      '/manifest.webmanifest',
+    ]) {
+      const response = await page.request.get(endpoint);
+
+      expect(response.ok()).toBe(true);
+      assertSecurityHeaders(response.headers());
+    }
+
+    // Launch a dedicated browser process so WebKit's shared SWServer queue is
+    // not stalled by ephemeral contexts torn down mid-install in earlier tests.
+    const isolatedBrowser = await playwright[browserName].launch();
+
+    try {
+      const isolatedContext = await isolatedBrowser.newContext({
+        baseURL: testInfo.project.use.baseURL,
+        viewport: page.viewportSize() ?? { width: 390, height: 844 },
+      });
+
+      try {
+        const swPage = await isolatedContext.newPage();
+        await monitorPagePolicyViolations(swPage);
+
+        const rootResponse = await swPage.goto('/');
+
+        expect(rootResponse).not.toBeNull();
+        assertSecurityHeaders(rootResponse?.headers() ?? {});
+
+        // Verify Google Fonts stylesheet and external registerSW.js script are declared in head
+        await expect(
+          swPage.locator(
+            'link[rel="stylesheet"][href*="fonts.googleapis.com"]',
+          ),
+        ).toHaveCount(1);
+        await expect(
+          swPage.locator('script[src="/registerSW.js"]'),
+        ).toHaveCount(1);
+
+        // Verify PWA Service Worker registers and activates cleanly under CSP
+        const swScriptUrl = await swPage.evaluate(async () => {
+          if (!('serviceWorker' in navigator)) {
+            return null;
+          }
+
+          await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+          const registration = await navigator.serviceWorker.ready;
+
+          return registration.active?.scriptURL ?? null;
+        });
+
+        expect(swScriptUrl).toMatch(/\/sw\.js$/);
+
+        // Verify Referrer-Policy: no-referrer suppresses document.referrer even when navigating from a ?share= URL
+        await Promise.all([
+          swPage.waitForURL(/\/match$/),
+          swPage.evaluate(() => {
+            window.history.replaceState(
+              null,
+              '',
+              '/?share=sensitive_player_snapshot',
+            );
+            const anchor = document.createElement('a');
+            anchor.href = '/match';
+            document.body.appendChild(anchor);
+            anchor.click();
+          }),
+        ]);
+
+        expect(await swPage.evaluate(() => document.referrer)).toBe('');
+
+        // Reload and verify the active Service Worker controls the page while rendering dynamic inline styles & QR SVG
+        await swPage.reload();
+        await expect(swPage).toHaveURL(/\/match$/);
+        expect(
+          await swPage.evaluate(
+            () => navigator.serviceWorker.controller?.scriptURL ?? null,
+          ),
+        ).toMatch(/\/sw\.js$/);
+
+        await swPage
+          .getByRole('button', { name: 'メニュー', exact: true })
+          .click();
+        await swPage
+          .getByRole('dialog')
+          .getByRole('button', { name: 'QRコード・URLで共有' })
+          .click();
+
+        const shareDialog = swPage.getByRole('dialog');
+        const qrSvg = shareDialog.locator('svg').filter({
+          has: swPage.locator('title', { hasText: 'セッションを共有' }),
+        });
+
+        await expect(qrSvg).toBeVisible();
+        await shareDialog
+          .getByRole('button', { name: '閉じる' })
+          .first()
+          .click();
+        await expect(shareDialog).toHaveCount(0);
+
+        await swPage
+          .getByRole('button', { name: 'メニュー', exact: true })
+          .click();
+        await swPage
+          .getByRole('dialog')
+          .getByRole('button', { name: '公平性チェック' })
+          .click();
+
+        const analyticsDialog = swPage.getByRole('dialog');
+
+        await expect(
+          analyticsDialog.getByTestId('fairness-health-pill'),
+        ).toBeVisible();
+        await expect(
+          analyticsDialog.locator('[data-testid^="fairness-player-bar-"]'),
+        ).toHaveCount(8);
+        await analyticsDialog.getByRole('button', { name: '閉じる' }).click();
+        await expect(analyticsDialog).toHaveCount(0);
+
+        assertNoPolicyViolations(swPage);
+      } finally {
+        await isolatedContext.close();
+      }
+    } finally {
+      await isolatedBrowser.close();
+    }
   });
 });
