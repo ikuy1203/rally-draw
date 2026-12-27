@@ -249,7 +249,7 @@ export function FairnessSummaryCard({
               </span>
               <span className="inline-flex items-center gap-1">
                 <span
-                  className="inline-block h-2 w-2 rounded-full bg-amber-400"
+                  className="bg-resting-accent inline-block h-2 w-2 rounded-full"
                   aria-hidden="true"
                 />
                 休憩
@@ -338,7 +338,7 @@ export function FairnessSummaryCard({
                     ) : null}
                     {restsWidthPct > 0 ? (
                       <div
-                        className="h-full rounded-full bg-amber-400 transition-all duration-150"
+                        className="bg-resting-accent h-full rounded-full transition-all duration-150"
                         style={{ width: `${restsWidthPct}%` }}
                       />
                     ) : null}

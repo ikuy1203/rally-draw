@@ -9,6 +9,11 @@ export {
   resolvePlayerById,
 } from './labels';
 export {
+  MAX_PLAYER_NAME_LENGTH,
+  MIN_TARGET_ROUNDS,
+  truncatePlayerName,
+} from './playerValidation';
+export {
   createDefaultPlayers,
   createInitialSessionState,
   getLockedRoundsCount,

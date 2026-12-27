@@ -109,20 +109,21 @@ export function WaitingQueueCard({
                 <span className="max-w-full truncate font-semibold tabular-nums">
                   {playerLabel}
                 </span>
-
                 {showTier ? (
-                  <span
-                    className={cn(
-                      'shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold',
-                      isHighlighted
-                        ? 'bg-surface-card/20 text-surface-card'
-                        : 'bg-surface-subtle text-ink-secondary',
-                    )}
-                  >
-                    {player.tier}
-                  </span>
-                ) : null}
-
+                  <>
+                    {' '}
+                    <span
+                      className={cn(
+                        'shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold',
+                        isHighlighted
+                          ? 'bg-surface-card/20 text-surface-card'
+                          : 'bg-surface-subtle text-ink-secondary',
+                      )}
+                    >
+                      {player.tier}
+                    </span>
+                  </>
+                ) : null}{' '}
                 <span
                   className={cn(
                     'shrink-0 text-xs tabular-nums',
@@ -133,24 +134,28 @@ export function WaitingQueueCard({
                 >
                   ({gamesCount}試合)
                 </span>
-
                 {showStreakBadge ? (
-                  <span
-                    className={cn(
-                      'shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
-                      exceedsAllowed
-                        ? 'bg-danger text-white'
-                        : 'bg-resting-bg text-resting-ink',
-                    )}
-                  >
-                    {streak}連続休
-                  </span>
+                  <>
+                    {' '}
+                    <span
+                      className={cn(
+                        'shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
+                        exceedsAllowed
+                          ? 'bg-danger text-white'
+                          : 'bg-resting-bg text-resting-ink',
+                      )}
+                    >
+                      {streak}連続休
+                    </span>
+                  </>
                 ) : null}
-
                 {!player.active ? (
-                  <span className="bg-resting-bg text-resting-ink shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold">
-                    休憩中
-                  </span>
+                  <>
+                    {' '}
+                    <span className="bg-resting-bg text-resting-ink shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold">
+                      休憩中
+                    </span>
+                  </>
                 ) : null}
               </button>
             );
@@ -190,7 +195,7 @@ export function WaitingQueueCard({
               >
                 <span className="min-w-0 truncate font-medium tabular-nums">
                   {playerLabel}
-                </span>
+                </span>{' '}
                 <span
                   className={cn(
                     'shrink-0 text-xs tabular-nums',

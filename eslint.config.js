@@ -1,5 +1,5 @@
-import eslintReact from '@eslint-react/eslint-plugin';
 import pluginJs from '@eslint/js';
+import eslintReact from '@eslint-react/eslint-plugin';
 import pluginStylistic from '@stylistic/eslint-plugin';
 import pluginVitest from '@vitest/eslint-plugin';
 import { defineConfig } from 'eslint/config';
@@ -44,6 +44,8 @@ const importConfig = {
     'src/**/*.{js,ts,jsx,tsx}',
     'e2e/**/*.{js,ts,jsx,tsx}',
     'scripts/**/*.{js,mjs,cjs,ts,mts,cts}',
+    '.stitch/*.mjs',
+    '*.config.{js,mjs,cjs,ts,mts,cts}',
   ],
   plugins: {
     'import-x': importX,
@@ -107,6 +109,8 @@ const stylisticConfig = {
     'src/**/*.{js,ts,jsx,tsx}',
     'e2e/**/*.{js,ts,jsx,tsx}',
     'scripts/**/*.{js,mjs,cjs,ts,mts,cts}',
+    '.stitch/*.mjs',
+    '*.config.{js,mjs,cjs,ts,mts,cts}',
   ],
   plugins: { '@stylistic': pluginStylistic },
   rules: {
@@ -144,7 +148,7 @@ const e2eConfig = {
 
 const scriptsConfig = {
   name: 'Scripts Config',
-  files: ['scripts/**/*.{js,mjs,cjs,ts,mts,cts}'],
+  files: ['scripts/**/*.{js,mjs,cjs,ts,mts,cts}', '*.config.{ts,mts,cts}'],
   languageOptions: {
     globals: {
       ...globals.node,
@@ -154,7 +158,7 @@ const scriptsConfig = {
 
 const scriptsRuntimeConfig = {
   name: 'Scripts Runtime Config',
-  files: ['scripts/**/*.{js,mjs,cjs,ts,mts,cts}'],
+  files: ['scripts/**/*.{js,mjs,cjs,ts,mts,cts}', '*.config.{ts,mts,cts}'],
   ignores: [
     'scripts/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}',
     'scripts/**/__tests__/**/*.{js,mjs,cjs,ts,mts,cts}',
@@ -171,6 +175,31 @@ const scriptsRuntimeConfig = {
         ts: 'always',
         mts: 'always',
         cts: 'always',
+      },
+    ],
+  },
+};
+
+const jsToolingConfig = {
+  ...tsEsLint.configs.disableTypeChecked,
+  name: 'JS Tooling Config',
+  files: ['.stitch/*.mjs', '*.config.{js,mjs,cjs}'],
+  languageOptions: {
+    ...tsEsLint.configs.disableTypeChecked.languageOptions,
+    globals: {
+      ...globals.node,
+    },
+  },
+  rules: {
+    ...tsEsLint.configs.disableTypeChecked.rules,
+    // Node ESM requires explicit file extensions on relative imports.
+    'import-x/extensions': [
+      'error',
+      'ignorePackages',
+      {
+        js: 'always',
+        mjs: 'always',
+        cjs: 'always',
       },
     ],
   },
@@ -277,10 +306,9 @@ export default defineConfig([
   {
     ignores: [
       '{dist,build,public,coverage,node_modules}/**',
-      '.stitch/**',
+      '.stitch/designs/**',
       'playwright-report/**',
       'test-results/**',
-      '**/*.config.*',
     ],
   },
   {
@@ -303,6 +331,7 @@ export default defineConfig([
   e2eConfig,
   scriptsConfig,
   scriptsRuntimeConfig,
+  jsToolingConfig,
   domainBoundaryConfig,
   stylisticConfig,
   configPrettier,

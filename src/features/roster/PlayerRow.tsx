@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { Player, PlayerStats, SkillTier } from '@/domain';
 import { cn } from '@/shared/lib/cn';
+import { MAX_PLAYER_NAME_LENGTH, truncatePlayerName } from '@/state';
 
 const SKILL_TIERS: readonly SkillTier[] = ['A', 'B', 'C'];
 
@@ -44,7 +45,7 @@ export function PlayerRow({
           <input
             type="text"
             value={displayValue}
-            maxLength={64}
+            maxLength={MAX_PLAYER_NAME_LENGTH}
             data-player-name-input="true"
             aria-label={`#${player.number} の名前`}
             onFocus={() => {
@@ -68,7 +69,9 @@ export function PlayerRow({
                 return;
               }
 
-              const trimmed = (editingValue ?? player.name).trim().slice(0, 64);
+              const trimmed = truncatePlayerName(
+                (editingValue ?? player.name).trim(),
+              );
 
               if (trimmed.length > 0) {
                 onUpdatePlayer(player.id, { name: trimmed });

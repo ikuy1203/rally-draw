@@ -3,7 +3,6 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -19,6 +18,7 @@ import {
   type SharedPlayerSnapshot,
   useSessionStore,
 } from '@/state';
+import { useDialogFocusRestore } from './useDialogFocusRestore';
 
 export interface ShareSessionDialogProps {
   readonly open: boolean;
@@ -167,25 +167,10 @@ export function ShareSessionDialog({
 
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
   const feedbackTimerRef = useRef<number | null>(null);
-  const capturedOpenerRef = useRef<HTMLElement | null>(null);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const active = document.activeElement;
-
-    if (
-      active instanceof HTMLElement &&
-      active !== document.body &&
-      active.closest('[role="dialog"]') === null
-    ) {
-      capturedOpenerRef.current = active;
-    } else {
-      capturedOpenerRef.current = null;
-    }
-  }, [open]);
+  const handleCloseAutoFocus = useDialogFocusRestore({
+    open,
+    returnFocusRef,
+  });
 
   useEffect(() => {
     return () => {
@@ -259,23 +244,7 @@ export function ShareSessionDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="bg-ink-primary/40 fixed inset-0 z-50 backdrop-blur-[2px]" />
         <Dialog.Content
-          onCloseAutoFocus={(event) => {
-            const captured = capturedOpenerRef.current;
-            capturedOpenerRef.current = null;
-            event.preventDefault();
-
-            if (document.querySelector('[role="dialog"]') !== null) {
-              return;
-            }
-
-            const fallback = returnFocusRef?.current ?? null;
-            const target =
-              captured && captured.isConnected ? captured : fallback;
-
-            if (target && target.isConnected) {
-              target.focus();
-            }
-          }}
+          onCloseAutoFocus={handleCloseAutoFocus}
           className="border-border-subtle bg-surface-card text-ink-primary fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border p-5 shadow-2xl focus:outline-none"
         >
           <div className="flex items-start justify-between gap-3">

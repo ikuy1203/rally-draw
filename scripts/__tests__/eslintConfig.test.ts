@@ -431,3 +431,76 @@ describe('eslint.config.js domainBoundaryConfig', () => {
     TEST_TIMEOUT_MS,
   );
 });
+
+describe('eslint.config.js tooling and config coverage', () => {
+  beforeAll(() => {
+    vi.stubEnv('TSESTREE_SINGLE_RUN', 'false');
+  });
+
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it(
+    'includes .stitch/sync-stitch.mjs and root config files while ignoring .stitch/designs snapshots',
+    async () => {
+      const includedTargets = [
+        '.stitch/sync-stitch.mjs',
+        'eslint.config.js',
+        'prettier.config.js',
+        'vite.config.ts',
+        'vitest.config.ts',
+        'playwright.config.ts',
+      ];
+
+      for (const relPath of includedTargets) {
+        expect(
+          await eslint.isPathIgnored(path.join(REPO_ROOT, relPath)),
+          `expected ${relPath} to be linted`,
+        ).toBe(false);
+      }
+
+      expect(
+        await eslint.isPathIgnored(
+          path.join(REPO_ROOT, '.stitch/designs/setup.js'),
+        ),
+      ).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'enforces Node ESM rules on .stitch/sync-stitch.mjs without requiring tsconfig membership',
+    async () => {
+      const stitchScriptPath = path.join(REPO_ROOT, '.stitch/sync-stitch.mjs');
+      const [validResult] = await eslint.lintText(
+        `import path from 'node:path';\n\nexport const cwd = path.resolve(process.cwd());\n`,
+        { filePath: stitchScriptPath },
+      );
+
+      expect(validResult?.messages ?? []).toEqual([]);
+
+      const [invalidResult] = await eslint.lintText(
+        [
+          `import './helper';`,
+          `export function parse(text) {`,
+          `  try {`,
+          `    return JSON.parse(text);`,
+          `  } catch (error) {`,
+          `    throw new Error(String(error));`,
+          `  }`,
+          `}`,
+          '',
+        ].join('\n'),
+        { filePath: stitchScriptPath },
+      );
+      const ruleIds = (invalidResult?.messages ?? []).map(
+        (message) => message.ruleId,
+      );
+
+      expect(ruleIds).toContain('import-x/extensions');
+      expect(ruleIds).toContain('preserve-caught-error');
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

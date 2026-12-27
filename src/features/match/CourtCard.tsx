@@ -79,19 +79,21 @@ function PlayerSlotButton({
         </span>
 
         {showTier ? (
-          <span
-            className={cn(
-              'inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold',
-              isHighlighted
-                ? 'bg-surface-card/20 text-surface-card'
-                : 'border-border-subtle bg-surface-card text-ink-secondary border',
-            )}
-          >
-            {player.tier}
-          </span>
+          <>
+            {' '}
+            <span
+              className={cn(
+                'inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold',
+                isHighlighted
+                  ? 'bg-surface-card/20 text-surface-card'
+                  : 'border-border-subtle bg-surface-card text-ink-secondary border',
+              )}
+            >
+              {player.tier}
+            </span>
+          </>
         ) : null}
-      </span>
-
+      </span>{' '}
       <span
         className={cn(
           'shrink-0 text-xs tabular-nums',
