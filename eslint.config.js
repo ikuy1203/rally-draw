@@ -276,7 +276,7 @@ export default defineConfig([
   { files: ['**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'] },
   {
     ignores: [
-      '{dist,build,public,node_modules}/**',
+      '{dist,build,public,coverage,node_modules}/**',
       '.stitch/**',
       'playwright-report/**',
       'test-results/**',

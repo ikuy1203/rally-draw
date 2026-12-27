@@ -96,6 +96,7 @@ pnpm design:export
 STITCH_API_KEY=... node .stitch/sync-stitch.mjs
 
 pnpm test:run
+pnpm test:coverage
 
 # Emits production bundle and PWA assets (dist/sw.js, dist/manifest.webmanifest)
 pnpm build

@@ -62,77 +62,88 @@ function makeConfig(overrides?: Partial<SessionConfig>): SessionConfig {
   };
 }
 
+// Full N×C matrix sweeps can exceed Vitest's 5s default under V8 coverage instrumentation.
+const MATRIX_TEST_TIMEOUT_MS = 20_000;
+
 describe('scheduler', () => {
-  it('maintains zero intra-round duplicates and gamesSpread <= 1 across all N=4..24 and C=1..6 in doubles', () => {
-    for (let n = 4; n <= 24; n += 1) {
-      for (let c = 1; c <= 6; c += 1) {
-        const players = makePlayers(n);
-        const courtIds = ALL_COURT_IDS.slice(0, c);
-        const targetRounds = pickMatrixRoundHorizon(n, c, 'doubles');
-        const config = makeConfig({
-          mode: 'doubles',
-          courtIds,
-          targetRounds,
-          seed: n * 10 + c,
-        });
+  it(
+    'maintains zero intra-round duplicates and gamesSpread <= 1 across all N=4..24 and C=1..6 in doubles',
+    () => {
+      for (let n = 4; n <= 24; n += 1) {
+        for (let c = 1; c <= 6; c += 1) {
+          const players = makePlayers(n);
+          const courtIds = ALL_COURT_IDS.slice(0, c);
+          const targetRounds = pickMatrixRoundHorizon(n, c, 'doubles');
+          const config = makeConfig({
+            mode: 'doubles',
+            courtIds,
+            targetRounds,
+            seed: n * 10 + c,
+          });
 
-        const rounds = generateSchedule(players, config);
-        const metrics = evaluateFairness(players, rounds, 'doubles');
-        const expectedCourts = getEffectiveCourts(courtIds, n, 'doubles');
+          const rounds = generateSchedule(players, config);
+          const metrics = evaluateFairness(players, rounds, 'doubles');
+          const expectedCourts = getEffectiveCourts(courtIds, n, 'doubles');
 
-        expect(rounds).toHaveLength(targetRounds);
-        expect(metrics.hasIntraRoundDuplicate).toBe(false);
-        expect(metrics.gamesSpread).toBeLessThanOrEqual(1);
-        expect(metrics.backToBackPartnerRepeats).toBe(0);
-        expect(metrics.maxConsecutiveSitOuts).toBeLessThanOrEqual(
-          metrics.allowedConsecutiveSitOuts,
-        );
-
-        for (const round of rounds) {
-          expect(round.matches).toHaveLength(expectedCourts.length);
-          expect(round.restingPlayerIds).toHaveLength(
-            n - expectedCourts.length * 4,
+          expect(rounds).toHaveLength(targetRounds);
+          expect(metrics.hasIntraRoundDuplicate).toBe(false);
+          expect(metrics.gamesSpread).toBeLessThanOrEqual(1);
+          expect(metrics.backToBackPartnerRepeats).toBe(0);
+          expect(metrics.maxConsecutiveSitOuts).toBeLessThanOrEqual(
+            metrics.allowedConsecutiveSitOuts,
           );
-          expect(round.matches.map((m) => m.courtId)).toEqual(expectedCourts);
+
+          for (const round of rounds) {
+            expect(round.matches).toHaveLength(expectedCourts.length);
+            expect(round.restingPlayerIds).toHaveLength(
+              n - expectedCourts.length * 4,
+            );
+            expect(round.matches.map((m) => m.courtId)).toEqual(expectedCourts);
+          }
         }
       }
-    }
-  });
+    },
+    MATRIX_TEST_TIMEOUT_MS,
+  );
 
-  it('maintains zero intra-round duplicates and gamesSpread <= 1 across all N=2..24 and C=1..6 in singles', () => {
-    for (let n = 2; n <= 24; n += 1) {
-      for (let c = 1; c <= 6; c += 1) {
-        const players = makePlayers(n);
-        const courtIds = ALL_COURT_IDS.slice(0, c);
-        const targetRounds = pickMatrixRoundHorizon(n, c, 'singles');
-        const config = makeConfig({
-          mode: 'singles',
-          courtIds,
-          targetRounds,
-          seed: n * 17 + c,
-        });
+  it(
+    'maintains zero intra-round duplicates and gamesSpread <= 1 across all N=2..24 and C=1..6 in singles',
+    () => {
+      for (let n = 2; n <= 24; n += 1) {
+        for (let c = 1; c <= 6; c += 1) {
+          const players = makePlayers(n);
+          const courtIds = ALL_COURT_IDS.slice(0, c);
+          const targetRounds = pickMatrixRoundHorizon(n, c, 'singles');
+          const config = makeConfig({
+            mode: 'singles',
+            courtIds,
+            targetRounds,
+            seed: n * 17 + c,
+          });
 
-        const rounds = generateSchedule(players, config);
-        const metrics = evaluateFairness(players, rounds, 'singles');
-        const expectedCourts = getEffectiveCourts(courtIds, n, 'singles');
+          const rounds = generateSchedule(players, config);
+          const metrics = evaluateFairness(players, rounds, 'singles');
+          const expectedCourts = getEffectiveCourts(courtIds, n, 'singles');
 
-        expect(rounds).toHaveLength(targetRounds);
-        expect(metrics.hasIntraRoundDuplicate).toBe(false);
-        expect(metrics.gamesSpread).toBeLessThanOrEqual(1);
-        expect(metrics.maxConsecutiveSitOuts).toBeLessThanOrEqual(
-          metrics.allowedConsecutiveSitOuts,
-        );
-
-        for (const round of rounds) {
-          expect(round.matches).toHaveLength(expectedCourts.length);
-          expect(round.restingPlayerIds).toHaveLength(
-            n - expectedCourts.length * 2,
+          expect(rounds).toHaveLength(targetRounds);
+          expect(metrics.hasIntraRoundDuplicate).toBe(false);
+          expect(metrics.gamesSpread).toBeLessThanOrEqual(1);
+          expect(metrics.maxConsecutiveSitOuts).toBeLessThanOrEqual(
+            metrics.allowedConsecutiveSitOuts,
           );
-          expect(round.matches.map((m) => m.courtId)).toEqual(expectedCourts);
+
+          for (const round of rounds) {
+            expect(round.matches).toHaveLength(expectedCourts.length);
+            expect(round.restingPlayerIds).toHaveLength(
+              n - expectedCourts.length * 2,
+            );
+            expect(round.matches.map((m) => m.courtId)).toEqual(expectedCourts);
+          }
         }
       }
-    }
-  });
+    },
+    MATRIX_TEST_TIMEOUT_MS,
+  );
 
   it('preserves exact selected courtIds sorted canonically and ignores excess courts', () => {
     const players8 = makePlayers(8);
