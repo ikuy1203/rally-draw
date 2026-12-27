@@ -2,6 +2,7 @@ import { type FormEvent, type RefObject, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import type { SkillTier } from '@/domain';
 import { cn } from '@/shared/lib/cn';
+import { MAX_PLAYER_NAME_LENGTH } from '@/state';
 
 const SKILL_TIERS: readonly SkillTier[] = ['A', 'B', 'C'];
 
@@ -47,7 +48,7 @@ export function AddPlayerBar({
           onChange={(event) => setName(event.target.value)}
           placeholder="途中参加の名前（空欄で自動追加）"
           aria-label="途中参加の名前"
-          maxLength={64}
+          maxLength={MAX_PLAYER_NAME_LENGTH}
           disabled={isAtMax}
           className="border-border-subtle bg-surface-subtle text-ink-primary placeholder:text-ink-secondary focus:border-primary focus:bg-surface-card min-h-[44px] min-w-0 flex-1 rounded-xl border px-3.5 text-base font-medium transition-colors duration-150 placeholder:text-xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm sm:placeholder:text-sm"
         />

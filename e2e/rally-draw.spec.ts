@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import {
   type BrowserContext,
   type BrowserType,
@@ -75,6 +76,46 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   }));
 
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+}
+
+async function assertNoSeriousOrCriticalA11yViolations(
+  page: Page,
+  scopeLabel: string,
+): Promise<void> {
+  // Let finite CSS transitions (e.g. 150ms tab color transitions) settle so
+  // axe-core evaluates steady-state contrast rather than interpolated frames.
+  await page.evaluate(async () => {
+    const finiteAnimations = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.playState === 'running' &&
+          animation.effect?.getComputedTiming().iterations !== Infinity,
+      );
+
+    await Promise.allSettled(
+      finiteAnimations.map((animation) => animation.finished),
+    );
+  });
+
+  const results = await new AxeBuilder({ page }).analyze();
+  const blockingViolations = results.violations.filter(
+    (violation) =>
+      violation.impact === 'serious' || violation.impact === 'critical',
+  );
+
+  expect(
+    blockingViolations.map((violation) => ({
+      id: violation.id,
+      impact: violation.impact,
+      help: violation.help,
+      nodes: violation.nodes.map((node) => ({
+        target: node.target,
+        failureSummary: node.failureSummary,
+      })),
+    })),
+    `Expected zero serious/critical axe-core violations on ${scopeLabel}`,
+  ).toEqual([]);
 }
 
 async function assertTapTargetAndHitTestable(locator: Locator): Promise<void> {
@@ -1293,5 +1334,102 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
         assertNoPolicyViolations(swPage);
       },
     );
+  });
+
+  test('11. Accessibility audit (axe-core) reports zero serious/critical violations across core screens and dialogs', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Rally Draw' }),
+    ).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(page, 'Setup');
+
+    await page.getByRole('button', { name: /詳細オプション/ }).click();
+    await expect(
+      page.getByRole('switch', { name: 'レベルバランス考慮' }),
+    ).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(
+      page,
+      'Setup (expanded options)',
+    );
+
+    // Use 9 players across 2 courts so WaitingQueueCard also renders on Match Board
+    await page.getByRole('button', { name: '参加人数を増やす' }).click();
+    await expect(page.getByText('9名', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '対戦表を作成 →' }).click();
+    await expect(page).toHaveURL(/\/match$/);
+    await expect(
+      page.getByRole('heading', { name: '待機中・1名' }),
+    ).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(page, 'Match Board');
+
+    // Audit ScoreEntryModal and record a score so AnalyticsSheet standings & history are populated
+    await page.getByRole('button', { name: '第1コート スコア入力' }).click();
+    const scoreModal = page.getByRole('dialog');
+    await expect(scoreModal).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(page, 'ScoreEntryModal');
+
+    await scoreModal.getByRole('spinbutton', { name: '上段' }).fill('21');
+    await scoreModal.getByRole('spinbutton', { name: '下段' }).fill('18');
+    await scoreModal.getByRole('button', { name: '保存' }).click();
+    await expect(scoreModal).toHaveCount(0);
+    await expect(page.getByTestId('court-score-C1')).toHaveText('21 - 18');
+
+    // Audit RosterSheet
+    await page.getByRole('button', { name: 'メンバー', exact: true }).click();
+    const rosterDialog = page.getByRole('dialog');
+    await expect(
+      rosterDialog.getByRole('heading', { name: 'メンバー調整' }),
+    ).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(page, 'RosterSheet');
+    await rosterDialog.getByRole('button', { name: '閉じる' }).click();
+    await expect(rosterDialog).toHaveCount(0);
+
+    // Audit MatchMenuSheet
+    await page.getByRole('button', { name: 'メニュー', exact: true }).click();
+    const menuDialog = page.getByRole('dialog');
+    await expect(
+      menuDialog.getByRole('heading', { name: 'メニュー' }),
+    ).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(page, 'MatchMenuSheet');
+
+    // Audit AnalyticsSheet (fairness tab and standings tab)
+    await menuDialog.getByRole('button', { name: '公平性チェック' }).click();
+    const analyticsDialog = page.getByRole('dialog');
+    await expect(
+      analyticsDialog.getByTestId('fairness-health-pill'),
+    ).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(
+      page,
+      'AnalyticsSheet (fairness)',
+    );
+
+    await analyticsDialog.getByRole('tab', { name: '戦績・履歴' }).click();
+    await expect(
+      analyticsDialog.locator('[data-testid^="standings-row-"]').first(),
+    ).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(
+      page,
+      'AnalyticsSheet (standings)',
+    );
+    await analyticsDialog.getByRole('button', { name: '閉じる' }).click();
+    await expect(analyticsDialog).toHaveCount(0);
+
+    // Audit ShareSessionDialog
+    await page.getByRole('button', { name: 'メニュー', exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'QRコード・URLで共有' })
+      .click();
+    const shareDialog = page.getByRole('dialog');
+    await expect(
+      shareDialog.locator('svg').filter({
+        has: page.locator('title', { hasText: 'セッションを共有' }),
+      }),
+    ).toBeVisible();
+    await assertNoSeriousOrCriticalA11yViolations(page, 'ShareSessionDialog');
+    await shareDialog.getByRole('button', { name: '閉じる' }).first().click();
+    await expect(shareDialog).toHaveCount(0);
   });
 });

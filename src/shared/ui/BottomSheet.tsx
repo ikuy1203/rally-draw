@@ -1,6 +1,7 @@
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { useDialogFocusRestore } from './useDialogFocusRestore';
 
 export interface BottomSheetProps {
   readonly open: boolean;
@@ -29,27 +30,13 @@ export function BottomSheet({
   onCloseAutoFocus,
   children,
 }: BottomSheetProps) {
-  const capturedOpenerRef = useRef<HTMLElement | null>(null);
+  const handleCloseAutoFocus = useDialogFocusRestore({
+    open,
+    returnFocusRef,
+    onCloseAutoFocus,
+  });
   const resolvedHideHeader = hideHeader ?? false;
   const trimmedDescription = description?.trim() ?? '';
-
-  useLayoutEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const active = document.activeElement;
-
-    if (
-      active instanceof HTMLElement &&
-      active !== document.body &&
-      active.closest('[role="dialog"]') === null
-    ) {
-      capturedOpenerRef.current = active;
-    } else {
-      capturedOpenerRef.current = null;
-    }
-  }, [open]);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -57,30 +44,7 @@ export function BottomSheet({
         <Dialog.Overlay className="bg-ink-primary/40 fixed inset-0 z-50 backdrop-blur-[2px]" />
         <Dialog.Content
           onEscapeKeyDown={onEscapeKeyDown}
-          onCloseAutoFocus={(event) => {
-            const captured = capturedOpenerRef.current;
-            capturedOpenerRef.current = null;
-
-            onCloseAutoFocus?.(event);
-
-            if (event.defaultPrevented) {
-              return;
-            }
-
-            event.preventDefault();
-
-            if (document.querySelector('[role="dialog"]') !== null) {
-              return;
-            }
-
-            const fallback = returnFocusRef?.current ?? null;
-            const target =
-              captured && captured.isConnected ? captured : fallback;
-
-            if (target && target.isConnected) {
-              target.focus();
-            }
-          }}
+          onCloseAutoFocus={handleCloseAutoFocus}
           className="safe-bottom border-border-subtle bg-surface-card text-ink-primary fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] w-full max-w-[520px] flex-col rounded-t-3xl border-t shadow-2xl focus:outline-none"
         >
           <div className="flex justify-center pt-3 pb-1">

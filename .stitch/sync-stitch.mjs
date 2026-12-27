@@ -163,6 +163,7 @@ async function callStitchTool(apiKey, toolName, args = {}) {
 
     throw new Error(
       `Failed to parse JSON response from Stitch tool "${toolName}": ${message}. Response snippet: ${firstText.slice(0, 200)}`,
+      { cause: error },
     );
   }
 }

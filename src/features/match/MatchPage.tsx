@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
   AlertCircle,
@@ -238,16 +238,11 @@ export function MatchPage() {
     currentRound === undefined ||
     currentRound.matches.length === 0;
 
-  const playerById = useMemo(() => buildPlayerByIdMap(players), [players]);
-
-  const gamesCountByPlayerId = useMemo(
-    () => computeGamesCountMap(rounds, safeRoundIndex),
-    [rounds, safeRoundIndex],
-  );
-
-  const consecutiveRestByPlayerId = useMemo(
-    () => computeConsecutiveRestMap(rounds, safeRoundIndex),
-    [rounds, safeRoundIndex],
+  const playerById = buildPlayerByIdMap(players);
+  const gamesCountByPlayerId = computeGamesCountMap(rounds, safeRoundIndex);
+  const consecutiveRestByPlayerId = computeConsecutiveRestMap(
+    rounds,
+    safeRoundIndex,
   );
 
   const allowedConsecutiveRests = computeAllowedConsecutiveRests(

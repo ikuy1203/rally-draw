@@ -13,13 +13,12 @@ import {
   getLockedRoundsCount,
   hasActiveSessionData,
   MAX_TARGET_ROUNDS,
+  MIN_TARGET_ROUNDS,
   useSessionStore,
 } from '@/state';
 import { CourtCountSelector } from './CourtCountSelector';
 import { PlayerCountSection } from './PlayerCountSection';
 import { SessionOptionsSection } from './SessionOptionsSection';
-
-const MIN_TARGET_ROUNDS = 1;
 
 export function SetupPage() {
   const navigate = useNavigate();

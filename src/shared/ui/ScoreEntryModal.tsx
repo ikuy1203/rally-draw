@@ -1,15 +1,10 @@
-import {
-  type FormEvent,
-  type RefObject,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type FormEvent, type RefObject, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { type CourtMatch, MAX_SCORE_VALUE, type Player } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { formatCourtName } from '@/state';
+import { useDialogFocusRestore } from './useDialogFocusRestore';
 
 export interface ScoreEntryModalProps {
   readonly open: boolean;
@@ -316,18 +311,11 @@ export function ScoreEntryModal({
   onClose,
 }: ScoreEntryModalProps) {
   const isOpen = open && match !== null && roundIndex !== null;
-  const capturedOpenerRef = useRef<HTMLElement | null>(null);
-
-  useLayoutEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const active = document.activeElement;
-
-    capturedOpenerRef.current =
-      active instanceof HTMLElement && active !== document.body ? active : null;
-  }, [isOpen]);
+  const handleCloseAutoFocus = useDialogFocusRestore({
+    open: isOpen,
+    returnFocusRef,
+    allowNestedDialog: true,
+  });
 
   return (
     <Dialog.Root
@@ -341,18 +329,7 @@ export function ScoreEntryModal({
       <Dialog.Portal>
         <Dialog.Overlay className="bg-ink-primary/40 fixed inset-0 z-50 backdrop-blur-[2px]" />
         <Dialog.Content
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const captured = capturedOpenerRef.current;
-            capturedOpenerRef.current = null;
-            const fallback = returnFocusRef?.current ?? null;
-            const target =
-              captured && captured.isConnected ? captured : fallback;
-
-            if (target && target.isConnected) {
-              target.focus();
-            }
-          }}
+          onCloseAutoFocus={handleCloseAutoFocus}
           className="border-border-subtle bg-surface-card text-ink-primary fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border p-5 shadow-2xl focus:outline-none"
         >
           {match !== null && roundIndex !== null ? (

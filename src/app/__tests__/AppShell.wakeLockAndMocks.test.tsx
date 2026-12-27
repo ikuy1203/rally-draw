@@ -179,7 +179,7 @@ describe('AppShell WakeLock lifecycle & browser mock harness', () => {
     expect(sentinel.release).toHaveBeenCalledTimes(1);
   });
 
-  it('restores browser property descriptors and evicts timerAudio singleton across setupTimerBrowserMocks lifecycles', () => {
+  it('restores browser property descriptors and evicts timerAudio singleton across setupTimerBrowserMocks lifecycles', async () => {
     const target: Record<string, unknown> = {};
     Object.defineProperty(target, 'existing', {
       value: 'original',
@@ -247,6 +247,7 @@ describe('AppShell WakeLock lifecycle & browser mock harness', () => {
     );
 
     playTimerChime();
+    await Promise.resolve();
     playTimerChime();
 
     expect(firstMock.audio.AudioContextMock).toHaveBeenCalledTimes(1);
@@ -258,11 +259,13 @@ describe('AppShell WakeLock lifecycle & browser mock harness', () => {
     expect(snapshotDescriptors()).toEqual(originalDescriptors);
 
     playTimerChime();
+    await Promise.resolve();
 
     expect(firstMock.audio.oscillatorStartMock).toHaveBeenCalledTimes(4);
 
     const secondMock = setupTimerBrowserMocks();
     playTimerChime();
+    await Promise.resolve();
 
     expect(secondMock.audio.AudioContextMock).toHaveBeenCalledTimes(1);
     expect(secondMock.audio.oscillatorStartMock).toHaveBeenCalledTimes(2);

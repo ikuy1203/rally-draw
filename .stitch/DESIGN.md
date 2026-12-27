@@ -25,6 +25,7 @@ The unified light palette eliminates dual-theme maintenance and harsh neon color
 - **Primary (`#0f5132`):** Deep Court Forest Green brand anchor for primary CTAs, active segments, and court header badges (`9.25:1` with `#ffffff`).
 - **Primary Subtle (`#e3efe8`):** Soft mint-sage highlight surface for selected player pills and active states (`7.7:1` with `#0f5132`, `13.8:1` with `#141c18`).
 - **Resting BG (`#fef3c7`) & Resting Ink (`#78350f`):** Warm amber badge tint (`8.15:1`) reserved strictly for on-break status and consecutive-rest alerts.
+- **Resting Accent (`#b45309`):** Warm rich amber accent for rest-count bars and legends (`4.40:1` on `surface-subtle` meeting WCAG AA non-text `>= 3:1`, `5.02:1` on `surface-card`), clearly distinct from `primary`.
 - **Danger (`#b91c1c`) & Success (`#15803d`):** High-contrast semantic accents paired with pure white ink (`6.47:1` and `5.02:1`).
 
 ```yaml
@@ -39,6 +40,7 @@ colors:
   primary-subtle: '#e3efe8'
   resting-bg: '#fef3c7'
   resting-ink: '#78350f'
+  resting-accent: '#b45309'
   danger: '#b91c1c'
   success: '#15803d'
 ```
@@ -224,6 +226,12 @@ components:
     typography: '{typography.label-sm}'
     rounded: '{rounded.full}'
     padding: 6px
+  resting-bar:
+    backgroundColor: '{colors.resting-accent}'
+    textColor: '{colors.surface-card}'
+    typography: '{typography.label-sm}'
+    rounded: '{rounded.full}'
+    padding: 4px
   danger-badge:
     backgroundColor: '{colors.danger}'
     textColor: '{colors.surface-card}'
