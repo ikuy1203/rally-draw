@@ -1,4 +1,12 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  type BrowserContext,
+  type BrowserType,
+  errors,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from '@playwright/test';
 import { loadVercelPreviewHeaders } from '../scripts/vercel-headers';
 import type { CourtId } from '../src/domain/types';
 import { formatCourtName } from '../src/state/labels';
@@ -175,6 +183,78 @@ async function readCourtPlayerLabels(
   }
 
   return labels;
+}
+
+async function withIsolatedBrowserContext<T>(
+  browserType: BrowserType,
+  options: {
+    readonly baseURL: string | undefined;
+    readonly viewport: { readonly width: number; readonly height: number };
+  },
+  run: (context: BrowserContext, page: Page) => Promise<T>,
+): Promise<T> {
+  // Launch a dedicated browser process so WebKit's shared SWServer queue is
+  // not stalled by ephemeral contexts torn down mid-install in earlier tests.
+  const isolatedBrowser = await browserType.launch();
+
+  try {
+    const isolatedContext = await isolatedBrowser.newContext({
+      baseURL: options.baseURL,
+      viewport: options.viewport,
+    });
+
+    try {
+      const isolatedPage = await isolatedContext.newPage();
+      await monitorPagePolicyViolations(isolatedPage);
+
+      return await run(isolatedContext, isolatedPage);
+    } finally {
+      await isolatedContext.close();
+    }
+  } finally {
+    await isolatedBrowser.close();
+  }
+}
+
+async function waitForControllingServiceWorker(page: Page): Promise<void> {
+  const readyScriptUrl = await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) {
+      return null;
+    }
+
+    const registration = await navigator.serviceWorker.ready;
+
+    return registration.active?.scriptURL ?? null;
+  });
+
+  expect(readyScriptUrl).toMatch(/\/sw\.js$/);
+
+  const readControllerScriptUrl = () =>
+    page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? null);
+
+  let controllerScriptUrl = await readControllerScriptUrl();
+
+  if (controllerScriptUrl === null) {
+    try {
+      await page.waitForFunction(
+        () =>
+          navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js') ??
+          false,
+        undefined,
+        { timeout: 3_000 },
+      );
+    } catch (error) {
+      if (!(error instanceof errors.TimeoutError)) {
+        throw error;
+      }
+
+      await page.reload();
+    }
+
+    controllerScriptUrl = await readControllerScriptUrl();
+  }
+
+  expect(controllerScriptUrl).toMatch(/\/sw\.js$/);
 }
 
 test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets)', () => {
@@ -974,20 +1054,13 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       assertSecurityHeaders(response.headers());
     }
 
-    // Launch a dedicated browser process so WebKit's shared SWServer queue is
-    // not stalled by ephemeral contexts torn down mid-install in earlier tests.
-    const isolatedBrowser = await playwright[browserName].launch();
-
-    try {
-      const isolatedContext = await isolatedBrowser.newContext({
+    await withIsolatedBrowserContext(
+      playwright[browserName],
+      {
         baseURL: testInfo.project.use.baseURL,
         viewport: page.viewportSize() ?? { width: 390, height: 844 },
-      });
-
-      try {
-        const swPage = await isolatedContext.newPage();
-        await monitorPagePolicyViolations(swPage);
-
+      },
+      async (_isolatedContext, swPage) => {
         const rootResponse = await swPage.goto('/');
 
         expect(rootResponse).not.toBeNull();
@@ -1084,11 +1157,141 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
         await expect(analyticsDialog).toHaveCount(0);
 
         assertNoPolicyViolations(swPage);
-      } finally {
-        await isolatedContext.close();
-      }
-    } finally {
-      await isolatedBrowser.close();
-    }
+      },
+    );
+  });
+
+  test('10. Offline PWA precaching serves / and /match reloads and core interactions while offline', async ({
+    browserName,
+    page,
+    playwright,
+  }, testInfo) => {
+    await withIsolatedBrowserContext(
+      playwright[browserName],
+      {
+        baseURL: testInfo.project.use.baseURL,
+        viewport: page.viewportSize() ?? { width: 390, height: 844 },
+      },
+      async (isolatedContext, swPage) => {
+        const pageErrors: string[] = [];
+
+        swPage.on('pageerror', (error) => {
+          pageErrors.push(`${error.name}: ${error.message}`);
+        });
+
+        await swPage.goto('/');
+        await waitForControllingServiceWorker(swPage);
+
+        // Confirm Workbox precached the app shell and static bundle assets
+        const precachedPathnames = await swPage.evaluate(async () => {
+          const cacheNames = await window.caches.keys();
+          const precacheNames = cacheNames.filter((name) =>
+            name.startsWith('workbox-precache'),
+          );
+          const pathnames: string[] = [];
+
+          for (const cacheName of precacheNames) {
+            const cache = await window.caches.open(cacheName);
+            const requests = await cache.keys();
+
+            for (const request of requests) {
+              pathnames.push(new URL(request.url).pathname);
+            }
+          }
+
+          return pathnames;
+        });
+
+        expect(
+          precachedPathnames.some((pathname) =>
+            pathname.endsWith('/index.html'),
+          ),
+        ).toBe(true);
+        expect(
+          precachedPathnames.some(
+            (pathname) =>
+              pathname.startsWith('/assets/') && pathname.endsWith('.js'),
+          ),
+        ).toBe(true);
+        expect(
+          precachedPathnames.some(
+            (pathname) =>
+              pathname.startsWith('/assets/') && pathname.endsWith('.css'),
+          ),
+        ).toBe(true);
+
+        await isolatedContext.setOffline(true);
+
+        try {
+          await expect
+            .poll(() => swPage.evaluate(() => navigator.onLine))
+            .toBe(false);
+
+          // Reload / while offline and verify Setup renders from Service Worker cache
+          const rootReloadResponse = await swPage.reload();
+
+          expect(rootReloadResponse?.fromServiceWorker()).toBe(true);
+          await expect(swPage).toHaveURL(/\/$/);
+          await expect(
+            swPage.getByRole('heading', { level: 1, name: 'Rally Draw' }),
+          ).toBeVisible();
+          expect(
+            await swPage.evaluate(
+              () => navigator.serviceWorker.controller?.scriptURL ?? null,
+            ),
+          ).toMatch(/\/sw\.js$/);
+
+          // Run core setup -> match -> score -> next round interactions offline
+          await swPage
+            .getByRole('group', { name: '参加人数クイック選択' })
+            .getByRole('button', { name: '4', exact: true })
+            .click();
+          await swPage
+            .getByRole('group', { name: 'コート数選択' })
+            .getByRole('button', { name: '1面', exact: true })
+            .click();
+          await swPage.getByRole('button', { name: '対戦表を作成 →' }).click();
+          await expect(swPage).toHaveURL(/\/match$/);
+
+          const roundHeading = swPage.getByRole('heading', { level: 1 });
+
+          await expect(roundHeading).toContainText('第 1 試合');
+          await recordCourtScore(swPage, 'C1', 21, 17);
+          await expect(swPage.getByTestId('court-score-C1')).toHaveText(
+            '21 - 17',
+          );
+
+          await swPage.getByRole('button', { name: '次の試合' }).click();
+          await expect(roundHeading).toContainText('第 2 試合');
+
+          // Reload /match directly while offline to verify Workbox navigateFallback & localStorage persistence
+          const matchReloadResponse = await swPage.reload();
+
+          expect(matchReloadResponse?.fromServiceWorker()).toBe(true);
+          await expect(swPage).toHaveURL(/\/match$/);
+          await expect(swPage.getByRole('heading', { level: 1 })).toContainText(
+            '第 2 試合',
+          );
+          expect(
+            await swPage.evaluate(
+              () => navigator.serviceWorker.controller?.scriptURL ?? null,
+            ),
+          ).toMatch(/\/sw\.js$/);
+
+          await swPage.getByRole('button', { name: '前の試合' }).click();
+          await expect(swPage.getByRole('heading', { level: 1 })).toContainText(
+            '第 1 試合',
+          );
+          await expect(swPage.getByTestId('court-score-C1')).toHaveText(
+            '21 - 17',
+          );
+        } finally {
+          await isolatedContext.setOffline(false);
+        }
+
+        expect(pageErrors).toEqual([]);
+        assertNoPolicyViolations(swPage);
+      },
+    );
   });
 });

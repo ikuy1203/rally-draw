@@ -400,3 +400,22 @@ describe('vitest.config.ts React Compiler preset filter', () => {
     });
   });
 });
+
+describe('vitest.config.ts coverage', () => {
+  it('configures V8 coverage reporting for src/ with text and lcov outputs', () => {
+    const coverage = vitestConfig.test?.coverage;
+
+    expect(coverage).toBeDefined();
+    expect(coverage?.provider).toBe('v8');
+    expect(coverage?.reporter).toEqual(['text', 'lcov']);
+    expect(coverage?.reportsDirectory).toBe('./coverage');
+    expect(coverage?.include).toEqual(['src/**/*.{ts,tsx}']);
+    expect(coverage?.exclude).toEqual([
+      'src/**/__tests__/**',
+      'src/**/*.{test,spec}.{ts,tsx}',
+      'src/test/**',
+      'src/main.tsx',
+      'src/**/*.d.ts',
+    ]);
+  });
+});
