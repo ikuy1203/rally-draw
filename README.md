@@ -23,7 +23,7 @@ Built around the unified **Clean Court Light** design system (`#f6f8f6` soft sag
 - **Optional Slim Countdown Timer**
   - Hidden by default to keep the Match Board calm; when enabled via `詳細オプション` or the `⋯` menu, renders a compact single-line `tabular-nums` countdown bar with Screen Wake Lock support.
 - **Local Persistence & QR / URL Snapshot Sharing**
-  - Automatically persists session state to `localStorage` (`rally-draw-session`). Supports session snapshot sharing via QR code or `/match?share=` URL, complete with an overwrite confirmation dialog when an active session exists and one-click Undo after import.
+  - Automatically persists session state to `localStorage` (`rally-draw-session`). Supports client-side session snapshot sharing via QR code or `/match#share=` URL fragment (kept out of HTTP requests and server logs), complete with an overwrite confirmation dialog when an active session exists and one-click Undo after import. Session `timerSeconds` is shared while device-local UI visibility (`timerEnabled`) is intentionally excluded so viewers keep their own timer display preference.
 - **Offline-First PWA**
   - Uses `vite-plugin-pwa` and a Workbox Service Worker to cache the app shell and assets for reliable offline operation in gymnasiums.
 
@@ -47,9 +47,9 @@ The codebase uses a feature-based layout centered on separation of concerns and 
 src/
 ├── app/         # App shell and 2-screen routing (/ -> SetupPage, /match -> MatchPage)
 ├── domain/      # UI-agnostic pure TypeScript domain layer (types, invariants, PRNG, dynamic scheduler, fairness metrics)
-├── state/       # Persisted Zustand store (sessionStore.ts), Japanese UI copy & label helpers (labels.ts), ?share= snapshot codec (urlCodec.ts)
+├── state/       # Persisted Zustand store (sessionStore.ts), Japanese UI copy & label helpers (labels.ts), #share= snapshot codec (urlCodec.ts)
 ├── features/    # Feature UI modules (setup / match / roster RosterSheet / analytics AnalyticsSheet)
-├── shared/      # Shared UI primitives (BottomSheet, ScoreEntryModal, ShareSessionDialog, ErrorBoundary) and utilities (cn, timerAudio, basePath)
+├── shared/      # Shared UI primitives (BottomSheet, ScoreEntryModal, ShareSessionDialog, ErrorBoundary) and utilities (cn, timerAudio, basePath, shareUrl)
 ├── styles/      # Tailwind v4 design tokens exported from Google Stitch (stitch-tokens.css)
 └── test/        # Vitest setup and test helpers
 ```
@@ -116,6 +116,14 @@ gh actions-lock
 # Verify the lockfile against workflows and upstream without modifying files
 gh actions-lock --verify
 ```
+
+---
+
+## Contributing, Security & Releases
+
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for development conventions, React Compiler constraints, Stitch token workflow, and release instructions.
+- See [SECURITY.md](SECURITY.md) for vulnerability reporting and security architecture details.
+- See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ---
 

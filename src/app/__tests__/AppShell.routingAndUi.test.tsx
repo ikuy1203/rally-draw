@@ -44,6 +44,7 @@ function LocationDisplay() {
     <div data-testid="location-display">
       {location.pathname}
       {location.search}
+      {location.hash}
     </div>
   );
 }
@@ -92,6 +93,11 @@ describe('AppShell routing, Shared UI & ErrorBoundary', () => {
       ['/', '/', 'mock-setup-page'],
       ['/match', '/match', 'mock-match-page'],
       ['/non-existent-route', '/', 'mock-setup-page'],
+      [
+        '/non-existent-route?foo=1#details',
+        '/?foo=1#details',
+        'mock-setup-page',
+      ],
     ];
 
     for (const [initialEntry, expectedPath, expectedTestId] of cases) {
@@ -148,8 +154,11 @@ describe('AppShell routing, Shared UI & ErrorBoundary', () => {
     const parsedUrl = new URL(shareUrlValue);
 
     expect(parsedUrl.pathname).toBe('/match');
+    expect(parsedUrl.search).toBe('');
+    expect(parsedUrl.hash).toMatch(/^#share=[A-Za-z0-9_-]+$/);
 
-    const encodedToken = parsedUrl.searchParams.get('share') ?? '';
+    const encodedToken =
+      new URLSearchParams(parsedUrl.hash.slice(1)).get('share') ?? '';
     const decodedSnapshot = decodeSessionShare(encodedToken);
 
     expect(decodedSnapshot).not.toBeNull();

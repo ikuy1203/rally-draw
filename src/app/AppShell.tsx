@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
+import { extractShareFromLocation } from '@/shared/lib/shareUrl';
 import { playTimerChime } from '@/shared/lib/timerAudio';
 import { ErrorBoundary } from '@/shared/ui/ErrorBoundary';
 import {
@@ -376,18 +377,18 @@ export function AppShell() {
     }
   }, [pendingShareToken]);
 
-  // Guard against double-importing the same ?share= token under React
+  // Guard against double-importing the same #share= token under React
   // StrictMode before URL replacement commits.
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
+    const { hasShare, rawShare, cleanedHash } = extractShareFromLocation({
+      hash: location.hash,
+    });
 
-    if (!params.has('share')) {
+    if (!hasShare) {
       handledShareTokenRef.current = null;
 
       return;
     }
-
-    const rawShare = params.get('share') ?? '';
 
     if (handledShareTokenRef.current === rawShare) {
       return;
@@ -396,13 +397,8 @@ export function AppShell() {
     handledShareTokenRef.current = rawShare;
 
     const decoded = decodeSessionShare(rawShare);
-
-    params.delete('share');
-    const remainingSearch = params.toString();
     const targetPathname = resolveShareTargetPathname(location.pathname);
-    const nextUrl = remainingSearch
-      ? `${targetPathname}?${remainingSearch}`
-      : targetPathname;
+    const nextUrl = `${targetPathname}${location.search}${cleanedHash}`;
     const baseState = getLocationStateRecord(location.state);
 
     if (!decoded) {
@@ -446,6 +442,7 @@ export function AppShell() {
   }, [
     location.pathname,
     location.search,
+    location.hash,
     location.state,
     navigate,
     importSharedSession,
@@ -461,7 +458,7 @@ export function AppShell() {
 
     const baseState = getLocationStateRecord(location.state);
 
-    void navigate(`${location.pathname}${location.search}`, {
+    void navigate(`${location.pathname}${location.search}${location.hash}`, {
       replace: true,
       state: {
         ...baseState,
@@ -486,7 +483,7 @@ export function AppShell() {
     const nextBannerStatus: ShareBannerStatus = ok ? 'imported' : 'invalid';
     const baseState = getLocationStateRecord(location.state);
 
-    void navigate(`${location.pathname}${location.search}`, {
+    void navigate(`${location.pathname}${location.search}${location.hash}`, {
       replace: true,
       state: {
         ...baseState,
@@ -503,7 +500,7 @@ export function AppShell() {
 
     const baseState = getLocationStateRecord(location.state);
 
-    void navigate(`${location.pathname}${location.search}`, {
+    void navigate(`${location.pathname}${location.search}${location.hash}`, {
       replace: true,
       state: {
         ...baseState,
@@ -523,7 +520,7 @@ export function AppShell() {
           }
         : null;
 
-    void navigate(`${location.pathname}${location.search}`, {
+    void navigate(`${location.pathname}${location.search}${location.hash}`, {
       replace: true,
       state: nextState,
     });

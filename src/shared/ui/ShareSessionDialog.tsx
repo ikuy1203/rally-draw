@@ -10,7 +10,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Check, Copy, QrCode, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Player, Round, SessionConfig } from '@/domain';
-import { normalizeAppBasePath } from '@/shared/lib/basePath';
+import { buildMatchShareUrl } from '@/shared/lib/shareUrl';
 import {
   COPY,
   encodeSessionShare,
@@ -129,9 +129,8 @@ function buildShareUrl({
       scores: extractScoresFromRounds(rounds),
     });
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const basePath = normalizeAppBasePath();
 
-    return `${origin}${basePath}/match?share=${encoded}`;
+    return buildMatchShareUrl(encoded, origin);
   } catch {
     return '';
   }

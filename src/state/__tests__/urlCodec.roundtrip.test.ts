@@ -437,7 +437,7 @@ describe('urlCodec round-trip & compactness', () => {
       scores: scores24,
     });
     const fullUrlBytes = new TextEncoder().encode(
-      `https://rally-draw.example.com/match?share=${encoded24}`,
+      `https://rally-draw.example.com/match#share=${encoded24}`,
     ).length;
 
     expect(fullUrlBytes).toBeLessThanOrEqual(2850);

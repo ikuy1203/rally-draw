@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Rally Draw
+title: 'fix: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! For security vulnerabilities, please follow [SECURITY.md](https://github.com/ikuy1203/rally-draw/blob/main/SECURITY.md) instead of opening a public issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Description
+      description: Clearly describe what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Provide minimal steps to reproduce the issue.
+      placeholder: |
+        1. Go to '/'
+        2. Configure ...
+        3. Click '...'
+        4. Observe error
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: Describe what you expected to happen and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Device, OS, browser, and whether the app was installed as a PWA.
+      placeholder: |
+        - OS: iOS 18 / Android 15 / macOS ...
+        - Browser: Safari / Chrome ...
+        - Installed PWA: Yes / No
+        - App version: (e.g. v1.0.0)
+    validations:
+      required: false
