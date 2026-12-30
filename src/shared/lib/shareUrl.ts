@@ -1,8 +1,6 @@
 import { normalizeAppBasePath } from './basePath';
 
 export interface ShareLocationLike {
-  readonly pathname: string;
-  readonly search: string;
   readonly hash: string;
 }
 
@@ -23,21 +21,21 @@ function getHashBody(hash: string): string {
 export function buildMatchShareUrl(
   encoded: string,
   origin: string,
-  basePath: string = normalizeAppBasePath(),
+  basePath?: string,
 ): string {
-  return `${origin}${basePath}/match#share=${encoded}`;
+  const normalizedBasePath = normalizeAppBasePath(basePath);
+
+  return `${origin}${normalizedBasePath}/match#share=${encoded}`;
 }
 
-export function hasShareInLocation(
-  location: Pick<ShareLocationLike, 'hash'>,
-): boolean {
+export function hasShareInLocation(location: ShareLocationLike): boolean {
   const hashBody = getHashBody(location.hash);
 
   return hashBody.length > 0 && new URLSearchParams(hashBody).has('share');
 }
 
 export function extractShareFromLocation(
-  location: Pick<ShareLocationLike, 'hash'>,
+  location: ShareLocationLike,
 ): ExtractedShareLocation {
   const hashBody = getHashBody(location.hash);
 

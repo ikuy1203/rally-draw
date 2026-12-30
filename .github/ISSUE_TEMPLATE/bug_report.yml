@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug! For security vulnerabilities, please follow [SECURITY.md](../../SECURITY.md) instead of opening a public issue.
+        Thanks for taking the time to report a bug! For security vulnerabilities, please follow [SECURITY.md](https://github.com/ikuy1203/rally-draw/blob/main/SECURITY.md) instead of opening a public issue.
   - type: textarea
     id: summary
     attributes:
@@ -42,6 +42,6 @@ body:
         - OS: iOS 18 / Android 15 / macOS ...
         - Browser: Safari / Chrome ...
         - Installed PWA: Yes / No
-        - App version: v1.0.0
+        - App version: (e.g. v1.0.0)
     validations:
       required: false

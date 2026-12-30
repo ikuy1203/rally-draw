@@ -927,7 +927,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       .getByRole('textbox', { name: 'セッションを共有' })
       .inputValue();
 
-    expect(shareUrl).toMatch(/\/match#share=[A-Za-z0-9_-]+/);
+    expect(shareUrl).toMatch(/\/match#share=[A-Za-z0-9_-]+$/);
 
     const viewport = page.viewportSize() ?? { width: 390, height: 844 };
     const freshContext = await browser.newContext({ viewport });
@@ -1008,7 +1008,7 @@ test.describe('Rally Draw Mobile E2E (Clean Court Light 2-Screen + Bottom Sheets
       singlesShareUrl = await shareDialog
         .getByRole('textbox', { name: 'セッションを共有' })
         .inputValue();
-      expect(singlesShareUrl).toMatch(/\/match#share=[A-Za-z0-9_-]+/);
+      expect(singlesShareUrl).toMatch(/\/match#share=[A-Za-z0-9_-]+$/);
       assertNoPolicyViolations(singlesPage);
     } finally {
       await singlesContext.close();

@@ -93,6 +93,11 @@ describe('AppShell routing, Shared UI & ErrorBoundary', () => {
       ['/', '/', 'mock-setup-page'],
       ['/match', '/match', 'mock-match-page'],
       ['/non-existent-route', '/', 'mock-setup-page'],
+      [
+        '/non-existent-route?foo=1#details',
+        '/?foo=1#details',
+        'mock-setup-page',
+      ],
     ];
 
     for (const [initialEntry, expectedPath, expectedTestId] of cases) {

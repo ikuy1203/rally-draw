@@ -6,17 +6,23 @@ import {
 } from '@/shared/lib/shareUrl';
 
 describe('shareUrl helpers', () => {
-  it('builds /match#share= URLs for root, sub-path, and empty origins', () => {
+  it('builds /match#share= URLs for root, sub-path, trailing-slash, and empty origins', () => {
     expect(
       buildMatchShareUrl('abc_123', 'https://rallydraw.ikuy1203.com', ''),
     ).toBe('https://rallydraw.ikuy1203.com/match#share=abc_123');
     expect(
+      buildMatchShareUrl('abc_123', 'https://rallydraw.ikuy1203.com', '/'),
+    ).toBe('https://rallydraw.ikuy1203.com/match#share=abc_123');
+    expect(
       buildMatchShareUrl('abc_123', 'https://example.com', '/rally-draw'),
+    ).toBe('https://example.com/rally-draw/match#share=abc_123');
+    expect(
+      buildMatchShareUrl('abc_123', 'https://example.com', '/rally-draw/'),
     ).toBe('https://example.com/rally-draw/match#share=abc_123');
     expect(buildMatchShareUrl('abc_123', '', '')).toBe('/match#share=abc_123');
   });
 
-  it('detects and extracts #share= from fragment while removing only share', () => {
+  it('detects and extracts #share= from fragment while removing all share entries', () => {
     expect(hasShareInLocation({ hash: '#share=token_1' })).toBe(true);
     expect(extractShareFromLocation({ hash: '#share=token_1' })).toEqual({
       hasShare: true,
@@ -30,6 +36,23 @@ describe('shareUrl helpers', () => {
       hasShare: true,
       rawShare: 'token_2',
       cleanedHash: '#foo=1&bar=3',
+    });
+
+    expect(
+      extractShareFromLocation({
+        hash: '#share=first&share=second&keep=1',
+      }),
+    ).toEqual({
+      hasShare: true,
+      rawShare: 'first',
+      cleanedHash: '#keep=1',
+    });
+
+    expect(hasShareInLocation({ hash: 'share=token_no_hash' })).toBe(true);
+    expect(extractShareFromLocation({ hash: 'share=token_no_hash' })).toEqual({
+      hasShare: true,
+      rawShare: 'token_no_hash',
+      cleanedHash: '',
     });
   });
 

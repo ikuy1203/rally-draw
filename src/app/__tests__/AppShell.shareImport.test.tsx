@@ -629,4 +629,127 @@ describe('AppShell #share= import, overwrite confirm & undo', () => {
     ).toBeVisible();
     expect(useSessionStore.getState().config.mode).toBe('doubles');
   });
+
+  it('keeps default timerEnabled false while applying shared timerSeconds, ignores unknown routes with ?share=, and preserves unrelated search/hash across share actions', () => {
+    const encoded = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 4,
+        timerSeconds: 420,
+        balanceTiers: false,
+        seed: 7,
+      },
+      players: [
+        { id: 'p1', number: 1, name: 'Tanaka', tier: 'A', active: true },
+        { id: 'p2', number: 2, name: 'Sato', tier: 'B', active: true },
+      ],
+      currentRoundIndex: 0,
+    });
+
+    const unknownQueryRender = render(
+      <StrictMode>
+        <MemoryRouter initialEntries={[`/unknown?share=${encoded}`]}>
+          <AppRoutes />
+          <LocationDisplay />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    expect(screen.getByTestId('mock-setup-page')).toBeVisible();
+    expect(screen.getByTestId('location-display')).toHaveTextContent(
+      `/?share=${encoded}`,
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useSessionStore.getState().config.mode).toBe('doubles');
+
+    unknownQueryRender.unmount();
+
+    // Default timerEnabled (false) stays false while config.timerSeconds & remaining update
+    const untouchedRender = render(
+      <StrictMode>
+        <MemoryRouter initialEntries={[`/match?foo=1#bar=2&share=${encoded}`]}>
+          <Routes>
+            <Route path="/" element={<AppShell />}>
+              <Route
+                path="match"
+                element={
+                  <>
+                    <div>Match Content</div>
+                    <LocationDisplay />
+                  </>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    expect(useSessionStore.getState().timerEnabled).toBe(false);
+    expect(useSessionStore.getState().config.timerSeconds).toBe(420);
+    expect(useSessionStore.getState().timerRemainingSeconds).toBe(420);
+    expect(screen.getByTestId('location-display')).toHaveTextContent(
+      '/match?foo=1#bar=2',
+    );
+
+    untouchedRender.unmount();
+
+    // Preserve unrelated search and hash across confirm, undo, and dismiss
+    useSessionStore.setState({
+      ...createInitialSessionState(),
+    });
+    const firstMatchId =
+      useSessionStore.getState().rounds[0]?.matches[0]?.matchId ?? '';
+    useSessionStore.getState().recordMatchScore(0, firstMatchId, 21, 15);
+
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={[`/match?foo=1#bar=2&share=${encoded}`]}>
+          <Routes>
+            <Route path="/" element={<AppShell />}>
+              <Route
+                path="match"
+                element={
+                  <>
+                    <div>Match Content</div>
+                    <LocationDisplay />
+                  </>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    expect(screen.getByTestId('location-display')).toHaveTextContent(
+      '/match?foo=1#bar=2',
+    );
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: COPY.share.confirmImportCta,
+      }),
+    );
+
+    expect(screen.getByTestId('location-display')).toHaveTextContent(
+      '/match?foo=1#bar=2',
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: COPY.share.undoImportCta }),
+    );
+
+    expect(screen.getByTestId('location-display')).toHaveTextContent(
+      '/match?foo=1#bar=2',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.share.dismiss }));
+
+    expect(screen.getByTestId('location-display')).toHaveTextContent(
+      '/match?foo=1#bar=2',
+    );
+  });
 });

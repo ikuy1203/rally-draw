@@ -29,7 +29,7 @@ pnpm build
 pnpm test:e2e
 ```
 
-Use `pnpm fix` to run ESLint auto-fix and Prettier together.
+Use `pnpm fix` to run ESLint auto-fix and Prettier together. On a fresh local checkout, install Playwright browsers once before running E2E tests (`pnpm exec playwright install chromium webkit`).
 
 ## Architecture & Boundary Rules
 
@@ -77,11 +77,11 @@ To publish a release:
 
 1. Update `"version"` in `package.json` and move entries from `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` (with updated comparison links) in `CHANGELOG.md`.
 2. Merge the release PR into `main` after all CI checks pass.
-3. Tag `main` with an annotated tag and create the GitHub Release:
+3. Tag `main` with an annotated tag and create the GitHub Release using the corresponding `CHANGELOG.md` section (or `--generate-notes` to append auto-generated PR links):
 
    ```bash
    git checkout main && git pull --ff-only
    git tag -a vX.Y.Z -m "Release vX.Y.Z"
    git push origin vX.Y.Z
-   gh release create vX.Y.Z --title "vX.Y.Z" --generate-notes
+   gh release create vX.Y.Z --title "vX.Y.Z" --notes-file <release-notes.md>
    ```
