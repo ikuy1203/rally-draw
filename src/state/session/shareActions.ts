@@ -219,6 +219,8 @@ export function createShareActions(
 
       const nextPlayerSeq = computeMinNextPlayerSeq(players, rounds);
 
+      // Preserve the recipient device's `timerEnabled` UI preference; shared
+      // snapshots carry `config.timerSeconds` but omit device-local visibility.
       set({
         players,
         config,

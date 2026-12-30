@@ -38,11 +38,12 @@ function LocationDisplay() {
     <div data-testid="location-display">
       {location.pathname}
       {location.search}
+      {location.hash}
     </div>
   );
 }
 
-describe('AppShell ?share= import, overwrite confirm & undo', () => {
+describe('AppShell #share= import, overwrite confirm & undo', () => {
   beforeEach(() => {
     localStorage.clear();
     useSessionStore.setState({
@@ -63,7 +64,9 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
     }
   });
 
-  it('imports valid ?share= param on untouched session under StrictMode, strips query from URL, and handles invalid share tokens', () => {
+  it('imports valid #share= fragment on untouched session under StrictMode, strips fragment from URL, preserves recipient timerEnabled, and handles invalid share tokens', () => {
+    useSessionStore.getState().setTimerEnabled(true);
+
     const encoded = encodeSessionShare({
       config: {
         mode: 'singles',
@@ -82,7 +85,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
 
     const firstRender = render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/match?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/match#share=${encoded}`]}>
           <Routes>
             <Route path="/" element={<AppShell />}>
               <Route
@@ -113,6 +116,8 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
       'share=',
     );
     expect(useSessionStore.getState().config.mode).toBe('singles');
+    expect(useSessionStore.getState().config.timerSeconds).toBe(420);
+    expect(useSessionStore.getState().timerEnabled).toBe(true);
     expect(useSessionStore.getState().players.map((p) => p.name)).toEqual([
       'Tanaka',
       'Sato',
@@ -122,7 +127,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
 
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={['/match?share=not-a-valid-share-token']}>
+        <MemoryRouter initialEntries={['/match#share=not-a-valid-share-token']}>
           <Routes>
             <Route path="/" element={<AppShell />}>
               <Route
@@ -150,7 +155,53 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('shows invalid-share banner and preserves existing store when ?share= carries r: [] with 0 playable courts under StrictMode', () => {
+  it('ignores query-based ?share= parameters without importing or modifying state', () => {
+    const encoded = encodeSessionShare({
+      config: {
+        mode: 'singles',
+        courtIds: ['C1'],
+        targetRounds: 4,
+        timerSeconds: 420,
+        balanceTiers: false,
+        seed: 7,
+      },
+      players: [
+        { id: 'p1', number: 1, name: 'Tanaka', tier: 'A', active: true },
+        { id: 'p2', number: 2, name: 'Sato', tier: 'B', active: true },
+      ],
+      currentRoundIndex: 0,
+    });
+
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={[`/match?share=${encoded}`]}>
+          <Routes>
+            <Route path="/" element={<AppShell />}>
+              <Route
+                path="match"
+                element={
+                  <>
+                    <div>Match Content</div>
+                    <LocationDisplay />
+                  </>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(useSessionStore.getState().config.mode).toBe('doubles');
+    expect(screen.getByTestId('location-display')).toHaveTextContent(
+      `/match?share=${encoded}`,
+    );
+  });
+
+  it('shows invalid-share banner and preserves existing store when #share= carries r: [] with 0 playable courts under StrictMode', () => {
     useSessionStore.getState().updateSetup({ mode: 'singles', playerCount: 4 });
     const prevMode = useSessionStore.getState().config.mode;
     const prevPlayers = useSessionStore.getState().players;
@@ -166,7 +217,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
     render(
       <StrictMode>
         <MemoryRouter
-          initialEntries={[`/match?share=${rawEmptyZeroCourtToken}`]}
+          initialEntries={[`/match#share=${rawEmptyZeroCourtToken}`]}
         >
           <Routes>
             <Route path="/" element={<AppShell />}>
@@ -197,7 +248,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
     expect(useSessionStore.getState().rounds).toEqual(prevRounds);
   });
 
-  it('prompts before overwriting an active session via ?share= under StrictMode, preserves on cancel, and supports undo after confirm', () => {
+  it('prompts before overwriting an active session via #share= under StrictMode, preserves on cancel, and supports undo after confirm', () => {
     const firstMatchId =
       useSessionStore.getState().rounds[0]?.matches[0]?.matchId ?? '';
     useSessionStore.getState().recordMatchScore(0, firstMatchId, 21, 15);
@@ -220,7 +271,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
 
     const cancelRender = render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/match?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/match#share=${encoded}`]}>
           <Routes>
             <Route path="/" element={<AppShell />}>
               <Route
@@ -274,7 +325,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
 
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/match?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/match#share=${encoded}`]}>
           <Routes>
             <Route path="/" element={<AppShell />}>
               <Route path="match" element={<div>Match Content</div>} />
@@ -355,7 +406,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
     try {
       render(
         <StrictMode>
-          <MemoryRouter initialEntries={[`/match?share=${encoded}`]}>
+          <MemoryRouter initialEntries={[`/match#share=${encoded}`]}>
             <Routes>
               <Route path="/" element={<AppShell />}>
                 <Route path="match" element={<div>Match Content</div>} />
@@ -429,7 +480,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
 
     const dismissRender = render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/match?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/match#share=${encoded}`]}>
           <Routes>
             <Route path="/" element={<AppShell />}>
               <Route path="match" element={<div>Match Content</div>} />
@@ -469,7 +520,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
 
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/match?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/match#share=${encoded}`]}>
           <Routes>
             <Route path="/" element={<AppShell />}>
               <Route path="match" element={<div>Match Content</div>} />
@@ -506,7 +557,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
     ).toBeNull();
   });
 
-  it('redirects unknown routes with ?share= cleanly to /match under StrictMode while preserving banner and confirm dialog state', () => {
+  it('redirects unknown routes with #share= cleanly to /match under StrictMode while preserving banner and confirm dialog state', () => {
     const encoded = encodeSessionShare({
       config: {
         mode: 'singles',
@@ -525,7 +576,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
 
     const untouchedRender = render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/unknown?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/unknown#share=${encoded}`]}>
           <AppRoutes />
           <LocationDisplay />
         </MemoryRouter>
@@ -558,7 +609,7 @@ describe('AppShell ?share= import, overwrite confirm & undo', () => {
 
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/unknown-path?share=${encoded}`]}>
+        <MemoryRouter initialEntries={[`/unknown-path#share=${encoded}`]}>
           <AppRoutes />
           <LocationDisplay />
         </MemoryRouter>

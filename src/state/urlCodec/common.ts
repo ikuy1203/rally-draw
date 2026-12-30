@@ -24,6 +24,14 @@ export interface SharedScoreEntry {
   readonly b: number;
 }
 
+/**
+ * Portable session snapshot encoded into `#share=` URLs.
+ *
+ * Intentionally excludes device-local UI and runtime fields (`timerEnabled`,
+ * `highlightedPlayerId`, `timerRunning`, `timerRemainingSeconds`) so opening a
+ * shared link does not force the countdown bar on viewers' devices while still
+ * propagating the session's configured `config.timerSeconds`.
+ */
 export interface SharedSessionSnapshot {
   readonly config: SessionConfig;
   readonly players: readonly SharedPlayerSnapshot[];
