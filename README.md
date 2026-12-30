@@ -65,8 +65,6 @@ src/
   - `pnpm design:lint` — validates `.stitch/DESIGN.md` against the `@google/design.md` schema (0 errors, 0 warnings)
   - `pnpm design:check` — verifies `src/styles/stitch-tokens.css` matches `.stitch/DESIGN.md` without modifying files (also enforced in CI)
   - `pnpm design:export` — exports Tailwind v4 `@theme` tokens from `.stitch/DESIGN.md` to `src/styles/stitch-tokens.css`
-- **Stitch MCP Sync Script (`.stitch/sync-stitch.mjs`):**
-  - Run `STITCH_API_KEY=... node .stitch/sync-stitch.mjs` to upload `DESIGN.md`, generate/fetch and bundle (`canvas_render`) the 4 reference screens (`setup`, `match`, `roster`, `fairness`), and save artifacts to `.stitch/designs/` and `.stitch/metadata.json`. Never commit or print API keys.
 
 ---
 
@@ -93,7 +91,6 @@ pnpm fix
 pnpm design:lint
 pnpm design:check
 pnpm design:export
-STITCH_API_KEY=... node .stitch/sync-stitch.mjs
 
 pnpm test:run
 pnpm test:coverage
