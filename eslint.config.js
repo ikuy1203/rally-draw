@@ -44,7 +44,6 @@ const importConfig = {
     'src/**/*.{js,ts,jsx,tsx}',
     'e2e/**/*.{js,ts,jsx,tsx}',
     'scripts/**/*.{js,mjs,cjs,ts,mts,cts}',
-    '.stitch/*.mjs',
     '*.config.{js,mjs,cjs,ts,mts,cts}',
   ],
   plugins: {
@@ -109,7 +108,6 @@ const stylisticConfig = {
     'src/**/*.{js,ts,jsx,tsx}',
     'e2e/**/*.{js,ts,jsx,tsx}',
     'scripts/**/*.{js,mjs,cjs,ts,mts,cts}',
-    '.stitch/*.mjs',
     '*.config.{js,mjs,cjs,ts,mts,cts}',
   ],
   plugins: { '@stylistic': pluginStylistic },
@@ -183,7 +181,7 @@ const scriptsRuntimeConfig = {
 const jsToolingConfig = {
   ...tsEsLint.configs.disableTypeChecked,
   name: 'JS Tooling Config',
-  files: ['.stitch/*.mjs', '*.config.{js,mjs,cjs}'],
+  files: ['*.config.{js,mjs,cjs}'],
   languageOptions: {
     ...tsEsLint.configs.disableTypeChecked.languageOptions,
     globals: {
@@ -306,7 +304,6 @@ export default defineConfig([
   {
     ignores: [
       '{dist,build,public,coverage,node_modules}/**',
-      '.stitch/designs/**',
       'playwright-report/**',
       'test-results/**',
     ],

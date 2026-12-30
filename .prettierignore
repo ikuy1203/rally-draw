@@ -14,6 +14,3 @@ pnpm-lock.yaml
 
 # Minified assets
 *.min.*
-
-# Generated Stitch screen snapshots
-.stitch/designs/

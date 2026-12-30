@@ -442,10 +442,9 @@ describe('eslint.config.js tooling and config coverage', () => {
   });
 
   it(
-    'includes .stitch/sync-stitch.mjs and root config files while ignoring .stitch/designs snapshots',
+    'includes root config files in lint coverage',
     async () => {
       const includedTargets = [
-        '.stitch/sync-stitch.mjs',
         'eslint.config.js',
         'prettier.config.js',
         'vite.config.ts',
@@ -459,23 +458,17 @@ describe('eslint.config.js tooling and config coverage', () => {
           `expected ${relPath} to be linted`,
         ).toBe(false);
       }
-
-      expect(
-        await eslint.isPathIgnored(
-          path.join(REPO_ROOT, '.stitch/designs/setup.js'),
-        ),
-      ).toBe(true);
     },
     TEST_TIMEOUT_MS,
   );
 
   it(
-    'enforces Node ESM rules on .stitch/sync-stitch.mjs without requiring tsconfig membership',
+    'enforces Node ESM rules on JS config files without requiring tsconfig membership',
     async () => {
-      const stitchScriptPath = path.join(REPO_ROOT, '.stitch/sync-stitch.mjs');
+      const jsConfigPath = path.join(REPO_ROOT, 'prettier.config.js');
       const [validResult] = await eslint.lintText(
         `import path from 'node:path';\n\nexport const cwd = path.resolve(process.cwd());\n`,
-        { filePath: stitchScriptPath },
+        { filePath: jsConfigPath },
       );
 
       expect(validResult?.messages ?? []).toEqual([]);
@@ -492,7 +485,7 @@ describe('eslint.config.js tooling and config coverage', () => {
           `}`,
           '',
         ].join('\n'),
-        { filePath: stitchScriptPath },
+        { filePath: jsConfigPath },
       );
       const ruleIds = (invalidResult?.messages ?? []).map(
         (message) => message.ruleId,
